@@ -29,8 +29,9 @@ using Beanconqueror with a smart scale and/or a pressure sensor:
   profile and practise the hand movements before pulling a real shot.
   Simulated readings are never saved. When a scale or pressure sensor
   connects, the chart switches to it at once – the grey idealised shot stays
-  and follows the real readings; a simulated shot that is running is stopped
-  so you can start a real one. Resetting the timer (or the switch to real
+  and follows the real readings. A simulated shot – running, paused or
+  finished – is cleared and the timer goes back to 0:00, so the next start
+  is a real shot; real readings never continue a simulated one. Resetting the timer (or the switch to real
   sensors) clears the pre-infusion, first-drip and "out" values a simulated
   shot filled in, unless you changed them.
 - **Repeat** a brew that followed a profile and the new brew follows the same

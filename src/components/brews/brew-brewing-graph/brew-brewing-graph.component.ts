@@ -5339,14 +5339,25 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     if (!this.decentSession || this.isDetail) {
       return;
     }
-    if (this.brewComponent?.timer?.isTimerRunning() === true) {
-      if (this.decentSession.simulate && !this.decentShouldSimulate()) {
-        this.brewComponent.timer.reset();
-        void this.uiToast.showInfoToast(
-          'DECENT_PROFILE.SIM_STOPPED_SENSOR_CONNECTED',
-        );
-        setTimeout(() => this.decentSensorsChanged(), 300);
-      }
+    const timer = this.brewComponent?.timer;
+    const running = timer?.isTimerRunning() === true;
+    // A simulated shot – running, paused or finished – is cleared as soon as a
+    // real sensor connects: real readings never continue a simulated shot.
+    const simulatedShotOnClock = running || this.decentSession.isStarted();
+    if (
+      timer &&
+      simulatedShotOnClock &&
+      this.decentSession.simulate &&
+      !this.decentShouldSimulate()
+    ) {
+      timer.reset();
+      void this.uiToast.showInfoToast(
+        'DECENT_PROFILE.SIM_STOPPED_SENSOR_CONNECTED',
+      );
+      setTimeout(() => this.decentSensorsChanged(), 300);
+      return;
+    }
+    if (running) {
       return;
     }
     this.updateDecentSensorAvailability();
