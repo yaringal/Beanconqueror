@@ -243,8 +243,11 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   /** Live Decent profile following (set when the reference graph is a Decent profile). */
   public decentSession: DecentProfileLiveSession = undefined;
   public decentState: IDecentTrackerState = undefined;
-  /** Beverage quantity this component filled in from a followed shot. */
+  /** Values this component filled in from a followed shot (cleared again
+   * when that shot is reset or replaced, unless the person changed them). */
   private decentFilledQuantity: number = undefined;
+  private decentFilledBloom: number = undefined;
+  private decentFilledFirstDrip: number = undefined;
   /** Line colours of the Decent chart, for the panel's numbers. */
   public decentColors: { pressure?: string; flow?: string; weight?: string } =
     {};
@@ -461,6 +464,9 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
             ) {
               // When one is connected we don't pause
             }
+          }
+          if (connectTriggered || disconnectTriggered) {
+            this.decentSensorsChanged();
           }
           if (connectTriggered) {
             //Always initialize new as long as the timer is not running
@@ -1656,7 +1662,10 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
 
   public async timerReset(_event) {
     this.machineStopScriptWasTriggered = false;
-    this.decentSession?.reset();
+    if (this.decentSession) {
+      this.decentSession.reset();
+      this.clearDecentAutoFilled();
+    }
     const scale: BluetoothScale = this.bleManager.getScale();
     const pressureDevice: PressureDevice = this.bleManager.getPressureDevice();
     const temperatureDevice: TemperatureDevice =
@@ -2411,6 +2420,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
           this.decentGraphUuid,
         );
         if (graph) {
+          this.clearDecentAutoFilled();
           this.setupDecentProfileReference(graph, true);
           this.initializeFlowChart(true);
         }
@@ -5196,6 +5206,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
         } catch (ex) {
           // field not shown for this preparation
         }
+        this.decentFilledBloom = this.data.coffee_blooming_time;
       }
       if (_state.finished) {
         this.decentFillBeverageQuantity();
@@ -5215,6 +5226,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       } catch (ex) {
         // field not shown for this preparation
       }
+      this.decentFilledFirstDrip = this.data.coffee_first_drip_time;
     });
   }
 
@@ -5256,6 +5268,67 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       // remembered, so the next shot may replace it (a typed value never)
       this.decentFilledQuantity = this.data.brew_beverage_quantity;
       this.brewComponent?.checkChanges();
+    }
+  }
+
+  /**
+   * Forget what the last followed shot filled in (pre-infusion, first drip,
+   * out) – e.g. a simulated shot before a real one. Values the person
+   * changed in the meantime stay.
+   */
+  private clearDecentAutoFilled() {
+    if (this.isDetail) {
+      return;
+    }
+    if (
+      this.decentFilledBloom !== undefined &&
+      this.data.coffee_blooming_time === this.decentFilledBloom
+    ) {
+      this.data.coffee_blooming_time = 0;
+      this.data.coffee_blooming_time_milliseconds = 0;
+      this.brewComponent?.brewCoffeeBloomingTime?.setTime(0, 0);
+    }
+    if (
+      this.decentFilledFirstDrip !== undefined &&
+      this.data.coffee_first_drip_time === this.decentFilledFirstDrip
+    ) {
+      this.data.coffee_first_drip_time = 0;
+      this.data.coffee_first_drip_time_milliseconds = 0;
+      this.brewComponent?.brewFirstDripTime?.setTime(0, 0);
+    }
+    if (
+      this.decentFilledQuantity !== undefined &&
+      this.data.brew_beverage_quantity === this.decentFilledQuantity
+    ) {
+      this.data.brew_beverage_quantity = 0;
+    }
+    this.decentFilledBloom = undefined;
+    this.decentFilledFirstDrip = undefined;
+    this.decentFilledQuantity = undefined;
+    this.brewComponent?.checkChanges();
+  }
+
+  /**
+   * A scale or pressure sensor connected / disconnected. Before a shot,
+   * switch between simulated and real sensors right away (the simulated
+   * lines and anything they filled in go). During a shot nothing changes
+   * until it ends – the next shot uses the real sensors.
+   */
+  private decentSensorsChanged() {
+    if (!this.decentSession || this.isDetail) {
+      return;
+    }
+    if (this.brewComponent?.timer?.isTimerRunning() === true) {
+      return;
+    }
+    this.updateDecentSensorAvailability();
+    if (this.decentSession.simulate !== this.decentShouldSimulate()) {
+      const graph = this.uiGraphStorage.getEntryByUUID(this.decentGraphUuid);
+      if (graph) {
+        this.clearDecentAutoFilled();
+        this.setupDecentProfileReference(graph, true);
+        this.initializeFlowChart(true);
+      }
     }
   }
 
