@@ -516,13 +516,16 @@ export class DecentProfileLiveSession {
       this.traces.flowLimit,
       DecentProfileGraph.toXY(all, 'flowLimit', dayStart),
     );
+    // one segment per step: a target that jumps between steps is not joined
+    // by a vertical line
+    const byStep = splitByStep(all);
     assign(
       this.traces.pressureTarget,
-      DecentProfileGraph.toXY(all, 'pressure', dayStart),
+      DecentProfileGraph.toXY(byStep, 'pressure', dayStart),
     );
     assign(
       this.traces.flowTarget,
-      DecentProfileGraph.toXY(all, 'flow', dayStart),
+      DecentProfileGraph.toXY(byStep, 'flow', dayStart),
     );
     this.drawExitMarks(smoothed, _t, dayStart);
     this.drawHighlight(all, dayStart);
@@ -663,8 +666,10 @@ export class DecentProfileLiveSession {
     _dayStart: number,
     _now: number,
   ) {
-    type L = { x: Date[]; y: (number | null)[]; text: string[] };
-    const out: Record<'pressure' | 'flow' | 'weight', L> = {
+    const out: Record<
+      'pressure' | 'flow' | 'weight',
+      { x: Date[]; y: (number | null)[]; text: string[] }
+    > = {
       pressure: { x: [], y: [], text: [] },
       flow: { x: [], y: [], text: [] },
       weight: { x: [], y: [], text: [] },
@@ -1218,6 +1223,27 @@ function assign(_trace: IPlotTrace, _xy: { x: Date[]; y: (number | null)[] }) {
     _trace.x.push(_xy.x[i]);
     _trace.y.push(_xy.y[i]);
   }
+}
+
+/** Insert a gap (null target) wherever the step changes. */
+function splitByStep(_points: IDecentTargetPoint[]): IDecentTargetPoint[] {
+  const out: IDecentTargetPoint[] = [];
+  for (let i = 0; i < _points.length; i++) {
+    const p = _points[i];
+    const prev = _points[i - 1];
+    if (prev && prev.step !== p.step) {
+      out.push({
+        t: p.t,
+        pressure: null,
+        flow: null,
+        pressureLimit: null,
+        flowLimit: null,
+        step: p.step,
+      });
+    }
+    out.push(p);
+  }
+  return out;
 }
 
 function fmt1(_n: number): string {

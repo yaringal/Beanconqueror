@@ -73,6 +73,8 @@ export interface IDecentProfile {
   family?: DecentProfileFamily;
   /** Where we parsed the profile from. */
   source_format: 'json' | 'tcl';
+  /** Set on profiles that come with Beanconqueror (see builtInDecentProfiles). */
+  builtin_id?: string;
 }
 
 export function detectDecentProfileFamily(

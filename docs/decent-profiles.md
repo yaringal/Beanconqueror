@@ -37,7 +37,7 @@ machine – you do.
 | --- | --- |
 | <img src="images/decent-profiles/1-brews-add.png" alt="Brews tab, + button" width="260"> | **1. Start a brew.** Brews tab → **+** (top right). |
 | <img src="images/decent-profiles/2-follow-profile.png" alt="While brewing card: Follow a profile" width="260"> | **2. Follow a profile.** Scroll to the **While brewing** card and tap **Follow a profile**. Once a profile is chosen the button shows *Following: name* – tap it to change. |
-| <img src="images/decent-profiles/3-add-profile.png" alt="Reference chooser, + button" width="260"> | **3. Add a profile** (first time only): tap **+**. |
+| <img src="images/decent-profiles/3-add-profile.png" alt="Reference chooser, + button" width="260"> | **3. Pick a profile, or add your own.** A-Flow, Gagné's adaptive, Rao's and Buckman's profiles and D-Flow / default are already there (see below). To add another, tap **+**. |
 | <img src="images/decent-profiles/4-create-dflow.png" alt="Add graph: Create D-Flow profile" width="260"> | **4. Create or import it.** Tap **Create D-Flow profile**, or **Upload graph** for a de1app / visualizer.coffee `.json` or a legacy `.tcl`. Give it a name and **Save**. |
 | <img src="images/decent-profiles/5-dflow-editor.png" alt="D-Flow editor with preview" width="260"> | **Optional: tune D-Flow.** Slide between *chocolate & body* and *fruit & clarity*, pick a preset, or set the dials. The preview is the profile's simulated shot. Each step lists what to do and when to go on (“Go to the next step when …”). |
 | <img src="images/decent-profiles/6-choose-profile.png" alt="Choose the profile" width="260"> | **5. Choose it.** Select the profile and tap **Choose**. |
@@ -278,6 +278,32 @@ Checked against the D-Flow plugin (v3.1,
 | D-Flow / La Pavoni preset (1.2 bar soak, 0.2 g, 2.4 ml/s, 9 bar, 46 g) | Parsed as is |
 | Demo graph | Replaced by the simulated (idealised) shot on your machine |
 
+## Profiles that come with Beanconqueror
+
+The first time you open **Follow a profile** (or the Graphs section) these
+profiles are added, ready to follow. Delete any you don't want; they won't
+come back.
+
+| Profile | Designed by | File (GPL-3.0) |
+| --- | --- | --- |
+| D-Flow / default | Damian Brakel (D-Flow) | Beanconqueror's D-Flow re-implementation |
+| A-Flow / default-like-dflow, default-medium, default-dark, default-very-dark | Janek (A-Flow) | [de1app](https://github.com/decentespresso/de1app/tree/main/de1plus/profiles) |
+| Gagné/Adaptive Shot 92C v1.0 | Jonathan Gagné | [de1app_profiles](https://github.com/decentespresso/de1app_profiles/blob/main/profiles/adaptive_espresso.tcl) |
+| Gagné/Adaptive Allongé 94C v1.0 | Jonathan Gagné | [de1app_profiles](https://github.com/decentespresso/de1app_profiles/blob/main/profiles/adaptive_allonge.tcl) |
+| Blooming Espresso | Scott Rao | [de1app](https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/Blooming%20espresso.tcl) |
+| Rao Allongé | Scott Rao | [de1app](https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/rao_allonge.tcl) |
+| Flow profile for straight espresso | John Buckman | [de1app](https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/Flow%20profile%20for%20straight%20espresso.tcl) |
+| Flow profile for milky drinks | John Buckman | [de1app](https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/Flow%20profile%20for%20milky%20drinks.tcl) |
+
+The files are included unmodified (`src/classes/decent/builtInDecentProfiles.ts`)
+and each graph's note names its author, origin and licence. One change is
+made when they are added: Gagné's two adaptive profiles have no stop weight
+(de1app leaves it to you), so Beanconqueror sets 45 g for the espresso (its
+notes recommend 20 g at 1:2–1:2.5) and 90 g for the allongé (5:1 like the
+Rao Allongé it is based on, 18 g dose); the graph's note says so. The A-Flow
+profiles are taken from the copies shipped in de1app (GPL-3.0); the A-Flow
+editor repository itself has no licence file.
+
 ## Credits and licences
 
 This feature stands on other people's work. Thank you to:
@@ -296,11 +322,13 @@ This feature stands on other people's work. Thank you to:
   re-implements, and the Londinium-style profiles in de1app. The D-Flow
   repository has no licence file, so its behaviour and default values are
   reproduced with credit, but no code or text is copied from it.
-- **Janek and Decent Espresso** – [A-Flow](https://github.com/decentespresso/A_Flow),
-  whose profiles (shipped with de1app) are supported and tested.
-- **Jonathan Gagné** (adaptive profiles), **Scott Rao** (blooming espresso),
-  **John Buckman** (Decent's flow profiles) – profiles shipped with de1app
-  that this feature parses and simulates.
+- **Janek and Decent Espresso** – [A-Flow](https://github.com/decentespresso/A_Flow);
+  its default profiles (as shipped with de1app, GPL-3.0) come with
+  Beanconqueror.
+- **Jonathan Gagné** (adaptive profiles), **Scott Rao** (blooming espresso,
+  allongé), **John Buckman** (Decent's flow profiles) – their profiles (as
+  shipped with de1app / de1app_profiles, GPL-3.0) come with Beanconqueror;
+  see "Profiles that come with Beanconqueror".
 - **Pressensor / Brewmeo** – the minimalist live chart (idealised shot under
   live lines, value tags, big readouts) is inspired by their app's design.
   No code or assets are used.

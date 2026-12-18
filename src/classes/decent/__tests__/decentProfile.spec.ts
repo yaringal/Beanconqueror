@@ -1,3 +1,4 @@
+import { BUILT_IN_DECENT_PROFILES } from '../builtInDecentProfiles';
 import { decentMachineFromPreset } from '../decentMachine';
 import { IDecentProfile } from '../decentProfile';
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
@@ -759,5 +760,25 @@ describe('DecentProfileLiveSession', () => {
       expect(peakFlow).toBeGreaterThan(params.pourFlow * 0.95);
       expect(peakPressure).toBeLessThanOrEqual(params.pourPressure + 0.05);
     }
+  });
+
+  it('built-in profiles parse, are credited and simulate to a finish', () => {
+    const ids = new Set<string>();
+    for (const entry of BUILT_IN_DECENT_PROFILES) {
+      expect(ids.has(entry.id)).toBeFalse();
+      ids.add(entry.id);
+      expect(entry.credit.length).toBeGreaterThan(0);
+      expect(entry.source).toMatch(/^https:\/\/github\.com\/decentespresso\//);
+      expect(entry.license).toBe('GPL-3.0');
+      const profile = DecentProfileParser.parseText(entry.tcl);
+      expect(profile?.steps?.length).toBeGreaterThan(0);
+      if (!(profile.target_weight > 0) && entry.stopWeight > 0) {
+        profile.target_weight = entry.stopWeight;
+      }
+      const prediction = DecentProfileTracker.buildPrediction(profile, BIANCA);
+      expect(prediction.finishAt).toBeDefined();
+      expect(prediction.finishAt).toBeLessThan(120);
+    }
+    expect(ids.size).toBeGreaterThanOrEqual(10);
   });
 });

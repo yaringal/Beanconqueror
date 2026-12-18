@@ -32,6 +32,7 @@ import { GraphInformationCardComponent } from '../../../components/graph-informa
 import { HeaderButtonComponent } from '../../../components/header/header-button.component';
 import { HeaderComponent } from '../../../components/header/header.component';
 import { GREEN_BEAN_ACTION } from '../../../enums/green-beans/greenBeanAction';
+import { DecentBuiltInProfilesService } from '../../../services/decentBuiltInProfiles.service';
 import { UIAlert } from '../../../services/uiAlert';
 import { UIAnalytics } from '../../../services/uiAnalytics';
 import { UIBrewStorage } from '../../../services/uiBrewStorage';
@@ -88,6 +89,8 @@ export class GraphPage implements OnInit {
 
   public settings: Settings;
   public segmentScrollHeight: string = undefined;
+  private readonly decentBuiltInProfiles = inject(DecentBuiltInProfilesService);
+
   constructor() {
     this.settings = this.uiSettingsStorage.getSettings();
     addIcons({ analyticsOutline });
@@ -95,6 +98,12 @@ export class GraphPage implements OnInit {
 
   public ionViewWillEnter(): void {
     this.load();
+    // the Decent profiles that come with Beanconqueror
+    void this.decentBuiltInProfiles.ensure().then((_added) => {
+      if (_added > 0) {
+        this.load();
+      }
+    });
   }
 
   public load(): void {

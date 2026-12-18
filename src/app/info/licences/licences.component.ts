@@ -683,13 +683,27 @@ Copyright Decent Espresso and contributors.
 
 GNU General Public License v3.0 – the same licence as Beanconqueror. https://www.gnu.org/licenses/gpl-3.0.html`,
     },
+    decent_profiles: {
+      TITLE: 'Decent profiles (de1app, de1app_profiles)',
+      LINK: 'https://github.com/decentespresso/de1app_profiles',
+      ACTIVE: false,
+      DESCRIPTION: `Profiles that come with Beanconqueror, unmodified, from Decent Espresso's repositories:
+
+A-Flow default profiles – by Janek (A-Flow)
+Gagné/Adaptive Shot and Adaptive Allongé – by Jonathan Gagné
+Blooming Espresso and Rao Allongé – by Scott Rao
+Flow profiles for straight espresso and for milky drinks – by John Buckman
+
+https://github.com/decentespresso/de1app (de1plus/profiles)
+https://github.com/decentespresso/de1app_profiles
+
+GNU General Public License v3.0. https://www.gnu.org/licenses/gpl-3.0.html`,
+    },
     decent_dflow: {
       TITLE: 'D-Flow (Damian Brakel)',
       LINK: 'https://github.com/Damian-AU/D_Flow_Espresso_Profile',
       ACTIVE: false,
       DESCRIPTION: `D-Flow is a profile editor for the Decent DE1 by Damian Brakel. Beanconqueror's D-Flow editor reproduces its dials, default profile and rules so D-Flow profiles behave as in de1app. No code or text is copied from it.
-
-A-Flow by Janek (https://github.com/decentespresso/A_Flow) and the profiles shipped with de1app by their authors are supported as well.
 
 Not affiliated with or endorsed by Decent Espresso or the editors' authors.`,
     },
