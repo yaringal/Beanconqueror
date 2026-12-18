@@ -36,7 +36,7 @@ machine – you do.
 | | |
 | --- | --- |
 | <img src="images/decent-profiles/1-brews-add.png" alt="Brews tab, + button" width="260"> | **1. Start a brew.** Brews tab → **+** (top right). |
-| <img src="images/decent-profiles/2-graph-icon.png" alt="While brewing card, graph icon" width="260"> | **2. Open the profile chooser.** Scroll to the **While brewing** card and tap the small **graph icon** next to its title. |
+| <img src="images/decent-profiles/2-follow-profile.png" alt="While brewing card: Follow a profile" width="260"> | **2. Follow a profile.** Scroll to the **While brewing** card and tap **Follow a profile**. Once a profile is chosen the button shows *Following: name* – tap it to change. |
 | <img src="images/decent-profiles/3-add-profile.png" alt="Reference chooser, + button" width="260"> | **3. Add a profile** (first time only): tap **+**. |
 | <img src="images/decent-profiles/4-create-dflow.png" alt="Add graph: Create D-Flow profile" width="260"> | **4. Create or import it.** Tap **Create D-Flow profile**, or **Upload graph** for a de1app / visualizer.coffee `.json` or a legacy `.tcl`. Give it a name and **Save**. |
 | <img src="images/decent-profiles/5-dflow-editor.png" alt="D-Flow editor with preview" width="260"> | **Optional: tune D-Flow.** Slide between *chocolate & body* and *fruit & clarity*, pick a preset, or set the dials. The preview is the profile's simulated shot. Each step lists what to do and when to go on (“Go to the next step when …”). |
@@ -74,9 +74,9 @@ measures it. Weight is what lands in the cup.
 
 ## Where to find it (summary)
 
-- **Brew screen → "While brewing" card → graph icon** (choose reference
-  graph). The button is there even with no scale or pressure sensor
-  connected.
+- **Brew screen → "While brewing" card → Follow a profile** (choose a
+  profile or reference shot). The button is there even with no scale or
+  pressure sensor connected.
 - In the chooser, **+** adds a graph: upload a Decent profile (`.json` from
   de1app / visualizer.coffee, or a legacy `.tcl`) or tap **Create D-Flow
   profile**. Profiles also appear in the Graphs section (Settings → show
@@ -152,11 +152,11 @@ on the shot model's estimate otherwise:
 9. **D-Flow soak pressure 0** is allowed (Decent's current dial-in guide
    recommends it for light roasts); the plugin version we ported (3.1)
    clamps to 1.2 bar. The fill exit stays ≥ 1.2 bar.
-10. **D-Flow fill exit.** The plugin recalculates the fill exit from the soak
-    pressure (`p < 2.8 ? p : p/2 + 0.6`) whenever any D-Flow setting
-    changes, which turns the stock "D-Flow / default" 1.5 bar into 2.1 bar as
-    soon as e.g. the pour flow is edited. We only recalculate when the soak
-    pressure itself changes, so a profile's own fill exit is kept.
+10. **D-Flow fill exit.** Like the plugin, the fill exit is recalculated
+    from the soak pressure (`p < 2.8 ? p : p/2 + 0.6`, at least 1.2 bar)
+    whenever a D-Flow setting changes – so the stock "D-Flow / default"
+    1.5 bar becomes 2.1 bar after any edit. The editor explains this next to
+    the dials.
 
 ## The shot model
 

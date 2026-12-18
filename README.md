@@ -41,10 +41,10 @@ Track your caffeine consume into Apple Health and have a look there.
 Follow Decent Espresso profiles on any machine:
 Load any Decent (DE1) profile – D-Flow, A-Flow, adaptive, blooming, lever profiles – or create a D-Flow profile with a flavour slider, and follow it by hand on your own machine (e.g. a Lelit Bianca or an E61 with flow control) with a smart scale and/or pressure sensor.
 Beanconqueror shows the profile as the idealised shot your machine should produce, tells you what to do now, what comes next and when, cues you a few seconds ahead, and adapts its prediction as the shot runs. Without sensors it simulates them so you can practise.
-See the [step-by-step guide](docs/decent-profiles.md#quick-start).
+Start from **Follow a profile** in the *While brewing* card of a new brew – see the [step-by-step guide](docs/decent-profiles.md#quick-start).
 
 <p>
-<img src="docs/images/decent-profiles/2-graph-icon.png" alt="Where to start: the graph icon in the While brewing card" width="200">
+<img src="docs/images/decent-profiles/2-follow-profile.png" alt="Where to start: Follow a profile in the While brewing card" width="200">
 <img src="docs/images/decent-profiles/7-before-shot.png" alt="A D-Flow profile before the shot" width="200">
 <img src="docs/images/decent-profiles/9-pouring.png" alt="Following the pour" width="200">
 </p>

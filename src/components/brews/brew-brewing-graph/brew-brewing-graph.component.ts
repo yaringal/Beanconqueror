@@ -4950,6 +4950,19 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   /* Decent profile following                                            */
   /* ------------------------------------------------------------------ */
 
+  /** Name of the profile / reference shot this brew follows ('' if none). */
+  public referenceName(): string {
+    const ref = this.data?.reference_flow_profile;
+    if (!ref || ref.type === REFERENCE_GRAPH_TYPE.NONE || !ref.uuid) {
+      return '';
+    }
+    if (ref.type === REFERENCE_GRAPH_TYPE.GRAPH) {
+      return this.uiGraphStorage.getEntryByUUID(ref.uuid)?.name || '';
+    }
+    const brew = this.uiBrewStorage.getEntryByUUID(ref.uuid);
+    return brew ? brew.getBean()?.name || '✓' : '';
+  }
+
   /** The Decent profile graph this brew references, if any. */
   private decentReferenceGraph(): Graph | undefined {
     const ref = this.data?.reference_flow_profile;

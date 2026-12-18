@@ -1935,7 +1935,7 @@
         "DFLOW_POUR_FLOW": "Bezugsfluss (ml/s)",
         "DFLOW_POUR_PRESSURE": "Maximaler Bezugsdruck (bar)",
         "DFLOW_TARGET_WEIGHT": "Stopp bei Gewicht (g)",
-        "DFLOW_FILL_EXIT_HINT": "Das Füllen wechselt bei {{value}} bar zur Infusion – aus dem Infusionsdruck abgeleitet, genau wie bei D-Flow.",
+        "DFLOW_FILL_EXIT_HINT": "Das Füllen wechselt bei {{value}} bar zur Infusion. Wie bei D-Flow wird dieser Wert bei jeder Änderung des Profils aus dem Infusionsdruck berechnet: halber Infusionsdruck plus 0,6 bar (ab 2,8 bar; darunter der Infusionsdruck selbst, nie unter 1,2 bar). Deshalb werden aus den 1,5 bar von D-Flow / default nach einer Änderung 2,1 bar.",
         "WAITING_FOR_START": "Startet mit dem Timer",
         "LIVE_STEP": "{{index}}/{{count}}",
         "NEXT_STEP_ETA": "Als Nächstes: {{name}} in ~{{eta}} s",
@@ -2000,6 +2000,10 @@
         "STOP_WHEN": "Stoppen, wenn",
         "LABEL_LIMIT": "max. {{value}}",
         "LABEL_EXIT": "weiter bei {{value}}",
+        "FOLLOW_PROFILE": "Profil folgen",
+        "FOLLOW_PROFILE_HINT": "Decent-Profile (D-Flow, A-Flow …) oder ein Referenzbezug",
+        "FOLLOWING_PROFILE": "Folge: {{name}}",
+        "CHANGE_PROFILE": "Ändern",
         "CONTINUE_WHEN_ANY": "was zuerst eintritt"
     },
     "DECENT_MACHINE": {

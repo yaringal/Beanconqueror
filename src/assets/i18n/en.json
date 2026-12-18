@@ -1935,7 +1935,7 @@
         "DFLOW_POUR_FLOW": "Pour flow (ml/s)",
         "DFLOW_POUR_PRESSURE": "Maximum pour pressure (bar)",
         "DFLOW_TARGET_WEIGHT": "Stop at weight (g)",
-        "DFLOW_FILL_EXIT_HINT": "Filling moves on to infusing at {{value}} bar – derived from the infuse pressure exactly like D-Flow does.",
+        "DFLOW_FILL_EXIT_HINT": "Filling moves on to infusing at {{value}} bar. Like D-Flow, this is set from the infuse pressure every time you change the profile: half the infuse pressure plus 0.6 bar (from 2.8 bar up; below that the infuse pressure itself, never under 1.2 bar). That is why the stock D-Flow / default's 1.5 bar becomes 2.1 bar once you edit it.",
         "WAITING_FOR_START": "Starts with the timer",
         "LIVE_STEP": "{{index}}/{{count}}",
         "NEXT_STEP_ETA": "Next: {{name}} in ~{{eta}} s",
@@ -2000,6 +2000,10 @@
         "STOP_WHEN": "Stop when",
         "LABEL_LIMIT": "max {{value}}",
         "LABEL_EXIT": "next at {{value}}",
+        "FOLLOW_PROFILE": "Follow a profile",
+        "FOLLOW_PROFILE_HINT": "Decent profiles (D-Flow, A-Flow …) or a reference shot",
+        "FOLLOWING_PROFILE": "Following: {{name}}",
+        "CHANGE_PROFILE": "Change",
         "CONTINUE_WHEN_ANY": "whichever comes first"
     },
     "DECENT_MACHINE": {
