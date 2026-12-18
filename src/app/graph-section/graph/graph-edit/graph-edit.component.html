@@ -32,7 +32,7 @@
       }
       @if (flowData !== undefined) {
         <div style='padding-left:10px;padding-right:10px;'>
-          <graph-display-card (click)='showGraph()' [flowProfileData]='flowData'></graph-display-card>
+          <graph-display-card (click)='showGraph()' [flowProfileData]='flowData' [decentProfile]='data.decent_profile'></graph-display-card>
         </div>
         @if (data.decent_profile) {
           <decent-profile-editor [profile]="data.decent_profile" (profileChange)="decentProfileChanged($event)"></decent-profile-editor>

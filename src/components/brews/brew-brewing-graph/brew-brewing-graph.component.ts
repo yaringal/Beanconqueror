@@ -59,6 +59,10 @@ import {
 } from '../../../classes/brew/brewFlow';
 import { ReferenceGraph } from '../../../classes/brew/referenceGraph';
 import {
+  applyDecentChartLayout,
+  applyDecentXRange,
+} from '../../../classes/decent/decentChartLayout';
+import {
   playDecentDing,
   playDecentDoneDing,
   unlockDecentAudio,
@@ -366,6 +370,15 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
         }
 
         this.initializeFlowChart();
+      } else {
+        // No sensor data saved (e.g. a simulated shot): a Decent profile the
+        // brew followed is still shown.
+        const decentGraph = this.decentReferenceGraph();
+        if (decentGraph) {
+          this.setupDecentProfileReference(decentGraph);
+          this.reference_profile_raw = new BrewFlow();
+          this.initializeFlowChart();
+        }
       }
     }
 
@@ -523,11 +536,9 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
         }
       } else {
         referenceObj = this.uiGraphStorage.getEntryByUUID(uuid);
-        if (
-          this.isDetail === false &&
-          this.isDecentProfileGraph(referenceObj)
-        ) {
-          // Decent profiles are followed live instead of drawn statically.
+        if (this.isDecentProfileGraph(referenceObj)) {
+          // Decent profiles are followed live (and shown in the brew detail)
+          // with the shared Decent chart instead of a static reference.
           this.setupDecentProfileReference(referenceObj);
           this.reference_profile_raw = new BrewFlow();
           return;
@@ -594,7 +605,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
 
   public shallFlowProfileBeHidden(): boolean {
     try {
-      if (this.decentSession && this.isDetail === false) {
+      if (this.decentSession) {
         return false;
       }
       if (
@@ -4939,6 +4950,16 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   /* Decent profile following                                            */
   /* ------------------------------------------------------------------ */
 
+  /** The Decent profile graph this brew references, if any. */
+  private decentReferenceGraph(): Graph | undefined {
+    const ref = this.data?.reference_flow_profile;
+    if (!ref || ref.type !== REFERENCE_GRAPH_TYPE.GRAPH || !ref.uuid) {
+      return undefined;
+    }
+    const graph = this.uiGraphStorage.getEntryByUUID(ref.uuid);
+    return this.isDecentProfileGraph(graph) ? graph : undefined;
+  }
+
   public isDecentProfileGraph(_graph: Graph): boolean {
     return !!_graph?.decent_profile?.steps?.length;
   }
@@ -4977,16 +4998,19 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       onStepChange: (_state) => this.decentOnStepChange(_state),
       onCue: (_cue) => this.decentOnCue(_cue),
       onFirstDrops: () => this.decentOnFirstDrops(),
-      labelText: (_kind, _value) =>
-        _kind === 'limit'
-          ? this.translate.instant('DECENT_PROFILE.LABEL_LIMIT', {
-              value: _value,
-            })
-          : _kind === 'exit'
-            ? this.translate.instant('DECENT_PROFILE.LABEL_EXIT', {
-                value: _value,
-              })
-            : _value,
+      // a saved brew shows the profile without the live step labels
+      showLabels: this.isDetail === false,
+      labelText: (_kind, _value): string =>
+        _kind === 'target'
+          ? _value
+          : String(
+              this.translate.instant(
+                _kind === 'limit'
+                  ? 'DECENT_PROFILE.LABEL_LIMIT'
+                  : 'DECENT_PROFILE.LABEL_EXIT',
+                { value: _value },
+              ),
+            ),
       onTracesUpdated: () => {
         if (this.canWePlot()) {
           this.updateChart();
@@ -5051,191 +5075,84 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     );
   }
 
-  /**
-   * While following a Decent profile the whole shot is in view, like on a
-   * reference shot: from 0 to the expected end (rounded up to 5 s, so the
-   * axis only moves when the expectation really changes).
-   */
   private applyDecentXRange(): boolean {
     const elapsed = this.startingFlowTime
       ? (Date.now() - this.startingFlowTime) / 1000
       : 0;
-    const end = Math.max(
-      30,
-      Math.ceil(
-        (Math.max(this.decentSession.displayEnd ?? 0, elapsed) + 3) / 5,
-      ) * 5,
-    );
-    const start = moment(new Date()).startOf('day').toDate().getTime();
-    const range = this.lastChartLayout.xaxis.range;
-    if (range?.[0] === start && range?.[1] === start + end * 1000) {
-      return false;
-    }
-    this.lastChartLayout.xaxis.range = [start, start + end * 1000];
-    // plain seconds (0, 10, 20 …) – a shot is never long enough for mm:ss
-    const tick = end <= 45 ? 5 : 10;
-    const tickvals: number[] = [];
-    const ticktext: string[] = [];
-    for (let s = 0; s <= end; s += tick) {
-      tickvals.push(start + s * 1000);
-      ticktext.push(String(s));
-    }
-    this.lastChartLayout.xaxis.tickmode = 'array';
-    this.lastChartLayout.xaxis.tickvals = tickvals;
-    this.lastChartLayout.xaxis.ticktext = ticktext;
-    return true;
+    return applyDecentXRange(this.lastChartLayout, this.decentSession, elapsed);
   }
 
   /**
-   * Minimal chart while following a Decent profile: pressure on the left,
-   * flow on the right, weight without ticks (its stop line carries a label),
-   * a faint grid, and small unit labels inside the plot. The raw sensor
-   * lines are replaced by the session's smoothed ones (the chips above the
-   * chart still bring the raw lines back).
+   * The shared Decent chart (see decentChartLayout). While brewing, the
+   * session draws smoothed live lines instead of the raw sensor lines; in the
+   * brew detail the recorded lines stay and the profile is drawn behind them.
    */
   private addDecentProfileTracesToChart() {
     const layout = this.lastChartLayout;
-    const pressureColor =
-      this.traces?.pressureTrace?.line?.color ||
-      layout.yaxis4?.tickfont?.color ||
-      '#05C793';
-    const flowColor =
-      layout.yaxis2?.tickfont?.color ||
-      this.traces?.flowPerSecondTrace?.line?.color ||
-      '#7F97A2';
-    const weightColor =
-      layout.yaxis?.tickfont?.color ||
-      this.traces?.weightTrace?.line?.color ||
-      '#cdc2ac';
-    const grid = 'rgba(128,128,128,0.15)';
-    const max = this.decentSession.axisMaxima();
-    const pressureMax = Math.max(10, Math.ceil(max.pressure + 1));
-    const flowMax = Math.max(4, Math.ceil(max.flow * 1.3));
-    // the stop weight sits at ~70 % height, clear of pressure limits (~85 %)
-    const weightMax = Math.max(
-      10,
-      Math.ceil(
-        Math.max(this.decentSession.targetWeight / 0.7, max.weight / 0.9),
-      ),
+    const colors = {
+      pressure:
+        this.traces?.pressureTrace?.line?.color ||
+        layout.yaxis4?.tickfont?.color ||
+        '#05C793',
+      flow:
+        layout.yaxis2?.tickfont?.color ||
+        this.traces?.flowPerSecondTrace?.line?.color ||
+        '#7F97A2',
+      weight:
+        layout.yaxis?.tickfont?.color ||
+        this.traces?.weightTrace?.line?.color ||
+        '#cdc2ac',
+    };
+    const elapsed = this.startingFlowTime
+      ? (Date.now() - this.startingFlowTime) / 1000
+      : 0;
+    applyDecentChartLayout(
+      layout,
+      this.decentSession,
+      colors,
+      this.decentChartTexts(),
+      {
+        height:
+          this.isDetail || this.brewComponent?.maximizeFlowGraphIsShown
+            ? undefined
+            : this.decentChartHeight(),
+        elapsed: this.isDetail ? 0 : elapsed,
+      },
     );
-
-    layout.margin = { l: 22, r: 26, b: 22, t: 8, pad: 2 };
-    if (!this.brewComponent?.maximizeFlowGraphIsShown) {
-      layout.height = this.decentChartHeight();
-    }
-    layout.xaxis = {
-      ...layout.xaxis,
-      showgrid: true,
-      gridcolor: grid,
-      zeroline: false,
-      showline: false,
-      tickfont: { size: 10, color: '#9e9e9e' },
-    };
-    layout.yaxis4 = {
-      title: '',
-      anchor: 'x',
-      overlaying: 'y',
-      side: 'left',
-      visible: true,
-      showgrid: true,
-      gridcolor: grid,
-      zeroline: false,
-      fixedrange: true,
-      tickfont: { size: 10, color: pressureColor },
-      range: [0, pressureMax],
-      dtick: 2,
-    };
-    layout.yaxis2 = {
-      ...(layout.yaxis2 || {}),
-      title: '',
-      anchor: 'x',
-      overlaying: 'y',
-      side: 'right',
-      position: undefined,
-      visible: true,
-      showgrid: false,
-      zeroline: false,
-      fixedrange: true,
-      tickfont: { size: 10, color: flowColor },
-      range: [0, flowMax],
-    };
-    layout.yaxis = {
-      ...(layout.yaxis || {}),
-      title: '',
-      visible: true,
-      showticklabels: false,
-      showgrid: false,
-      zeroline: false,
-      fixedrange: true,
-      range: [0, weightMax],
-    };
-    const label = (
-      text: string,
-      color: string,
-      x: number,
-      xanchor: 'left' | 'right',
-    ) => ({
-      text: text,
-      xref: 'paper',
-      yref: 'paper',
-      x: x,
-      y: 1,
-      xanchor: xanchor,
-      yanchor: 'top',
-      showarrow: false,
-      font: { size: 10, color: color },
-    });
-    const tw = this.decentSession.targetWeight;
-    layout.annotations = [
-      label(
-        this.translate.instant('DECENT_PROFILE.AXIS_PRESSURE'),
-        pressureColor,
-        0.01,
-        'left',
-      ),
-      label(
-        this.translate.instant('DECENT_PROFILE.AXIS_FLOW'),
-        flowColor,
-        0.99,
-        'right',
-      ),
-    ];
-    if (tw > 0) {
-      layout.annotations.push({
-        text: this.translate.instant('DECENT_PROFILE.AXIS_STOP_WEIGHT', {
-          weight: tw,
-        }),
-        xref: 'paper',
-        yref: 'y',
-        x: 0.01,
-        y: tw,
-        xanchor: 'left',
-        yanchor: 'bottom',
-        showarrow: false,
-        font: { size: 10, color: weightColor },
-      });
-    }
-    this.decentSession.setPressureAxisMax(pressureMax);
-    this.decentColors = {
-      pressure: pressureColor,
-      flow: flowColor,
-      weight: weightColor,
-    };
-    this.decentSession.setColors(pressureColor, flowColor, weightColor);
-    this.applyDecentXRange();
-    // the session draws smoothed live lines instead of the raw ones
-    for (const trace of [
-      this.traces.weightTrace,
-      this.traces.flowPerSecondTrace,
-      this.traces.realtimeFlowTrace,
-      this.traces.pressureTrace,
-    ]) {
-      if (trace) {
-        trace.visible = false;
+    this.decentColors = colors;
+    if (this.isDetail === false) {
+      for (const trace of [
+        this.traces.weightTrace,
+        this.traces.flowPerSecondTrace,
+        this.traces.realtimeFlowTrace,
+        this.traces.pressureTrace,
+      ]) {
+        if (trace) {
+          trace.visible = false;
+        }
       }
+    } else {
+      // recorded shot: make sure the recorded time fits too
+      const recorded = this.data?.brew_time || 0;
+      applyDecentXRange(layout, this.decentSession, recorded);
     }
     // Insert first so any other lines are drawn on top.
     this.chartData.unshift(...this.decentSession.getPlotTraces());
+  }
+
+  private decentChartTexts() {
+    return {
+      pressureUnit: String(
+        this.translate.instant('DECENT_PROFILE.AXIS_PRESSURE'),
+      ),
+      flowUnit: String(this.translate.instant('DECENT_PROFILE.AXIS_FLOW')),
+      stopWeight: (_w: number) =>
+        String(
+          this.translate.instant('DECENT_PROFILE.AXIS_STOP_WEIGHT', {
+            weight: _w,
+          }),
+        ),
+    };
   }
 
   private decentOnStepChange(_state: IDecentTrackerState) {

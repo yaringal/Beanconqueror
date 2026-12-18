@@ -27,7 +27,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { BrewFlow } from '../../../../classes/brew/brewFlow';
-import { decentMachineFromPreset } from '../../../../classes/decent/decentMachine';
+import { normaliseDecentMachine } from '../../../../classes/decent/decentMachine';
 import { IDecentProfile } from '../../../../classes/decent/decentProfile';
 import { DecentProfileGraph } from '../../../../classes/decent/decentProfileGraph';
 import { DFlow } from '../../../../classes/decent/dFlow';
@@ -187,7 +187,8 @@ export class GraphEditComponent implements OnInit {
       }
     }
     this.flowData = DecentProfileGraph.toPreviewBrewFlow(_profile, {
-      machine: decentMachineFromPreset('decent_de1'),
+      // the same hand-operated machine the previews simulate
+      machine: normaliseDecentMachine(undefined),
     });
     this.flowDataHasBeenChanged = true;
   }

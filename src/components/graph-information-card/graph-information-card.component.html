@@ -16,11 +16,11 @@
         </ion-col>
       </ion-row>
     </ion-grid>
-    @if (graph.flow_profile) {
+    @if (graph.flow_profile || graph.decent_profile) {
       <ion-grid class="no-ion-col-vertical-padding">
         <ion-row>
           <ion-col [size]="12" class="ion-no-padding-right">
-            <graph-display-card [staticChart]="true" [flowProfilePath]='graph.flow_profile'></graph-display-card>
+            <graph-display-card [staticChart]="true" [flowProfilePath]='graph.flow_profile' [decentProfile]='graph.decent_profile'></graph-display-card>
           </ion-col>
         </ion-row>
       </ion-grid>

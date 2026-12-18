@@ -39,6 +39,8 @@ export interface IDecentLiveSessionOptions {
    * e.g. ('limit', '8.5 bar') -> 'max 8.5 bar'. Defaults to English.
    */
   labelText?: (_kind: DecentLabelKind, _value: string) => string;
+  /** Small value labels on the current step's lines (default true). */
+  showLabels?: boolean;
   /** The first drops reached the cup (scale, or the simulation). */
   onFirstDrops?: () => void;
   /** Cues for a person following the profile by hand. */
@@ -676,7 +678,7 @@ export class DecentProfileLiveSession {
             ? 'next at ' + _value
             : _value);
     const steps = new Set<number>();
-    if (!this.tracker.isFinished()) {
+    if (!this.tracker.isFinished() && this.options.showLabels !== false) {
       steps.add(
         this.tracker.isStarted()
           ? this.state.stepIndex

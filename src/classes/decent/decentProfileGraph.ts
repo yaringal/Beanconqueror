@@ -12,42 +12,43 @@ import {
  */
 export class DecentProfileGraph {
   /**
-   * A static BrewFlow of the nominal profile, so a Decent profile stored as a
-   * Graph shows up in every existing graph card / detail view.
-   * Pressure = pressure target (or the pressure limit on flow steps),
-   * flow = flow target (or the flow limit on pressure steps),
-   * weight = estimated cup weight.
+   * A static BrewFlow of the profile's simulated (idealised) shot, so a
+   * Decent profile stored as a Graph shows the same expected pressure, flow
+   * into the cup and weight in every existing graph view (e.g. the detail
+   * modal, exports) as on the live chart.
    */
   public static toPreviewBrewFlow(
     _profile: IDecentProfile,
     _options?: IDecentTrackerOptions,
   ): BrewFlow {
-    const points = DecentProfileTracker.buildPreview(_profile, _options);
+    const curve =
+      DecentProfileTracker.buildPrediction(_profile, _options).curve || [];
     const flow = new BrewFlow();
-    for (const p of DecentProfileGraph.resample(points, 0.5)) {
+    let nextT = 0;
+    for (const p of curve) {
+      if (p.t + 1e-9 < nextT) {
+        continue;
+      }
+      nextT = p.t + 0.5;
       const timestamp = DecentProfileGraph.timestamp(p.t);
       const brewTime = p.t.toFixed(1);
-      // Only the quantity the step controls is drawn; the other one is a
-      // gap (null), so a pressure step shows no flow line and vice versa.
       flow.pressureFlow.push({
         actual_pressure: p.pressure,
         old_pressure: p.pressure,
         brew_time: brewTime,
         timestamp: timestamp,
       });
-      const weight = p.estWeight ?? 0;
       flow.weight.push({
         timestamp: timestamp,
         brew_time: brewTime,
-        actual_weight: weight,
-        old_weight: weight,
-        actual_smoothed_weight: weight,
-        old_smoothed_weight: weight,
+        actual_weight: p.weight,
+        old_weight: p.weight,
+        actual_smoothed_weight: p.weight,
+        old_smoothed_weight: p.weight,
         calculated_real_flow: p.flow,
-        not_mutated_weight: weight,
+        not_mutated_weight: p.weight,
       });
-      // Flow goes into the per-second flow line: that is the line the flow
-      // axis is coloured for, so line and axis share a colour.
+      // the per-second flow line is the one the flow axis is coloured for
       flow.waterFlow.push({
         brew_time: brewTime,
         timestamp: timestamp,

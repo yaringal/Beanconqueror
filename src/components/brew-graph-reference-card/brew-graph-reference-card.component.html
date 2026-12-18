@@ -189,8 +189,8 @@
           <h2>{{graph?.name}}</h2>
         </ion-grid>
       }
-      @if (isGraph && graph?.flow_profile) {
-        <graph-display-card [staticChart]="true" [chartWidth]='getElementOffsetWidth()' [flowProfilePath]='graph.flow_profile'></graph-display-card>
+      @if (isGraph && (graph?.flow_profile || graph?.decent_profile)) {
+        <graph-display-card [staticChart]="true" [chartWidth]='getElementOffsetWidth()' [flowProfilePath]='graph.flow_profile' [decentProfile]='graph.decent_profile'></graph-display-card>
       }
       @if (!isGraph && brew?.flow_profile) {
         <graph-display-card [staticChart]="true" [chartWidth]='getElementOffsetWidth()' [flowProfilePath]='brew.flow_profile'></graph-display-card>

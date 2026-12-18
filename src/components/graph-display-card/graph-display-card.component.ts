@@ -14,8 +14,16 @@ import {
 import { Platform } from '@ionic/angular/standalone';
 
 import { HistoryListingEntry } from '@meticulous-home/espresso-api/dist/types';
+import { TranslateService } from '@ngx-translate/core';
 
 import { BrewFlow } from '../../classes/brew/brewFlow';
+import { applyDecentChartLayout } from '../../classes/decent/decentChartLayout';
+import {
+  IDecentMachineSettings,
+  normaliseDecentMachine,
+} from '../../classes/decent/decentMachine';
+import { IDecentProfile } from '../../classes/decent/decentProfile';
+import { DecentProfileLiveSession } from '../../classes/decent/decentProfileLiveSession';
 import { MeticulousDevice } from '../../classes/preparationDevice/meticulous/meticulousDevice';
 import { Settings } from '../../classes/settings/settings';
 import { PREPARATION_STYLE_TYPE } from '../../enums/preparations/preparationStyleTypes';
@@ -35,6 +43,7 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
   private readonly uiFileHelper = inject(UIFileHelper);
   private readonly platform = inject(Platform);
   private readonly graphHelper = inject(GraphHelperService);
+  private readonly translate = inject(TranslateService);
 
   @Input() public flowProfileData: any;
   @Input() public flowProfilePath: any;
@@ -49,6 +58,14 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
 
   @Input() public staticChart: boolean = false;
 
+  /**
+   * A Decent profile: drawn as its simulated (idealised) shot with the shared
+   * Decent chart, like while brewing, instead of from a flow profile.
+   */
+  @Input() public decentProfile: IDecentProfile;
+  /** Machine to simulate the profile on (defaults to a hand-operated one). */
+  @Input() public decentMachine: Partial<IDecentMachineSettings>;
+
   public flow_profile_raw: BrewFlow = new BrewFlow();
 
   public settings: Settings;
@@ -61,6 +78,12 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
   public profileDiv: ElementRef;
 
   public async ngOnInit() {
+    if (this.decentProfile?.steps?.length) {
+      setTimeout(() => {
+        this.initializeFlowChart();
+      }, 50);
+      return;
+    }
     if (this.flowProfilePath) {
       await this.readFlowProfile();
     } else if (this.flowProfileData) {
@@ -88,6 +111,14 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   public ngOnChanges(changes: SimpleChanges) {
+    if (
+      changes?.['decentProfile'] &&
+      !changes['decentProfile'].firstChange &&
+      this.decentProfile?.steps?.length
+    ) {
+      this.initializeFlowChart();
+      return;
+    }
     if (
       changes &&
       changes['flowProfileData'] &&
@@ -191,6 +222,11 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
         Plotly.purge(this.profileDiv.nativeElement);
       } catch (ex) {}
 
+      if (this.decentProfile?.steps?.length) {
+        this.drawDecentProfile();
+        return;
+      }
+
       this.traces = this.graphHelper.initializeTraces();
       this.traces = this.graphHelper.fillTraces(this.traces, null, true);
 
@@ -231,6 +267,60 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
       this.profileDiv.nativeElement.removeAllListeners();
       this.profileDiv.nativeElement.removeAllListeners('plotly_click');
     }, 100);
+  }
+
+  /** The profile's simulated shot, drawn exactly like the live chart. */
+  private drawDecentProfile() {
+    const session = new DecentProfileLiveSession(this.decentProfile, {
+      machine: normaliseDecentMachine(this.decentMachine),
+      getElapsedSeconds: () => 0,
+      showLabels: false,
+    });
+    try {
+      this.traces = this.graphHelper.initializeTraces();
+      this.traces = this.graphHelper.fillTraces(this.traces, null, true);
+      const layout = this.getChartLayout();
+      applyDecentChartLayout(
+        layout,
+        session,
+        {
+          pressure: this.traces.pressureTrace?.line?.color || '#05C793',
+          flow:
+            layout.yaxis2?.tickfont?.color ||
+            this.traces.flowPerSecondTrace?.line?.color ||
+            '#7F97A2',
+          weight:
+            layout.yaxis?.tickfont?.color ||
+            this.traces.weightTrace?.line?.color ||
+            '#cdc2ac',
+        },
+        {
+          pressureUnit: String(
+            this.translate.instant('DECENT_PROFILE.AXIS_PRESSURE'),
+          ),
+          flowUnit: String(this.translate.instant('DECENT_PROFILE.AXIS_FLOW')),
+          stopWeight: (_w: number) =>
+            String(
+              this.translate.instant('DECENT_PROFILE.AXIS_STOP_WEIGHT', {
+                weight: _w,
+              }),
+            ),
+        },
+        { compact: true },
+      );
+      Plotly.newPlot(
+        this.profileDiv.nativeElement,
+        session.getPlotTraces(),
+        layout,
+        this.getChartConfig(),
+      );
+      this.profileDiv.nativeElement.removeAllListeners?.();
+      this.profileDiv.nativeElement.removeAllListeners?.('plotly_click');
+    } catch (ex) {
+      // never let a preview break the page
+    } finally {
+      session.destroy();
+    }
   }
 
   private async readFlowProfile() {

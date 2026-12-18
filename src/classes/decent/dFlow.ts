@@ -172,7 +172,8 @@ export class DFlow {
   }
 
   /**
-   * Faithful port of `update_D-Flow` from the D-Flow plugin (v3.1).
+   * Port of `update_D-Flow` from the D-Flow plugin (v3.1), except that the
+   * fill exit is only recalculated when the soak pressure changes.
    * Returns a new profile, the input is not mutated.
    */
   public static applyParams(
@@ -185,17 +186,25 @@ export class DFlow {
     const soaking = profile.steps[1];
     const pouring = profile.steps[2];
 
+    // The plugin recalculates the fill exit from the soak pressure. Only do
+    // that when the soak pressure actually changes, so a profile's own value
+    // (D-Flow / default ships 1.5 bar at 3 bar soak) survives other edits.
+    const soakChanged =
+      Math.abs((filling.pressure ?? 0) - p.infusePressure) > 1e-9 ||
+      filling.exit?.type !== 'pressure';
     filling.pressure = p.infusePressure;
-    let fillExit: number;
-    if (p.infusePressure < 2.8) {
-      fillExit = p.infusePressure;
-    } else {
-      fillExit = round1(p.infusePressure / 2 + 0.6);
+    if (soakChanged) {
+      let fillExit: number;
+      if (p.infusePressure < 2.8) {
+        fillExit = p.infusePressure;
+      } else {
+        fillExit = round1(p.infusePressure / 2 + 0.6);
+      }
+      if (fillExit < 1.2) {
+        fillExit = 1.2;
+      }
+      filling.exit = { type: 'pressure', condition: 'over', value: fillExit };
     }
-    if (fillExit < 1.2) {
-      fillExit = 1.2;
-    }
-    filling.exit = { type: 'pressure', condition: 'over', value: fillExit };
 
     soaking.pressure = p.infusePressure;
     soaking.seconds = p.infuseSeconds;

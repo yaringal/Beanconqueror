@@ -1,10 +1,78 @@
 # Following Decent profiles in Beanconqueror
 
-Beanconqueror can load Decent Espresso (DE1) profiles and follow them live on
-any espresso machine, using a smart scale and/or a pressure sensor. Without
-either, it simulates the sensors so the feature can be tried and practised.
+## What this is and why
 
-## Where to find it
+A Decent Espresso DE1 runs *profiles*: a shot split into steps (fill, soak,
+pour …), each with a pressure or flow target, limits, and conditions that
+move it on to the next step (“pour once 4 g are in the cup”). Profiles such
+as **D-Flow**, **A-Flow**, Gagné's adaptive profiles, Rao's blooming espresso
+or the Londinium lever profiles are some of the best-understood recipes in
+espresso – but only a DE1 can run them.
+
+This feature lets you **follow any Decent profile by hand on another
+machine** – a Lelit Bianca's paddle, an E61 flow-control valve, a lever –
+using Beanconqueror with a smart scale and/or a pressure sensor:
+
+- **Before the shot** you see the profile as the shot it should produce on
+  *your* machine: a smooth grey **idealised shot** (expected pressure, flow
+  into the cup and weight), the step's **target** (thick dashed), and a plan
+  of what to do when.
+- **During the shot** your measured lines draw over the idealised shot from
+  left to right. A panel tells you what to do now (“Hold 3 bar”), how the
+  step ends (“0.5 / 4 g in the cup”), what comes next and when (“In 6 s:
+  Pouring – Keep 1.7 ml/s”), and when to stop. A soft ding sounds a few
+  seconds before you need to act, allowing for your reaction time.
+- **The prediction adapts**: a simple hydraulic model of your machine and the
+  puck predicts when each step will end; when the shot runs differently, the
+  grey lines ahead bend smoothly towards the new expectation.
+- **Without sensors** everything runs on simulated readings, so you can try a
+  profile and practise the hand movements before pulling a real shot.
+
+Temperatures in profiles are ignored. Beanconqueror never controls the
+machine – you do.
+
+## Quick start
+
+| | |
+| --- | --- |
+| <img src="images/decent-profiles/1-brews-add.png" alt="Brews tab, + button" width="260"> | **1. Start a brew.** Brews tab → **+** (top right). |
+| <img src="images/decent-profiles/2-graph-icon.png" alt="While brewing card, graph icon" width="260"> | **2. Open the profile chooser.** Scroll to the **While brewing** card and tap the small **graph icon** next to its title. |
+| <img src="images/decent-profiles/3-add-profile.png" alt="Reference chooser, + button" width="260"> | **3. Add a profile** (first time only): tap **+**. |
+| <img src="images/decent-profiles/4-create-dflow.png" alt="Add graph: Create D-Flow profile" width="260"> | **4. Create or import it.** Tap **Create D-Flow profile**, or **Upload graph** for a de1app / visualizer.coffee `.json` or a legacy `.tcl`. Give it a name and **Save**. |
+| <img src="images/decent-profiles/5-dflow-editor.png" alt="D-Flow editor with preview" width="260"> | **Optional: tune D-Flow.** Slide between *chocolate & body* and *fruit & clarity*, pick a preset, or set the dials. The preview is the profile's simulated shot. Each step lists what to do and when to go on (“Go to the next step when …”). |
+| <img src="images/decent-profiles/6-choose-profile.png" alt="Choose the profile" width="260"> | **5. Choose it.** Select the profile and tap **Choose**. |
+| <img src="images/decent-profiles/7-before-shot.png" alt="Before the shot" width="260"> | **6. Read the plan.** The chart shows the idealised shot; below it, every step with its expected start time. Tap a step to highlight its lines. |
+| <img src="images/decent-profiles/8-infusing.png" alt="During the shot" width="260"> | **7. Pull the shot.** Tap ▶ next to *Time* together with opening the valve. Follow the panel; the measured lines replace the grey ones. |
+| <img src="images/decent-profiles/9-pouring.png" alt="Pouring" width="260"> | **8. Act on the cue.** When the “In n s” line lights up (and the ding sounds), make the change; tap **Next** only if you want to move on early. Stop at the stop weight. |
+| <img src="images/decent-profiles/10-saved-brew.png" alt="Saved brew" width="260"> | **9. Save.** The brew keeps the profile: it is shown in the brew's details and when you edit it. Pre-infusion and first-drip times are filled in for you. |
+
+**Your machine** (once): Methods → your espresso machine → ⋮ → **Edit** →
+**Following Decent profiles**. Pick a preset (Lelit Bianca, Bianca V3 Low
+Flow, E61 with flow control) and adjust flow, pump pressure, the water needed
+before pressure builds, and your reaction time.
+
+<img src="images/decent-profiles/11-machine-settings.png" alt="Machine settings" width="260"> <img src="images/decent-profiles/12-landscape.png" alt="Landscape layout" width="420">
+
+## Reading the chart
+
+- **Grey lines** – the idealised shot: what pressure (left axis, bar), flow
+  into the cup (right axis, g/s, light fill) and weight in the cup (dotted)
+  should do.
+- **Coloured lines** – what is happening (smoothed sensor readings, or
+  simulated ones). A soft vertical bar marks “now”.
+- **Thick dashed** – the step's **target** (e.g. 3 bar soak, 1.7 ml/s pour).
+  It is the one line to follow. The **stop weight** is a thick dashed line
+  across the chart.
+- **Thin faint dashed** – a condition that moves you to the next step (e.g.
+  “next at 4 g”). For information.
+- **Thin faint dotted** – a limit not to go past (e.g. “max 8.5 bar”).
+- Small labels name the current step's lines. Tapping a line of the panel
+  briefly highlights the lines it refers to.
+
+Volume (water pushed through the puck) is never shown: nothing you can see
+measures it. Weight is what lands in the cup.
+
+## Where to find it (summary)
 
 - **Brew screen → "While brewing" card → graph icon** (choose reference
   graph). The button is there even with no scale or pressure sensor
@@ -17,7 +85,7 @@ either, it simulates the sensors so the feature can be tried and practised.
   preset (Lelit Bianca, Bianca V3 Low Flow, E61 with flow control) and
   values used to estimate what no sensor measures. Beanconqueror does not
   drive a machine: a person always follows the profile by hand. (A DE1
-  preset is used internally to preview a profile as designed.)
+  preset is used internally only.)
 
 ## Supported formats and profiles
 
@@ -84,6 +152,11 @@ on the shot model's estimate otherwise:
 9. **D-Flow soak pressure 0** is allowed (Decent's current dial-in guide
    recommends it for light roasts); the plugin version we ported (3.1)
    clamps to 1.2 bar. The fill exit stays ≥ 1.2 bar.
+10. **D-Flow fill exit.** The plugin recalculates the fill exit from the soak
+    pressure (`p < 2.8 ? p : p/2 + 0.6`) whenever any D-Flow setting
+    changes, which turns the stock "D-Flow / default" 1.5 bar into 2.1 bar as
+    soon as e.g. the pour flow is edited. We only recalculate when the soak
+    pressure itself changes, so a profile's own fill exit is kept.
 
 ## The shot model
 
@@ -139,12 +212,16 @@ labels in the plot, a faint grid and plain seconds on the time axis.
   differs from the plan they bend towards the new expectation (each point
   eases with a 0.8 s time constant, step boundaries too) instead of jumping,
   and they always start from the current measurement.
-- **Constraints** – each step's target (dashed, e.g. the pour's 1.7 ml/s on
-  the flow axis), limiter ceilings (dash-dot, e.g. "don't exceed 8.5 bar"),
-  the exits of the current and next step (dotted, on their own axis) and the
-  stop weight (dashed across the chart, labelled). They are drawn behind the
-  curves but thicker (4.5 px vs 2.5 px), so they stay visible where a curve
-  runs along them.
+- **Constraints** – each step's target (thick dashed, e.g. the pour's
+  1.7 ml/s on the flow axis) and the stop weight (thick dashed across the
+  chart, labelled) are drawn behind the curves but wider than them (4.5 px
+  vs 2.5 px), so they stay visible where a curve runs along them. Exits of
+  the current and next step (thin faint dashed) and limiter ceilings (thin
+  faint dotted) are for information only. Small labels name the current
+  step's lines.
+- **Previews** – the graph editor, the reference chooser, the graph list and
+  a saved brew draw the same chart from the profile's simulated shot (on a
+  hand-operated machine), so a profile looks the same everywhere.
 - **Tap to highlight** – tapping the instruction ("Hold 3 bar") lights up
   that step's target and limit for ~2 s; tapping its conditions line lights
   up its exits; the "In n s" line or a plan entry lights up both for that

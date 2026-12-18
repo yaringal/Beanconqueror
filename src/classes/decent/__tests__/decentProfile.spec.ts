@@ -213,7 +213,18 @@ describe('DFlow', () => {
       DFlow.applyParams(base, { ...params, infusePressure: p }).steps[0].exit
         .value;
     expect(at(6)).toBe(3.6); // 6/2 + 0.6
-    expect(at(3)).toBe(2.1);
+    // back to 3 bar from another soak pressure: the plugin's 3/2 + 0.6
+    const at4 = DFlow.applyParams(base, { ...params, infusePressure: 4 });
+    expect(
+      DFlow.applyParams(at4, { ...params, infusePressure: 3 }).steps[0].exit
+        .value,
+    ).toBe(2.1);
+    // soak pressure unchanged (only other dials moved): the profile's own
+    // fill exit stays – D-Flow / default ships 1.5 bar
+    expect(at(3)).toBe(1.5);
+    expect(
+      DFlow.applyParams(base, { ...params, pourFlow: 1.9 }).steps[0].exit.value,
+    ).toBe(1.5);
     expect(at(2)).toBe(2); // < 2.8 -> same as infuse pressure
     expect(at(0.5)).toBe(1.2); // clamped to the 1.2 bar minimum
   });
