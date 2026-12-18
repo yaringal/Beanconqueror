@@ -34,6 +34,11 @@ export interface IDecentLiveSessionOptions {
   onStepChange?: (_state: IDecentTrackerState) => void;
   /** Called when the overlay traces changed and the chart should redraw. */
   onTracesUpdated?: () => void;
+  /**
+   * Text of the small labels at the right end of the current step's lines,
+   * e.g. ('limit', '8.5 bar') -> 'max 8.5 bar'. Defaults to English.
+   */
+  labelText?: (_kind: DecentLabelKind, _value: string) => string;
   /** The first drops reached the cup (scale, or the simulation). */
   onFirstDrops?: () => void;
   /** Cues for a person following the profile by hand. */
@@ -50,7 +55,11 @@ interface IPlotTrace {
   name: string;
   yaxis: string;
   type: 'scatter';
-  mode: 'lines';
+  mode: 'lines' | 'text';
+  text?: string[];
+  textposition?: string;
+  textfont?: { size: number; color: string };
+  cliponaxis?: boolean;
   line: {
     shape: 'linear' | 'spline';
     smoothing?: number;
@@ -95,7 +104,13 @@ type TraceKey =
   | 'hlPressure'
   | 'hlFlow'
   | 'hlWeight'
+  | 'labelPressure'
+  | 'labelFlow'
+  | 'labelWeight'
   | 'nowCursor';
+
+/** Kinds of small line labels. */
+export type DecentLabelKind = 'target' | 'limit' | 'exit';
 
 /** What to highlight when the person taps an instruction. */
 export interface IDecentHighlight {
@@ -195,6 +210,14 @@ export class DecentProfileLiveSession {
       showlegend: false,
       visible: true,
     });
+    const mkLabel = (yaxis: string, color: string): IPlotTrace => ({
+      ...mk('Labels', yaxis, color, 'solid', 0, 1),
+      mode: 'text',
+      text: [],
+      textposition: 'top right',
+      textfont: { size: 10, color: color },
+      cliponaxis: false,
+    });
     this.traces = {
       idealPressure: mk(
         'Expected pressure',
@@ -226,22 +249,26 @@ export class DecentProfileLiveSession {
       livePressure: mk('Pressure', 'y4', pColor, 'solid', 2.5, 1),
       liveFlow: mk('Flow', 'y2', fColor, 'solid', 2.5, 1),
       liveWeight: mk('Weight', 'y', wColor, 'solid', 2.5, 1),
-      // Constraints sit behind the curves but are drawn thicker (4.5 px
-      // vs 2.5 px), so where a curve runs along one the dashes still show
-      // on both sides of it.
+      // Only the target draws attention: thick dashed, behind the curves
+      // but wider than them (4.5 vs 2.5 px) so it shows where a curve runs
+      // along it. Exits ("next at 4 g") and limits ("max 8.5 bar") are for
+      // information: thin and faint, dashed and dotted.
       pressureTarget: mk('Pressure target', 'y4', pColor, 'dash', 4.5, 0.5),
       flowTarget: mk('Flow target', 'y2', fColor, 'dash', 4.5, 0.5),
-      pressureLimit: mk('Pressure limit', 'y4', pColor, 'dashdot', 4.5, 0.5),
-      flowLimit: mk('Flow limit', 'y2', fColor, 'dashdot', 4.5, 0.5),
-      pressureExit: mk('Pressure exit', 'y4', pColor, 'dot', 4.5, 0.6),
-      flowExit: mk('Flow exit', 'y2', fColor, 'dot', 4.5, 0.6),
-      weightExit: mk('Weight exit', 'y', wColor, 'dot', 4.5, 0.7),
+      pressureLimit: mk('Pressure limit', 'y4', pColor, 'dot', 1.5, 0.4),
+      flowLimit: mk('Flow limit', 'y2', fColor, 'dot', 1.5, 0.4),
+      pressureExit: mk('Pressure exit', 'y4', pColor, 'dash', 1.5, 0.4),
+      flowExit: mk('Flow exit', 'y2', fColor, 'dash', 1.5, 0.4),
+      weightExit: mk('Weight exit', 'y', wColor, 'dash', 1.5, 0.55),
       targetWeight: mk('Stop weight', 'y', wColor, 'dash', 4.5, 0.6),
       // glow behind a tapped instruction's lines
       hlPressure: mk('Highlight', 'y4', pColor, 'solid', 12, 0.3),
       hlFlow: mk('Highlight', 'y2', fColor, 'solid', 12, 0.3),
       hlWeight: mk('Highlight', 'y', wColor, 'solid', 12, 0.4),
       nowCursor: mk('Now', 'y4', '#9e9e9e', 'solid', 6, 0.18),
+      labelPressure: mkLabel('y4', pColor),
+      labelFlow: mkLabel('y2', fColor),
+      labelWeight: mkLabel('y', wColor),
     };
     // light fill under the flow lines, as on a reference shot
     this.traces.idealFlow.fill = 'tozeroy';
@@ -290,6 +317,9 @@ export class DecentProfileLiveSession {
           : _weightColor;
       if (color) {
         this.traces[key].line.color = color;
+        if (this.traces[key].textfont) {
+          this.traces[key].textfont.color = color;
+        }
       }
     }
     if (_flowColor) {
@@ -319,6 +349,9 @@ export class DecentProfileLiveSession {
       t.liveWeight,
       t.liveFlow,
       t.livePressure,
+      t.labelWeight,
+      t.labelFlow,
+      t.labelPressure,
     ];
   }
 
@@ -491,6 +524,7 @@ export class DecentProfileLiveSession {
     );
     this.drawExitMarks(smoothed, _t, dayStart);
     this.drawHighlight(all, dayStart);
+    this.drawLabels(all, dayStart, now);
 
     const end =
       smoothed.curve?.length > 0
@@ -614,6 +648,126 @@ export class DecentProfileLiveSession {
     assign(this.traces.hlPressure, pressure);
     assign(this.traces.hlFlow, flow);
     assign(this.traces.hlWeight, weight);
+  }
+
+  /**
+   * Small value labels, just ahead of "now", for the lines that matter: the
+   * current step's (before the shot: the first step's) target, limit and
+   * exits – plus a tapped step's. Like Brewmeo's value tags: a number in the
+   * line's colour, nothing else.
+   */
+  private drawLabels(
+    _points: IDecentTargetPoint[],
+    _dayStart: number,
+    _now: number,
+  ) {
+    type L = { x: Date[]; y: (number | null)[]; text: string[] };
+    const out: Record<'pressure' | 'flow' | 'weight', L> = {
+      pressure: { x: [], y: [], text: [] },
+      flow: { x: [], y: [], text: [] },
+      weight: { x: [], y: [], text: [] },
+    };
+    const label =
+      this.options.labelText ??
+      ((_kind: DecentLabelKind, _value: string) =>
+        _kind === 'limit'
+          ? 'max ' + _value
+          : _kind === 'exit'
+            ? 'next at ' + _value
+            : _value);
+    const steps = new Set<number>();
+    if (!this.tracker.isFinished()) {
+      steps.add(
+        this.tracker.isStarted()
+          ? this.state.stepIndex
+          : this.profile.steps.findIndex((s) => s.seconds > 0),
+      );
+    }
+    if (this.highlightReq?.step !== undefined) {
+      steps.add(this.highlightReq.step);
+    }
+    const put = (
+      axis: 'pressure' | 'flow' | 'weight',
+      t: number,
+      value: number,
+      text: string,
+    ) => {
+      out[axis].x.push(new Date(_dayStart + t * 1000));
+      out[axis].y.push(value);
+      out[axis].text.push(text);
+    };
+    const lastOf = (
+      pts: IDecentTargetPoint[],
+      key: 'pressure' | 'flow' | 'pressureLimit' | 'flowLimit',
+    ): number | undefined => {
+      for (let i = pts.length - 1; i >= 0; i--) {
+        const v = pts[i][key];
+        if (v !== null && v !== undefined && Number.isFinite(v)) {
+          return v;
+        }
+      }
+      return undefined;
+    };
+    for (const index of steps) {
+      const step = this.profile.steps[index];
+      const pts = _points.filter((p) => p.step === index);
+      if (!step || pts.length === 0) {
+        continue;
+      }
+      // just right of "now" (or where an upcoming step starts), so the
+      // label sits in the open area ahead and never off the left edge
+      const end = Math.max(pts[0].t, _now) + 0.3;
+      const p = lastOf(pts, 'pressure');
+      const f = lastOf(pts, 'flow');
+      if (p !== undefined) {
+        put('pressure', end, p, label('target', fmt1(p) + ' bar'));
+      }
+      if (f !== undefined && f <= 6) {
+        put('flow', end, f, label('target', fmt1(f) + ' ml/s'));
+      }
+      const pl = lastOf(pts, 'pressureLimit');
+      const fl = lastOf(pts, 'flowLimit');
+      if (pl !== undefined) {
+        put('pressure', end, pl, label('limit', fmt1(pl) + ' bar'));
+      }
+      if (fl !== undefined) {
+        put('flow', end, fl, label('limit', fmt1(fl) + ' ml/s'));
+      }
+      const exitAt = end;
+      if (step.exit?.type === 'pressure') {
+        put(
+          'pressure',
+          exitAt,
+          step.exit.value,
+          label('exit', fmt1(step.exit.value) + ' bar'),
+        );
+      } else if (step.exit?.type === 'flow') {
+        put(
+          'flow',
+          exitAt,
+          step.exit.value,
+          label('exit', fmt1(step.exit.value) + ' ml/s'),
+        );
+      }
+      if (step.weight > 0) {
+        put(
+          'weight',
+          exitAt,
+          step.weight,
+          label('exit', fmt1(step.weight) + ' g'),
+        );
+      }
+    }
+    for (const [axis, key] of [
+      ['pressure', 'labelPressure'],
+      ['flow', 'labelFlow'],
+      ['weight', 'labelWeight'],
+    ] as const) {
+      const tr = this.traces[key];
+      assign(tr, out[axis]);
+      tr.text.length = 0;
+      tr.text.push(...out[axis].text);
+    }
   }
 
   /** Pressure axis maximum, so the "now" bar can span the chart. */
@@ -1062,6 +1216,10 @@ function assign(_trace: IPlotTrace, _xy: { x: Date[]; y: (number | null)[] }) {
     _trace.x.push(_xy.x[i]);
     _trace.y.push(_xy.y[i]);
   }
+}
+
+function fmt1(_n: number): string {
+  return String(Math.round(_n * 10) / 10);
 }
 
 /** Linear resample of the expected curve onto grid indices [first, last]. */

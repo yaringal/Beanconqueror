@@ -1998,6 +1998,8 @@
         "AXIS_STOP_WEIGHT": "Stopp bei {{weight}} g",
         "CONTINUE_WHEN": "Weiter zum nächsten Schritt, wenn",
         "STOP_WHEN": "Stoppen, wenn",
+        "LABEL_LIMIT": "max. {{value}}",
+        "LABEL_EXIT": "weiter bei {{value}}",
         "CONTINUE_WHEN_ANY": "was zuerst eintritt"
     },
     "DECENT_MACHINE": {

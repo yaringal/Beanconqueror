@@ -4977,6 +4977,16 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       onStepChange: (_state) => this.decentOnStepChange(_state),
       onCue: (_cue) => this.decentOnCue(_cue),
       onFirstDrops: () => this.decentOnFirstDrops(),
+      labelText: (_kind, _value) =>
+        _kind === 'limit'
+          ? this.translate.instant('DECENT_PROFILE.LABEL_LIMIT', {
+              value: _value,
+            })
+          : _kind === 'exit'
+            ? this.translate.instant('DECENT_PROFILE.LABEL_EXIT', {
+                value: _value,
+              })
+            : _value,
       onTracesUpdated: () => {
         if (this.canWePlot()) {
           this.updateChart();
