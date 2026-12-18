@@ -208,6 +208,14 @@ export class DecentProfileTracker {
     this.model = this.newModel();
   }
 
+  /** Weight in the cup: measured, or the shot model's estimate (g). */
+  public cupWeight(): number | undefined {
+    if (isNum(this.weight)) {
+      return this.weight;
+    }
+    return this.started ? this.model.state.weight : undefined;
+  }
+
   /** Puck parameters in use (after dialling in for the profile). */
   public get puck(): Partial<IDecentPuckParams> {
     return this.options.puck;

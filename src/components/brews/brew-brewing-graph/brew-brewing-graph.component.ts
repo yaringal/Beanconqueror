@@ -243,6 +243,8 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   /** Live Decent profile following (set when the reference graph is a Decent profile). */
   public decentSession: DecentProfileLiveSession = undefined;
   public decentState: IDecentTrackerState = undefined;
+  /** Beverage quantity this component filled in from a followed shot. */
+  private decentFilledQuantity: number = undefined;
   /** Line colours of the Decent chart, for the panel's numbers. */
   public decentColors: { pressure?: string; flow?: string; weight?: string } =
     {};
@@ -5195,6 +5197,9 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
           // field not shown for this preparation
         }
       }
+      if (_state.finished) {
+        this.decentFillBeverageQuantity();
+      }
       this.checkChanges();
     });
   }
@@ -5226,12 +5231,41 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * "Out" (beverage quantity) = what ended up in the cup. A connected scale
+   * already fills it in live; for simulated shots, or with only a pressure
+   * sensor, take the shot's final (simulated / estimated) cup weight. A
+   * value the person typed is never overwritten.
+   */
+  private decentFillBeverageQuantity() {
+    if (
+      !this.decentSession ||
+      this.isDetail ||
+      (this.smartScaleConnected() && !this.decentSession.simulate) ||
+      (this.data.brew_beverage_quantity > 0 &&
+        this.data.brew_beverage_quantity !== this.decentFilledQuantity)
+    ) {
+      return;
+    }
+    const weight = this.decentSession.tracker.cupWeight();
+    if (weight !== undefined && weight > 0) {
+      this.data.brew_beverage_quantity = this.uiHelper.toFixedIfNecessary(
+        weight,
+        1,
+      );
+      // remembered, so the next shot may replace it (a typed value never)
+      this.decentFilledQuantity = this.data.brew_beverage_quantity;
+      this.brewComponent?.checkChanges();
+    }
+  }
+
   private decentOnTimerPaused() {
     if (!this.decentSession) {
       return;
     }
     const learned = this.decentSession.pause();
     this.decentState = this.decentSession.state;
+    this.decentFillBeverageQuantity();
     // The fill volume is a property of the machine: keep it on the preparation.
     const preparation = this.data?.getPreparation();
     if (
