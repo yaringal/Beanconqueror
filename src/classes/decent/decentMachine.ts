@@ -7,9 +7,11 @@ export interface IDecentMachineSettings {
   /** Preset id this was based on ('custom' once edited). */
   preset: string;
   /**
-   * 'automatic': the machine follows the profile by itself (a DE1).
    * 'manual': a person follows the profile with a paddle / lever, so cues
-   * are given ahead of time and the actuation delay applies.
+   * are given ahead of time and the actuation delay applies – always the
+   * case for a machine you follow a profile on in Beanconqueror.
+   * 'automatic': only for drawing a profile as designed (as a DE1 would
+   * run it), e.g. in the profile editor's preview.
    */
   control: 'automatic' | 'manual';
   /** Flow with the flow control fully open into an empty group (ml/s). */
@@ -37,6 +39,8 @@ export interface IDecentMachinePreset {
   settings: Omit<IDecentMachineSettings, 'preset'>;
   /** Where the numbers come from (shown in the UI). */
   source: string;
+  /** Not offered for preparations (used for previews only). */
+  previewOnly?: boolean;
 }
 
 /**
@@ -104,6 +108,7 @@ export const DECENT_MACHINE_PRESETS: IDecentMachinePreset[] = [
       actuationDelay: 0,
     },
     source: 'D-Flow / A-Flow fill steps (8 ml/s)',
+    previewOnly: true,
   },
 ];
 
@@ -119,11 +124,31 @@ export function decentMachineFromPreset(_id: string): IDecentMachineSettings {
   return { preset: preset.id, ...preset.settings };
 }
 
+/** Presets a person can pick for their machine. */
+export const DECENT_MACHINE_USER_PRESETS = DECENT_MACHINE_PRESETS.filter(
+  (p) => !p.previewOnly,
+);
+
+/** Preset to start from for a Beanconqueror preparation type. */
+export function defaultDecentMachinePreset(_preparationType?: string): string {
+  return 'lelit_bianca';
+}
+
 export function normaliseDecentMachine(
   _settings: Partial<IDecentMachineSettings> | undefined,
+  _preparationType?: string,
 ): IDecentMachineSettings {
-  const base = decentMachineFromPreset(_settings?.preset);
-  const merged = { ...base, ...(_settings || {}) };
+  const presetId = DECENT_MACHINE_USER_PRESETS.some(
+    (p) => p.id === _settings?.preset,
+  )
+    ? _settings.preset
+    : defaultDecentMachinePreset(_preparationType);
+  const base = decentMachineFromPreset(presetId);
+  const merged = {
+    ...base,
+    ...(_settings || {}),
+    preset: _settings?.preset === 'custom' ? 'custom' : presetId,
+  };
   const clamp = (v: number, min: number, max: number, fallback: number) =>
     Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
   merged.maxFlow = clamp(merged.maxFlow, 0.5, 30, base.maxFlow);
@@ -136,8 +161,7 @@ export function normaliseDecentMachine(
     5,
     base.actuationDelay,
   );
-  if (merged.control !== 'automatic' && merged.control !== 'manual') {
-    merged.control = base.control;
-  }
+  // Beanconqueror does not drive machines: a person follows the profile.
+  merged.control = 'manual';
   return merged;
 }

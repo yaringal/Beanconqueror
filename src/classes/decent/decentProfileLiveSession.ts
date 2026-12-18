@@ -5,6 +5,7 @@ import { IDecentProfile } from './decentProfile';
 import { DecentProfileGraph } from './decentProfileGraph';
 import {
   DecentProfileTracker,
+  IDecentCurvePoint,
   IDecentPrediction,
   IDecentSample,
   IDecentTrackerState,
@@ -15,6 +16,8 @@ export interface IDecentCue {
   /** 'upcoming': the next step starts soon; 'now': a step just started */
   kind: 'upcoming' | 'now' | 'finished';
   stepName?: string;
+  /** index of the step the cue is about */
+  stepIndex?: number;
   seconds?: number;
 }
 
@@ -30,6 +33,8 @@ export interface IDecentLiveSessionOptions {
   onStepChange?: (_state: IDecentTrackerState) => void;
   /** Called when the overlay traces changed and the chart should redraw. */
   onTracesUpdated?: () => void;
+  /** The first drops reached the cup (scale, or the simulation). */
+  onFirstDrops?: () => void;
   /** Cues for a person following the profile by hand. */
   onCue?: (_cue: IDecentCue) => void;
   /** Feed simulated sensor data (no scale / pressure sensor connected). */
@@ -45,8 +50,16 @@ interface IPlotTrace {
   yaxis: string;
   type: 'scatter';
   mode: 'lines';
-  line: { shape: 'linear'; color: string; width: number; dash: string };
+  line: {
+    shape: 'linear' | 'spline';
+    smoothing?: number;
+    color: string;
+    width: number;
+    dash: string;
+  };
   opacity: number;
+  fill?: 'tozeroy' | 'none';
+  fillcolor?: string;
   connectgaps: boolean;
   hoverinfo: string;
   showlegend: boolean;
@@ -55,20 +68,42 @@ interface IPlotTrace {
 
 /** Time constant with which the drawn prediction follows a new prediction. */
 const DISPLAY_SMOOTHING_SECONDS = 0.8;
+/** Grid of the drawn idealised shot (s). */
+const IDEAL_DT = 0.2;
+/** Extra smoothing of the drawn pressure line (s). */
+const LIVE_PRESSURE_DRAW_TAU = 0.25;
+/** The idealised shot is drawn in neutral grey, like a reference shot. */
+const IDEAL_COLOR = '#a7a7a7';
+const IDEAL_OPACITY = 0.8;
+
+type TraceKey =
+  | 'idealPressure'
+  | 'idealFlow'
+  | 'idealWeight'
+  | 'livePressure'
+  | 'liveFlow'
+  | 'liveWeight'
+  | 'pressureLimit'
+  | 'flowLimit'
+  | 'pressureExit'
+  | 'flowExit'
+  | 'weightExit'
+  | 'targetWeight'
+  | 'nowCursor';
 
 /**
  * Glue between a {@link DecentProfileTracker} and the live brew chart.
  *
- * Draws only what matters for the active step:
- *   - the setpoint of the quantity the step controls (pressure *or* flow):
- *     a wide translucent lane up to now, dotted ahead
- *   - limiter ceilings (thin dashed) only on steps that have one
- *   - exit thresholds (thin dash-dot) for the current and upcoming steps,
- *     on the axis they refer to: pressure, flow, or weight ("pour at 4 g",
- *     stop at weight)
- *
- * The prediction ahead is smoothed over time, so new data moves it gently
- * instead of making it jump.
+ * The chart shows one shot:
+ *   - before the shot, the idealised shot – what pressure, flow and weight
+ *     should do when the profile is followed – as faint smooth lines;
+ *   - during the shot, the measured (smoothed) lines draw over it from left
+ *     to right, and the faint lines ahead keep showing what comes next. When
+ *     the measurements differ from the plan, the faint lines ahead bend
+ *     gently towards the new expectation instead of jumping;
+ *   - as context, only the constraints that matter: limiter ceilings (thin
+ *     dashed), the exits of the current and next step (dotted) and the stop
+ *     weight (dashed across the chart).
  */
 export class DecentProfileLiveSession {
   public readonly tracker: DecentProfileTracker;
@@ -76,21 +111,9 @@ export class DecentProfileLiveSession {
   public readonly stateChanged = new Subject<IDecentTrackerState>();
   public readonly simulate: boolean;
 
-  public readonly traces: Record<
-    | 'pressure'
-    | 'flow'
-    | 'pressureProjection'
-    | 'flowProjection'
-    | 'pressureLimit'
-    | 'flowLimit'
-    | 'pressureExit'
-    | 'flowExit'
-    | 'weightMark'
-    | 'simPressure'
-    | 'simFlow'
-    | 'simWeight',
-    IPlotTrace
-  >;
+  public readonly traces: Record<TraceKey, IPlotTrace>;
+  /** Smoothed predicted end of the shot (s) – for the x axis. */
+  public displayEnd: number = undefined;
 
   private readonly options: IDecentLiveSessionOptions;
   private interval: ReturnType<typeof setInterval> = undefined;
@@ -100,8 +123,15 @@ export class DecentProfileLiveSession {
   private lastFinished = false;
   private lastTickT: number = undefined;
   private cuedStep = -1;
+  private firstDropsSeen = false;
+  private livePressure: number = undefined;
+  private liveSmoothT: number = undefined;
   /** smoothed display times of the predicted step boundaries */
   private displayBoundaries = new Map<string, number>();
+  /** drawn idealised shot, on a fixed IDEAL_DT grid (index = t / IDEAL_DT) */
+  private ideal: { pressure: number; flow: number; weight: number }[] = [];
+  private idealFrom = 0;
+  private pressureAxisMax = 12;
   private truth: DecentShotModel = undefined;
   private truthStep = -1;
   private rng = mulberry32(Date.now() & 0xffffffff);
@@ -123,6 +153,7 @@ export class DecentProfileLiveSession {
       dash: string,
       width: number,
       opacity: number,
+      smooth = false,
     ): IPlotTrace => ({
       x: [],
       y: [],
@@ -130,7 +161,15 @@ export class DecentProfileLiveSession {
       yaxis: yaxis,
       type: 'scatter',
       mode: 'lines',
-      line: { shape: 'linear', color: color, width: width, dash: dash },
+      line: smooth
+        ? {
+            shape: 'spline',
+            smoothing: 0.8,
+            color: color,
+            width: width,
+            dash: dash,
+          }
+        : { shape: 'linear', color: color, width: width, dash: dash },
       opacity: opacity,
       connectgaps: false,
       hoverinfo: 'skip',
@@ -138,19 +177,49 @@ export class DecentProfileLiveSession {
       visible: true,
     });
     this.traces = {
-      pressure: mk('Target pressure', 'y4', pColor, 'solid', 8, 0.25),
-      flow: mk('Target flow', 'y2', fColor, 'solid', 8, 0.25),
-      pressureProjection: mk('Planned pressure', 'y4', pColor, 'dot', 2, 0.75),
-      flowProjection: mk('Planned flow', 'y2', fColor, 'dot', 2, 0.75),
-      pressureLimit: mk('Pressure limit', 'y4', pColor, 'dash', 1, 0.6),
-      flowLimit: mk('Flow limit', 'y2', fColor, 'dash', 1, 0.6),
-      pressureExit: mk('Pressure exit', 'y4', pColor, 'dashdot', 1, 0.8),
-      flowExit: mk('Flow exit', 'y2', fColor, 'dashdot', 1, 0.8),
-      weightMark: mk('Weight exit', 'y', wColor, 'dashdot', 1.5, 0.9),
-      simPressure: mk('Simulated pressure', 'y4', pColor, 'solid', 2, 1),
-      simFlow: mk('Simulated flow', 'y2', fColor, 'solid', 2, 1),
-      simWeight: mk('Simulated weight', 'y', wColor, 'solid', 2, 1),
+      idealPressure: mk(
+        'Expected pressure',
+        'y4',
+        IDEAL_COLOR,
+        'solid',
+        1.5,
+        IDEAL_OPACITY,
+        true,
+      ),
+      idealFlow: mk(
+        'Expected flow',
+        'y2',
+        IDEAL_COLOR,
+        'solid',
+        1.5,
+        IDEAL_OPACITY,
+        true,
+      ),
+      idealWeight: mk(
+        'Expected weight',
+        'y',
+        IDEAL_COLOR,
+        'dot',
+        1.5,
+        IDEAL_OPACITY,
+        true,
+      ),
+      livePressure: mk('Pressure', 'y4', pColor, 'solid', 2.5, 1),
+      liveFlow: mk('Flow', 'y2', fColor, 'solid', 2.5, 1),
+      liveWeight: mk('Weight', 'y', wColor, 'solid', 2.5, 1),
+      pressureLimit: mk('Pressure limit', 'y4', pColor, 'dash', 1, 0.4),
+      flowLimit: mk('Flow limit', 'y2', fColor, 'dash', 1, 0.4),
+      pressureExit: mk('Pressure exit', 'y4', pColor, 'dot', 1.5, 0.6),
+      flowExit: mk('Flow exit', 'y2', fColor, 'dot', 1.5, 0.6),
+      weightExit: mk('Weight exit', 'y', wColor, 'dot', 1.5, 0.7),
+      targetWeight: mk('Stop weight', 'y', wColor, 'dash', 1, 0.7),
+      nowCursor: mk('Now', 'y4', '#9e9e9e', 'solid', 6, 0.18),
     };
+    // light fill under the flow lines, as on a reference shot
+    this.traces.idealFlow.fill = 'tozeroy';
+    this.traces.idealFlow.fillcolor = 'rgba(167,167,167,0.12)';
+    this.traces.liveFlow.fill = 'tozeroy';
+    this.traces.liveFlow.fillcolor = withAlpha(fColor, 0.12);
     if (this.simulate) {
       this.tracker.setSensorAvailability({
         pressure: true,
@@ -182,50 +251,71 @@ export class DecentProfileLiveSession {
     _flowColor?: string,
     _weightColor?: string,
   ) {
-    const set = (keys: (keyof typeof this.traces)[], color?: string) => {
-      if (color) {
-        for (const k of keys) {
-          this.traces[k].line.color = color;
-        }
+    for (const key of Object.keys(this.traces) as TraceKey[]) {
+      if (key.startsWith('ideal') || key === 'nowCursor') {
+        continue;
       }
-    };
-    set(
-      [
-        'pressure',
-        'pressureProjection',
-        'pressureLimit',
-        'pressureExit',
-        'simPressure',
-      ],
-      _pressureColor,
-    );
-    set(
-      ['flow', 'flowProjection', 'flowLimit', 'flowExit', 'simFlow'],
-      _flowColor,
-    );
-    set(['weightMark', 'simWeight'], _weightColor);
+      const color = /pressure/i.test(key)
+        ? _pressureColor
+        : /flow/i.test(key)
+          ? _flowColor
+          : _weightColor;
+      if (color) {
+        this.traces[key].line.color = color;
+      }
+    }
+    if (_flowColor) {
+      this.traces.liveFlow.fillcolor = withAlpha(_flowColor, 0.12);
+    }
   }
 
+  /** Back to front: constraints, idealised shot, measurements on top. */
   public getPlotTraces(): IPlotTrace[] {
-    const traces = [
-      this.traces.pressureLimit,
-      this.traces.flowLimit,
-      this.traces.pressureExit,
-      this.traces.flowExit,
-      this.traces.weightMark,
-      this.traces.pressure,
-      this.traces.flow,
-      this.traces.pressureProjection,
-      this.traces.flowProjection,
+    const t = this.traces;
+    return [
+      t.nowCursor,
+      t.targetWeight,
+      t.pressureLimit,
+      t.flowLimit,
+      t.weightExit,
+      t.pressureExit,
+      t.flowExit,
+      t.idealWeight,
+      t.idealFlow,
+      t.idealPressure,
+      t.liveWeight,
+      t.liveFlow,
+      t.livePressure,
     ];
-    if (this.simulate) {
-      traces.push(
-        this.traces.simWeight,
-        this.traces.simFlow,
-        this.traces.simPressure,
-      );
+  }
+
+  /** Stop weight of the profile (g), 0 when it has none. */
+  public get targetWeight(): number {
+    return this.profile.target_weight > 0 ? this.profile.target_weight : 0;
+  }
+
+  /** Highest value each axis has to show for this profile. */
+  public axisMaxima(): { pressure: number; flow: number; weight: number } {
+    let pressure = 0;
+    let flow = 0;
+    let weight = this.targetWeight;
+    for (const p of this.ideal) {
+      pressure = Math.max(pressure, p.pressure);
+      flow = Math.max(flow, p.flow);
+      weight = Math.max(weight, p.weight);
     }
-    return traces;
+    for (const s of this.profile.steps) {
+      if (s.pump === 'pressure') {
+        pressure = Math.max(pressure, s.pressure || 0);
+      } else if (s.limiter?.value) {
+        pressure = Math.max(pressure, s.limiter.value);
+      }
+      if (s.exit?.type === 'flow') {
+        flow = Math.max(flow, s.exit.value);
+      }
+      weight = Math.max(weight, s.weight || 0);
+    }
+    return { pressure: pressure, flow: flow, weight: weight };
   }
 
   public setSensorAvailability(_sensors: {
@@ -267,12 +357,10 @@ export class DecentProfileLiveSession {
     this.lastFinished = false;
     this.lastTickT = 0;
     this.cuedStep = -1;
+    this.firstDropsSeen = false;
     this.latest = {};
     this.displayBoundaries.clear();
-    for (const k of ['simPressure', 'simFlow', 'simWeight'] as const) {
-      this.traces[k].x.length = 0;
-      this.traces[k].y.length = 0;
-    }
+    this.clearLive();
     if (this.simulate) {
       this.truth = this.makeTruthModel();
       this.truthStep = -1;
@@ -315,11 +403,10 @@ export class DecentProfileLiveSession {
     this.lastFinished = false;
     this.lastTickT = undefined;
     this.cuedStep = -1;
+    this.firstDropsSeen = false;
     this.displayBoundaries.clear();
-    for (const k of ['simPressure', 'simFlow', 'simWeight'] as const) {
-      this.traces[k].x.length = 0;
-      this.traces[k].y.length = 0;
-    }
+    this.clearLive();
+    this.ideal = [];
     this.publish(this.tracker.getState(0));
     this.refreshTraces(0);
     this.options.onTracesUpdated?.();
@@ -339,29 +426,19 @@ export class DecentProfileLiveSession {
   /** Rebuild the plotly arrays in place (plotly keeps references to them). */
   public refreshTraces(_t: number) {
     const dayStart = DecentProfileLiveSession.dayStart();
-    const history = this.tracker.history;
-    const prediction = this.tracker.isFinished()
-      ? { points: [], events: [] }
+    const started = this.tracker.isStarted();
+    const finished = this.tracker.isFinished();
+    const prediction = finished
+      ? { points: [], events: [], curve: [] }
       : this.tracker.getPrediction(_t);
     const smoothed = this.smoothPrediction(prediction, _t);
+    const now = started ? _t : 0;
 
-    assign(
-      this.traces.pressure,
-      DecentProfileGraph.toXY(history, 'pressure', dayStart),
-    );
-    assign(
-      this.traces.flow,
-      DecentProfileGraph.toXY(history, 'flow', dayStart),
-    );
-    assign(
-      this.traces.pressureProjection,
-      DecentProfileGraph.toXY(smoothed.points, 'pressure', dayStart),
-    );
-    assign(
-      this.traces.flowProjection,
-      DecentProfileGraph.toXY(smoothed.points, 'flow', dayStart),
-    );
-    const all = history.concat(smoothed.points);
+    this.updateIdeal(smoothed.curve || [], now, _t);
+    this.drawIdeal(now, dayStart, finished);
+
+    const history = this.tracker.history;
+    const all = finished ? history : history.concat(smoothed.points);
     assign(
       this.traces.pressureLimit,
       DecentProfileGraph.toXY(all, 'pressureLimit', dayStart),
@@ -371,7 +448,165 @@ export class DecentProfileLiveSession {
       DecentProfileGraph.toXY(all, 'flowLimit', dayStart),
     );
     this.drawExitMarks(smoothed, _t, dayStart);
+
+    const end =
+      smoothed.curve?.length > 0
+        ? smoothed.curve[smoothed.curve.length - 1].t
+        : (smoothed.finishAt ?? _t);
+    this.displayEnd = Math.max(end, now);
+    const tw = this.targetWeight;
+    assign(
+      this.traces.targetWeight,
+      tw > 0
+        ? {
+            x: [new Date(dayStart), new Date(dayStart + 3600 * 1000)],
+            y: [tw, tw],
+          }
+        : { x: [], y: [] },
+    );
+    assign(
+      this.traces.nowCursor,
+      started && !finished
+        ? {
+            x: [
+              new Date(dayStart + now * 1000),
+              new Date(dayStart + now * 1000),
+            ],
+            y: [0, this.pressureAxisMax],
+          }
+        : { x: [], y: [] },
+    );
     this.lastTraceRefresh = _t;
+  }
+
+  /** Pressure axis maximum, so the "now" bar can span the chart. */
+  public setPressureAxisMax(_max: number) {
+    this.pressureAxisMax = _max;
+  }
+
+  /**
+   * Blend the newest expected curve into the drawn one. Every grid point
+   * moves towards its new value with DISPLAY_SMOOTHING_SECONDS, so when the
+   * expectation changes the faint lines bend over instead of jumping. The
+   * first point is pinned to what is measured right now, so measured and
+   * expected lines always join.
+   */
+  private updateIdeal(_curve: IDecentCurvePoint[], _now: number, _t: number) {
+    const started = this.tracker.isStarted();
+    const dt =
+      this.lastTraceRefresh >= 0 ? Math.max(0, _t - this.lastTraceRefresh) : 0;
+    const alpha =
+      !started || this.ideal.length === 0
+        ? 1
+        : 1 - Math.exp(-dt / DISPLAY_SMOOTHING_SECONDS);
+    if (_curve.length === 0) {
+      return;
+    }
+    const first = Math.ceil(_now / IDEAL_DT - 1e-9);
+    const last = Math.floor(_curve[_curve.length - 1].t / IDEAL_DT + 1e-9);
+    const fresh = sampleCurve(_curve, first, last, IDEAL_DT);
+    // gentle onsets: first drops and pressure build-up are not instant
+    smoothSeries(fresh, 'flow', 0.8, IDEAL_DT);
+    smoothSeries(fresh, 'pressure', 0.35, IDEAL_DT);
+    const next: { pressure: number; flow: number; weight: number }[] = [];
+    for (let i = 0; i <= last; i++) {
+      if (i < first) {
+        next.push(this.ideal[i] ?? fresh[0]);
+        continue;
+      }
+      const target = fresh[i - first];
+      const old = this.ideal[i];
+      next.push(
+        old && alpha < 1
+          ? {
+              pressure: old.pressure + (target.pressure - old.pressure) * alpha,
+              flow: old.flow + (target.flow - old.flow) * alpha,
+              weight: old.weight + (target.weight - old.weight) * alpha,
+            }
+          : target,
+      );
+    }
+    this.ideal = next;
+    this.idealFrom = first;
+  }
+
+  private drawIdeal(_now: number, _dayStart: number, _finished: boolean) {
+    const m: { pressure?: number; flow?: number; weight?: number } =
+      this.tracker.isStarted()
+        ? {
+            ...this.state.measured,
+            pressure: this.livePressure ?? this.state.measured.pressure,
+          }
+        : {};
+    const sensors = {
+      pressure: this.simulate || Number.isFinite(m.pressure),
+      flow: this.simulate || Number.isFinite(m.flow),
+      weight: this.simulate || Number.isFinite(m.weight),
+    };
+    for (const key of ['pressure', 'flow', 'weight'] as const) {
+      const trace =
+        this.traces[
+          ('ideal' + key[0].toUpperCase() + key.slice(1)) as TraceKey
+        ];
+      const xy: { x: Date[]; y: (number | null)[] } = { x: [], y: [] };
+      if (!_finished) {
+        // Behind "now" the measured line has taken over. Without a sensor
+        // for this quantity the expectation stays visible as the best guess.
+        const from = sensors[key] ? this.idealFrom : 0;
+        for (let i = from; i < this.ideal.length; i++) {
+          const t = i * IDEAL_DT;
+          let v = this.ideal[i][key];
+          if (i === this.idealFrom && sensors[key] && Number.isFinite(m[key])) {
+            v = m[key];
+          }
+          xy.x.push(new Date(_dayStart + Math.max(t, _now) * 1000));
+          xy.y.push(Math.round(v * 100) / 100);
+        }
+      }
+      assign(trace, xy);
+    }
+  }
+
+  private clearLive() {
+    this.livePressure = undefined;
+    this.liveSmoothT = undefined;
+    for (const k of ['livePressure', 'liveFlow', 'liveWeight'] as const) {
+      this.traces[k].x.length = 0;
+      this.traces[k].y.length = 0;
+    }
+  }
+
+  /** Append the smoothed measurements to the live lines. */
+  private recordLive(_t: number) {
+    const m = { ...this.state.measured };
+    // a touch more smoothing for drawing (the step rules use the raw-er value)
+    if (Number.isFinite(m.pressure)) {
+      const dt =
+        this.liveSmoothT !== undefined ? Math.max(0, _t - this.liveSmoothT) : 0;
+      const a = dt > 0 ? 1 - Math.exp(-dt / LIVE_PRESSURE_DRAW_TAU) : 1;
+      this.livePressure =
+        this.livePressure === undefined
+          ? m.pressure
+          : this.livePressure + (m.pressure - this.livePressure) * a;
+      this.liveSmoothT = _t;
+      m.pressure = this.livePressure;
+    }
+    const x = new Date(DecentProfileLiveSession.dayStart() + _t * 1000);
+    const add = (key: TraceKey, v: number) => {
+      if (!Number.isFinite(v)) {
+        return;
+      }
+      const tr = this.traces[key];
+      const lastX = tr.x.length ? tr.x[tr.x.length - 1].getTime() : -Infinity;
+      if (x.getTime() - lastX < 50) {
+        return;
+      }
+      tr.x.push(x);
+      tr.y.push(Math.round(v * 100) / 100);
+    };
+    add('livePressure', m.pressure);
+    add('liveFlow', m.flow);
+    add('liveWeight', m.weight);
   }
 
   // ---------------------------------------------------------------------------
@@ -385,6 +620,13 @@ export class DecentProfileLiveSession {
     }
     const state = this.tracker.update(t, sample);
     this.publish(state);
+    if (state.started) {
+      this.recordLive(t);
+      if (!this.firstDropsSeen && (state.measured.weight ?? 0) >= 0.5) {
+        this.firstDropsSeen = true;
+        this.options.onFirstDrops?.();
+      }
+    }
     const stepChanged =
       state.stepIndex !== this.lastStepIndex ||
       state.finished !== this.lastFinished;
@@ -403,7 +645,11 @@ export class DecentProfileLiveSession {
         this.options.onCue?.(
           state.finished
             ? { kind: 'finished' }
-            : { kind: 'now', stepName: state.step?.name },
+            : {
+                kind: 'now',
+                stepName: state.step?.name,
+                stepIndex: state.stepIndex,
+              },
         );
       }
     }
@@ -430,6 +676,7 @@ export class DecentProfileLiveSession {
       this.options.onCue?.({
         kind: 'upcoming',
         stepName: _state.nextStep.name,
+        stepIndex: _state.plan[1]?.step,
         seconds: Math.round(eta),
       });
     }
@@ -479,7 +726,12 @@ export class DecentProfileLiveSession {
         this.displayBoundaries.delete(key);
       }
     }
-    const last = points[points.length - 1].t;
+    const last = Math.max(
+      points[points.length - 1].t,
+      _prediction.curve?.length
+        ? _prediction.curve[_prediction.curve.length - 1].t
+        : -Infinity,
+    );
     if (mapping[mapping.length - 1].from < last) {
       const tail = mapping[mapping.length - 1];
       mapping.push({ from: last, to: tail.to + (last - tail.from) });
@@ -498,6 +750,7 @@ export class DecentProfileLiveSession {
     };
     return {
       points: points.map((p) => ({ ...p, t: warp(p.t) })),
+      curve: _prediction.curve?.map((p) => ({ ...p, t: warp(p.t) })),
       events: _prediction.events.map((e) => ({ ...e, t: warp(e.t) })),
       finishAt:
         _prediction.finishAt !== undefined
@@ -557,7 +810,7 @@ export class DecentProfileLiveSession {
       into.x.push(new Date(_dayStart + to * 1000));
       into.y.push(null);
     };
-    for (const s of spans) {
+    for (const s of spans.slice(0, 2)) {
       const step = steps[s.step];
       if (step.exit?.type === 'pressure') {
         seg(pressure, s.from, s.to, step.exit.value);
@@ -568,20 +821,9 @@ export class DecentProfileLiveSession {
         seg(weight, s.from, s.to, step.weight);
       }
     }
-    const tw = this.profile.target_weight;
-    const countStart = this.profile.target_volume_count_start || 0;
-    const pourSpans = spans.filter((s) => s.step >= countStart);
-    if (tw > 0 && pourSpans.length > 0) {
-      seg(
-        weight,
-        pourSpans[0].from,
-        Math.max(pourSpans[pourSpans.length - 1].to, pourSpans[0].from + 1),
-        tw,
-      );
-    }
     assign(this.traces.pressureExit, pressure);
     assign(this.traces.flowExit, flow);
-    assign(this.traces.weightMark, weight);
+    assign(this.traces.weightExit, weight);
   }
 
   /**
@@ -637,21 +879,7 @@ export class DecentProfileLiveSession {
     const s = truth.state;
     const pressure = Math.max(0, s.pressure + noise(0.04));
     const weight = Math.max(0, Math.round((s.weight + noise(0.05)) * 10) / 10);
-    const flow = Math.max(0, s.cupFlow + noise(0.08));
-    const x = new Date(DecentProfileLiveSession.dayStart() + _t * 1000);
-    if (
-      this.traces.simPressure.x.length === 0 ||
-      _t - (this.lastTickT ?? 0) > 0.05
-    ) {
-      for (const [k, v] of [
-        ['simPressure', pressure],
-        ['simFlow', flow],
-        ['simWeight', weight],
-      ] as const) {
-        this.traces[k].x.push(x);
-        this.traces[k].y.push(Math.round(v * 100) / 100);
-      }
-    }
+    const flow = Math.max(0, s.cupFlow + noise(0.04));
     return { pressure, weight, flow };
   }
 
@@ -697,6 +925,56 @@ function assign(_trace: IPlotTrace, _xy: { x: Date[]; y: (number | null)[] }) {
     _trace.x.push(_xy.x[i]);
     _trace.y.push(_xy.y[i]);
   }
+}
+
+/** Linear resample of the expected curve onto grid indices [first, last]. */
+function sampleCurve(
+  _curve: IDecentCurvePoint[],
+  _first: number,
+  _last: number,
+  _dt: number,
+): { pressure: number; flow: number; weight: number }[] {
+  const out: { pressure: number; flow: number; weight: number }[] = [];
+  let j = 0;
+  for (let i = _first; i <= _last; i++) {
+    const t = i * _dt;
+    while (j < _curve.length - 2 && _curve[j + 1].t < t) {
+      j++;
+    }
+    const a = _curve[j];
+    const b = _curve[Math.min(j + 1, _curve.length - 1)];
+    const span = b.t - a.t;
+    const f = span > 0 ? Math.min(1, Math.max(0, (t - a.t) / span)) : 0;
+    out.push({
+      pressure: a.pressure + (b.pressure - a.pressure) * f,
+      flow: a.flow + (b.flow - a.flow) * f,
+      weight: a.weight + (b.weight - a.weight) * f,
+    });
+  }
+  return out;
+}
+
+/** One-pole low-pass along a series, starting from its first value. */
+function smoothSeries(
+  _series: { pressure: number; flow: number; weight: number }[],
+  _key: 'pressure' | 'flow' | 'weight',
+  _tau: number,
+  _dt: number,
+) {
+  const alpha = 1 - Math.exp(-_dt / _tau);
+  for (let i = 1; i < _series.length; i++) {
+    _series[i][_key] =
+      _series[i - 1][_key] + (_series[i][_key] - _series[i - 1][_key]) * alpha;
+  }
+}
+
+function withAlpha(_color: string, _alpha: number): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(_color || '');
+  if (!m) {
+    return _color;
+  }
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${_alpha})`;
 }
 
 /** Small seeded PRNG so simulated shots are varied but reproducible in tests. */

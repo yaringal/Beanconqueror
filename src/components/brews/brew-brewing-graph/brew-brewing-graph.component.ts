@@ -58,6 +58,11 @@ import {
   IBrewWeightFlow,
 } from '../../../classes/brew/brewFlow';
 import { ReferenceGraph } from '../../../classes/brew/referenceGraph';
+import {
+  playDecentDing,
+  playDecentDoneDing,
+  unlockDecentAudio,
+} from '../../../classes/decent/decentDing';
 import { normaliseDecentMachine } from '../../../classes/decent/decentMachine';
 import {
   DecentProfileLiveSession,
@@ -233,6 +238,9 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   /** Live Decent profile following (set when the reference graph is a Decent profile). */
   public decentSession: DecentProfileLiveSession = undefined;
   public decentState: IDecentTrackerState = undefined;
+  /** Line colours of the Decent chart, for the panel's numbers. */
+  public decentColors: { pressure?: string; flow?: string; weight?: string } =
+    {};
   private decentGraphUuid: string = undefined;
   private decentStateSubscription: Subscription = undefined;
 
@@ -1471,6 +1479,9 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
               newLayoutIsNeeded = true;
               this.lastChartRenderingInstance = newRenderingInstance;
             }
+            if (this.decentSession && this.applyDecentXRange()) {
+              newLayoutIsNeeded = true;
+            }
 
             if (this.traces.weightTrace.y.length > 0) {
               const lastWeightData: number =
@@ -2393,6 +2404,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       // Same time base as the live chart (startingFlowTime is set again below).
       this.startingFlowTime = Date.now();
       this.updateDecentSensorAvailability();
+      unlockDecentAudio();
       this.ngZone.runOutsideAngular(() => this.decentSession.start());
     }
 
@@ -4843,12 +4855,16 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       (this.smartScaleConnected() ||
         this.pressureDeviceConnected() ||
         this.temperatureDeviceConnected() ||
-        this.isDetail) &&
+        this.isDetail ||
+        this.decentSession) &&
       this.baristamode === false
     ) {
       setTimeout(() => {
         try {
-          this.lastChartLayout.height = 150;
+          this.lastChartLayout.height =
+            this.decentSession && this.isDetail === false
+              ? this.decentChartHeight()
+              : 150;
           this.lastChartLayout.width =
             this.canvaContainer.nativeElement.offsetWidth;
           if (this.canWePlot()) {
@@ -4946,7 +4962,10 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     const preparation = this.data?.getPreparation();
     const dose = Number(this.data?.grind_weight);
     this.decentSession = new DecentProfileLiveSession(_graph.decent_profile, {
-      machine: normaliseDecentMachine(preparation?.decent_machine),
+      machine: normaliseDecentMachine(
+        preparation?.decent_machine,
+        preparation?.type,
+      ),
       puck: dose > 0 ? { dose: dose } : {},
       simulate: this.decentShouldSimulate(),
       pressureColor: this.traces?.pressureTrace?.line?.color,
@@ -4956,6 +4975,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
         this.startingFlowTime ? (Date.now() - this.startingFlowTime) / 1000 : 0,
       onStepChange: (_state) => this.decentOnStepChange(_state),
       onCue: (_cue) => this.decentOnCue(_cue),
+      onFirstDrops: () => this.decentOnFirstDrops(),
       onTracesUpdated: () => {
         if (this.canWePlot()) {
           this.updateChart();
@@ -4978,6 +4998,16 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       this.decentStateSubscription = undefined;
     }
     if (this.decentSession) {
+      for (const trace of [
+        this.traces?.weightTrace,
+        this.traces?.flowPerSecondTrace,
+        this.traces?.realtimeFlowTrace,
+        this.traces?.pressureTrace,
+      ]) {
+        if (trace) {
+          trace.visible = true;
+        }
+      }
       this.decentSession.destroy();
     }
     this.decentSession = undefined;
@@ -4999,104 +5029,252 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** The shot is the main thing on screen while following a profile. */
+  private decentChartHeight(): number {
+    const h = window.innerHeight || 640;
+    const landscape = (window.innerWidth || 360) > h;
+    return Math.round(
+      landscape
+        ? Math.max(200, Math.min(420, h * 0.6))
+        : Math.max(220, Math.min(380, h * 0.4)),
+    );
+  }
+
+  /**
+   * While following a Decent profile the whole shot is in view, like on a
+   * reference shot: from 0 to the expected end (rounded up to 5 s, so the
+   * axis only moves when the expectation really changes).
+   */
+  private applyDecentXRange(): boolean {
+    const elapsed = this.startingFlowTime
+      ? (Date.now() - this.startingFlowTime) / 1000
+      : 0;
+    const end = Math.max(
+      30,
+      Math.ceil(
+        (Math.max(this.decentSession.displayEnd ?? 0, elapsed) + 3) / 5,
+      ) * 5,
+    );
+    const start = moment(new Date()).startOf('day').toDate().getTime();
+    const range = this.lastChartLayout.xaxis.range;
+    if (range?.[0] === start && range?.[1] === start + end * 1000) {
+      return false;
+    }
+    this.lastChartLayout.xaxis.range = [start, start + end * 1000];
+    // plain seconds (0, 10, 20 …) – a shot is never long enough for mm:ss
+    const tick = end <= 45 ? 5 : 10;
+    const tickvals: number[] = [];
+    const ticktext: string[] = [];
+    for (let s = 0; s <= end; s += tick) {
+      tickvals.push(start + s * 1000);
+      ticktext.push(String(s));
+    }
+    this.lastChartLayout.xaxis.tickmode = 'array';
+    this.lastChartLayout.xaxis.tickvals = tickvals;
+    this.lastChartLayout.xaxis.ticktext = ticktext;
+    return true;
+  }
+
+  /**
+   * Minimal chart while following a Decent profile: pressure on the left,
+   * flow on the right, weight without ticks (its stop line carries a label),
+   * a faint grid, and small unit labels inside the plot. The raw sensor
+   * lines are replaced by the session's smoothed ones (the chips above the
+   * chart still bring the raw lines back).
+   */
   private addDecentProfileTracesToChart() {
-    // Make sure there is a pressure axis to draw pressure targets on even
-    // when only a scale is connected.
-    if (!this.lastChartLayout.yaxis4) {
-      this.lastChartLayout.yaxis4 = {
-        title: '',
-        titlefont: { color: this.traces?.pressureTrace?.line?.color },
-        tickfont: { color: this.traces?.pressureTrace?.line?.color },
-        anchor: 'free',
-        overlaying: 'y',
-        side: 'right',
-        showgrid: false,
-        position: 0.91,
-        fixedrange: true,
-        range: [
-          this.settings.graph_pressure.lower,
-          this.settings.graph_pressure.upper,
-        ],
-      };
-    }
-    this.lastChartLayout.yaxis4.visible = true;
-    if (this.lastChartLayout.yaxis2) {
-      this.lastChartLayout.yaxis2.visible = true;
-    }
-    if (this.lastChartLayout.yaxis) {
-      // weight axis: "pour at 4 g", stop at weight, simulated weight
-      this.lastChartLayout.yaxis.visible = true;
-    }
-    // Pressure axis must fit the highest target/limit of the profile.
-    const maxPressure = Math.max(
-      0,
-      ...this.decentSession.profile.steps.map((s) =>
-        s.pump === 'pressure' ? s.pressure : s.limiter?.value || 0,
+    const layout = this.lastChartLayout;
+    const pressureColor =
+      this.traces?.pressureTrace?.line?.color ||
+      layout.yaxis4?.tickfont?.color ||
+      '#05C793';
+    const flowColor =
+      layout.yaxis2?.tickfont?.color ||
+      this.traces?.flowPerSecondTrace?.line?.color ||
+      '#7F97A2';
+    const weightColor =
+      layout.yaxis?.tickfont?.color ||
+      this.traces?.weightTrace?.line?.color ||
+      '#cdc2ac';
+    const grid = 'rgba(128,128,128,0.15)';
+    const max = this.decentSession.axisMaxima();
+    const pressureMax = Math.max(10, Math.ceil(max.pressure + 1));
+    const flowMax = Math.max(4, Math.ceil(max.flow * 1.3));
+    // the stop weight sits at ~70 % height, clear of pressure limits (~85 %)
+    const weightMax = Math.max(
+      10,
+      Math.ceil(
+        Math.max(this.decentSession.targetWeight / 0.7, max.weight / 0.9),
       ),
     );
-    const pressureRange = this.lastChartLayout.yaxis4.range;
-    if (pressureRange && maxPressure >= pressureRange[1]) {
-      pressureRange[1] = Math.ceil(maxPressure + 1);
+
+    layout.margin = { l: 22, r: 26, b: 22, t: 8, pad: 2 };
+    if (!this.brewComponent?.maximizeFlowGraphIsShown) {
+      layout.height = this.decentChartHeight();
     }
-    const maxFlow = Math.max(
-      0,
-      ...this.decentSession.profile.steps.map((s) =>
-        s.pump === 'flow' ? s.flow : 0,
+    layout.xaxis = {
+      ...layout.xaxis,
+      showgrid: true,
+      gridcolor: grid,
+      zeroline: false,
+      showline: false,
+      tickfont: { size: 10, color: '#9e9e9e' },
+    };
+    layout.yaxis4 = {
+      title: '',
+      anchor: 'x',
+      overlaying: 'y',
+      side: 'left',
+      visible: true,
+      showgrid: true,
+      gridcolor: grid,
+      zeroline: false,
+      fixedrange: true,
+      tickfont: { size: 10, color: pressureColor },
+      range: [0, pressureMax],
+      dtick: 2,
+    };
+    layout.yaxis2 = {
+      ...(layout.yaxis2 || {}),
+      title: '',
+      anchor: 'x',
+      overlaying: 'y',
+      side: 'right',
+      position: undefined,
+      visible: true,
+      showgrid: false,
+      zeroline: false,
+      fixedrange: true,
+      tickfont: { size: 10, color: flowColor },
+      range: [0, flowMax],
+    };
+    layout.yaxis = {
+      ...(layout.yaxis || {}),
+      title: '',
+      visible: true,
+      showticklabels: false,
+      showgrid: false,
+      zeroline: false,
+      fixedrange: true,
+      range: [0, weightMax],
+    };
+    const label = (
+      text: string,
+      color: string,
+      x: number,
+      xanchor: 'left' | 'right',
+    ) => ({
+      text: text,
+      xref: 'paper',
+      yref: 'paper',
+      x: x,
+      y: 1,
+      xanchor: xanchor,
+      yanchor: 'top',
+      showarrow: false,
+      font: { size: 10, color: color },
+    });
+    const tw = this.decentSession.targetWeight;
+    layout.annotations = [
+      label(
+        this.translate.instant('DECENT_PROFILE.AXIS_PRESSURE'),
+        pressureColor,
+        0.01,
+        'left',
       ),
-    );
-    const flowRange = this.lastChartLayout.yaxis2?.range;
-    if (flowRange && maxFlow >= flowRange[1]) {
-      flowRange[1] = Math.ceil(maxFlow + 0.5);
+      label(
+        this.translate.instant('DECENT_PROFILE.AXIS_FLOW'),
+        flowColor,
+        0.99,
+        'right',
+      ),
+    ];
+    if (tw > 0) {
+      layout.annotations.push({
+        text: this.translate.instant('DECENT_PROFILE.AXIS_STOP_WEIGHT', {
+          weight: tw,
+        }),
+        xref: 'paper',
+        yref: 'y',
+        x: 0.01,
+        y: tw,
+        xanchor: 'left',
+        yanchor: 'bottom',
+        showarrow: false,
+        font: { size: 10, color: weightColor },
+      });
     }
-    this.decentSession.setColors(
-      this.traces?.pressureTrace?.line?.color,
-      this.traces?.realtimeFlowTrace?.line?.color,
-      this.traces?.weightTrace?.line?.color,
-    );
-    // Insert first so the live measurements are drawn on top.
+    this.decentSession.setPressureAxisMax(pressureMax);
+    this.decentColors = {
+      pressure: pressureColor,
+      flow: flowColor,
+      weight: weightColor,
+    };
+    this.decentSession.setColors(pressureColor, flowColor, weightColor);
+    this.applyDecentXRange();
+    // the session draws smoothed live lines instead of the raw ones
+    for (const trace of [
+      this.traces.weightTrace,
+      this.traces.flowPerSecondTrace,
+      this.traces.realtimeFlowTrace,
+      this.traces.pressureTrace,
+    ]) {
+      if (trace) {
+        trace.visible = false;
+      }
+    }
+    // Insert first so any other lines are drawn on top.
     this.chartData.unshift(...this.decentSession.getPlotTraces());
   }
 
   private decentOnStepChange(_state: IDecentTrackerState) {
     this.ngZone.run(() => {
       this.decentState = _state;
+      // Pre-infusion ends where the profile starts counting the pour.
+      const pourStart =
+        this.decentSession?.profile.target_volume_count_start || 0;
+      if (
+        _state.started &&
+        !_state.finished &&
+        pourStart > 0 &&
+        _state.stepIndex >= pourStart &&
+        this.isDetail === false &&
+        !this.data.coffee_blooming_time
+      ) {
+        try {
+          this.brewComponent?.setCoffeeBloomingTime(undefined);
+        } catch (ex) {
+          // field not shown for this preparation
+        }
+      }
       this.checkChanges();
     });
-    if (
-      this.settings?.text_to_speech_active &&
-      _state.started &&
-      !this.decentSession?.isManual
-    ) {
-      const text = _state.finished
-        ? this.translate.instant('DECENT_PROFILE.FINISHED')
-        : _state.step?.name;
-      if (text) {
-        this.textToSpeech.speak(text);
-      }
+  }
+
+  /** First drops in the cup: that is the first drip time. */
+  private decentOnFirstDrops() {
+    if (this.isDetail || this.data.coffee_first_drip_time) {
+      return;
     }
+    this.ngZone.run(() => {
+      try {
+        this.brewComponent?.setCoffeeDripTime(undefined);
+      } catch (ex) {
+        // field not shown for this preparation
+      }
+    });
   }
 
   /**
-   * Cues for following a profile by hand: spoken when text to speech is on,
-   * and highlighted in the step panel either way.
+   * Cues for following a profile by hand: a soft ding a few seconds before
+   * the next step (time to react), two lower dings when it is time to stop.
+   * The step panel shows what to do.
    */
   private decentOnCue(_cue: IDecentCue) {
-    if (!this.settings?.text_to_speech_active) {
-      return;
-    }
-    let text: string;
     if (_cue.kind === 'upcoming') {
-      text = this.translate.instant('DECENT_PROFILE.CUE_UPCOMING', {
-        name: _cue.stepName,
-        seconds: _cue.seconds,
-      });
-    } else if (_cue.kind === 'now') {
-      text = _cue.stepName;
-    } else {
-      text = this.translate.instant('DECENT_PROFILE.FINISHED');
-    }
-    if (text) {
-      this.textToSpeech.speak(text);
+      playDecentDing();
+    } else if (_cue.kind === 'finished') {
+      playDecentDoneDing();
     }
   }
 
@@ -5113,7 +5291,10 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       this.isDetail === false &&
       preparation
     ) {
-      const machine = normaliseDecentMachine(preparation.decent_machine);
+      const machine = normaliseDecentMachine(
+        preparation.decent_machine,
+        preparation.type,
+      );
       const previous = machine.learnedFillVolume;
       machine.learnedFillVolume =
         Math.round(

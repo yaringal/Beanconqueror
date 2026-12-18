@@ -1,74 +1,114 @@
 @if (profile) {
   <div class="decent-live-panel" [class.finished]="state?.finished">
-    @if (!state?.started) {
-      <div class="row">
-        <div class="step-name">{{ profile.title }}</div>
-        @if (simulated) {
-          <span class="sim-badge">{{ "DECENT_PROFILE.SIMULATED" | translate }}</span>
+    <div class="readouts" [hidden]="!state?.started">
+      <div class="readout pressure" [style.color]="colors.pressure">
+        <span class="value">{{ readout('pressure') }}</span><span class="unit">bar</span>
+        @if (targetFor('pressure')) {
+          <span class="target">{{ targetFor('pressure') }}</span>
         }
       </div>
-      <div class="row sub">
-        <span>{{ "DECENT_PROFILE.WAITING_FOR_START" | translate }}</span>
+      <div class="readout flow" [style.color]="colors.flow">
+        <span class="value">{{ readout('flow') }}</span><span class="unit">g/s</span>
+        @if (targetFor('flow')) {
+          <span class="target">{{ targetFor('flow') }}</span>
+        }
       </div>
-      <div class="row sub">
-        <span>{{ firstStepText() }}</span>
+      <div class="readout weight" [style.color]="colors.weight">
+        <span class="value">{{ readout('weight') }}</span><span class="unit">g</span>
+        @if (profile.target_weight > 0) {
+          <span class="target">/ {{ profile.target_weight }}</span>
+        }
       </div>
-    } @else if (state.finished) {
-      <div class="row">
-        <div class="step-name">
-          @if (state.finishReason === 'target_weight') {
-            {{ "DECENT_PROFILE.FINISHED_WEIGHT" | translate }}
-          } @else {
-            {{ "DECENT_PROFILE.FINISHED" | translate }}
-          }
-        </div>
-      </div>
-    } @else {
-      <div class="row">
-        <div class="step-name">
-          <span class="step-index">{{ "DECENT_PROFILE.LIVE_STEP" | translate: { index: state.stepIndex + 1, count: state.stepCount } }}</span>
-          {{ state.step?.name }}
+    </div>
+
+    <div class="step">
+      @if (!state?.started) {
+        <div class="head">
+          <span class="name">{{ profile.title }}</span>
           @if (simulated) {
-            <span class="sim-badge">{{ "DECENT_PROFILE.SIMULATED" | translate }}</span>
+            <span class="badge">{{ "DECENT_PROFILE.SIMULATED" | translate }}</span>
           }
         </div>
-        <ion-button size="small" fill="outline" color="accent" (click)="skipStep.emit()"
-                    [attr.aria-label]="'DECENT_PROFILE.SKIP_STEP' | translate">
-          <ion-icon slot="start" name="play-skip-forward-outline"></ion-icon>
-          {{ "DECENT_PROFILE.SKIP_STEP" | translate }}
-        </ion-button>
-      </div>
-      <div class="row target">
-        <span class="target-value">{{ targetText() }}</span>
-        @if (limitText()) {
-          <span class="limit">{{ limitText() }}</span>
-        }
-        @if (measuredText()) {
-          <span class="measured">{{ measuredText() }}</span>
-        }
-      </div>
-      <div class="conditions">
-        @for (c of state.conditions; track trackCondition($index, c)) {
-          <span class="condition" [class.estimated]="c.estimated" [class.waiting]="c.waiting">
-            {{ conditionText(c) }}
-            @if (conditionHint(c)) {
-              <small>{{ conditionHint(c) }}</small>
+        <ng-container *ngTemplateOutlet="planList"></ng-container>
+      } @else if (state.finished) {
+        <div class="head">
+          <span class="name">
+            @if (state.finishReason === 'target_weight') {
+              {{ "DECENT_PROFILE.FINISHED_WEIGHT" | translate }}
+            } @else {
+              {{ "DECENT_PROFILE.FINISHED" | translate }}
             }
           </span>
-        }
-      </div>
-      <div class="row sub" [class.cue]="isCueing()">
-        @if (state.nextStep) {
-          @if (state.nextStepEta !== undefined && state.nextStepEta !== null) {
-            <span class="eta">{{ "DECENT_PROFILE.NEXT_STEP_ETA" | translate: { name: state.nextStep.name, eta: roundEta(state.nextStepEta) } }}</span>
-          } @else {
-            <span>{{ "DECENT_PROFILE.NEXT_STEP" | translate: { name: state.nextStep.name } }}</span>
+        </div>
+      } @else {
+        <div class="head">
+          <span class="name"><span class="index">{{ state.stepIndex + 1 }}/{{ state.stepCount }}</span> {{ state.step?.name }}</span>
+          @if (simulated) {
+            <span class="badge">{{ "DECENT_PROFILE.SIMULATED_SHORT" | translate }}</span>
           }
+          <button type="button" class="next-button"
+                  (pointerdown)="pressStart()" (pointerup)="pressEnd()" (pointerleave)="pressEnd()" (pointercancel)="pressEnd()"
+                  (click)="nextClicked()" (contextmenu)="$event.preventDefault()"
+                  [attr.aria-label]="'DECENT_PROFILE.SKIP_STEP_HINT' | translate">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3.5v9l6.5-4.5z M10.5 3.5h2v9h-2z" fill="currentColor"/></svg>
+            <span>{{ "DECENT_PROFILE.NEXT_SHORT" | translate }}</span>
+          </button>
+          @if (showNextHint) {
+            <div class="next-hint" role="status">{{ "DECENT_PROFILE.SKIP_STEP_HINT" | translate }}</div>
+          }
+        </div>
+        <div class="action">{{ action(state.step) }}</div>
+        <div class="until">
+          {{ conditionsLine() }}
+          @if (isWaiting()) {
+            <span class="waiting">· {{ "DECENT_PROFILE.WAITING_FOR_YOU" | translate }}</span>
+          }
+        </div>
+        <div class="progress"><div class="bar" [style.width.%]="progress() * 100"></div></div>
+        @if (state.nextStep) {
+          <div class="next" [class.cue]="isCueing()">
+            <b>
+              @if (state.nextStepEta !== undefined && state.nextStepEta !== null) {
+                {{ "DECENT_PROFILE.NEXT_IN" | translate: { eta: roundEta(state.nextStepEta) } }}
+              } @else {
+                {{ "DECENT_PROFILE.NEXT_LABEL" | translate }}
+              }
+            </b>
+            {{ state.nextStep.name }} – {{ action(state.nextStep) }}
+          </div>
         }
-        @if (state.finishEta !== undefined && state.finishEta !== null) {
-          <span>{{ "DECENT_PROFILE.FINISH_ETA" | translate: { eta: roundEta(state.finishEta) } }}</span>
+      }
+      @if (state?.started && !state.finished) {
+        <div class="foot">
+          <span>
+            @if (profile.target_weight > 0) {
+              {{ "DECENT_PROFILE.STOP_AT" | translate: { weight: profile.target_weight } }}
+            } @else {
+              {{ "DECENT_PROFILE.DONE" | translate }}
+            }
+            @if (state.finishEta !== undefined && state.finishEta !== null) {
+              {{ "DECENT_PROFILE.IN_SECONDS" | translate: { eta: roundEta(state.finishEta) } }}
+            }
+          </span>
+          <button type="button" class="plan-toggle" (click)="togglePlan()">
+            {{ (showPlan ? "DECENT_PROFILE.HIDE_PLAN" : "DECENT_PROFILE.SHOW_PLAN") | translate }}
+          </button>
+        </div>
+        @if (showPlan) {
+          <ng-container *ngTemplateOutlet="planList"></ng-container>
         }
-      </div>
-    }
+      }
+    </div>
   </div>
 }
+
+<ng-template #planList>
+  <ol class="plan">
+    @for (p of planSteps(); track $index) {
+      <li [class.current]="p.current">
+        <span class="at">{{ "DECENT_PROFILE.AT" | translate: { seconds: p.startsAt } }}</span>
+        <span class="what"><b>{{ p.step.name }}</b> {{ action(p.step) }} · {{ until(p.step) }}</span>
+      </li>
+    }
+  </ol>
+</ng-template>

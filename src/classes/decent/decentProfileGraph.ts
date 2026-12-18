@@ -46,12 +46,12 @@ export class DecentProfileGraph {
         calculated_real_flow: p.flow,
         not_mutated_weight: weight,
       });
-      flow.realtimeFlow.push({
-        flow_value: p.flow,
+      // Flow goes into the per-second flow line: that is the line the flow
+      // axis is coloured for, so line and axis share a colour.
+      flow.waterFlow.push({
         brew_time: brewTime,
         timestamp: timestamp,
-        smoothed_weight: weight,
-        timestampdelta: 0,
+        value: p.flow,
       });
     }
     return flow;

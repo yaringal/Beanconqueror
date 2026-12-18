@@ -103,8 +103,20 @@
       <ion-item [class.disabled-step]="step.seconds <= 0">
         <ion-label class="ion-text-wrap">
           <h3>{{ $index + 1 }}. {{ step.name }}</h3>
-          <p>{{ stepTarget(step) }}</p>
-          <p class="conditions">{{ stepConditions(step) }}</p>
+          @if (step.seconds > 0) {
+            <p>{{ stepTarget(step) }}</p>
+            @let exits = stepExits(step);
+            <p class="conditions">
+              {{ (isLastStep(step) ? "DECENT_PROFILE.STOP_WHEN" : "DECENT_PROFILE.CONTINUE_WHEN") | translate }}@if (exits.length > 1) { ({{ "DECENT_PROFILE.CONTINUE_WHEN_ANY" | translate }})}:
+            </p>
+            <ul class="exits">
+              @for (e of exits; track $index) {
+                <li>{{ e }}</li>
+              }
+            </ul>
+          } @else {
+            <p>{{ "DECENT_PROFILE.STEP_DISABLED" | translate }}</p>
+          }
         </ion-label>
       </ion-item>
     }

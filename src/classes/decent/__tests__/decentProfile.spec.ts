@@ -3,6 +3,10 @@ import { IDecentProfile } from '../decentProfile';
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
 import { DecentProfileParser, TclList } from '../decentProfileParser';
 import { DecentProfileTracker } from '../decentProfileTracker';
+import {
+  describeDecentStepExits,
+  describeDecentStepUntil,
+} from '../decentStepText';
 import { DFlow } from '../dFlow';
 import {
   AFLOW_MEDIUM_TCL,
@@ -597,9 +601,112 @@ describe('DecentProfileLiveSession', () => {
     expect(session.state.finished).toBeTrue();
     expect(session.state.finishReason).toBe('target_weight');
     expect(session.tracker.transitions.map((t) => t.toStep)).toContain(2);
-    expect(session.traces.simWeight.y.length).toBeGreaterThan(100);
+    expect(session.traces.liveWeight.y.length).toBeGreaterThan(100);
     // simulated shots never teach the machine settings anything
     expect(session.pause()).toEqual({});
     session.destroy();
+  });
+
+  it('draws a smooth idealised shot before the shot starts', () => {
+    const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
+    const session = new DecentProfileLiveSession(profile, {
+      ...BIANCA,
+      getElapsedSeconds: () => 0,
+    });
+    const p = session.traces.idealPressure.y;
+    const f = session.traces.idealFlow.y;
+    const w = session.traces.idealWeight.y;
+    expect(p.length).toBeGreaterThan(100);
+    // reaches the pour's pressure, flows, and ends at the stop weight
+    expect(Math.max(...p)).toBeGreaterThan(5);
+    expect(Math.max(...f)).toBeGreaterThan(1);
+    expect(Math.max(...w)).toBeGreaterThanOrEqual(profile.target_weight - 1);
+    // smooth: no jumps between neighbouring points (0.2 s apart)
+    for (let i = 1; i < p.length; i++) {
+      expect(Math.abs(p[i] - p[i - 1])).toBeLessThan(1.2);
+      expect(Math.abs(f[i] - f[i - 1])).toBeLessThan(0.6);
+    }
+    // weight never goes down
+    for (let i = 1; i < w.length; i++) {
+      expect(w[i]).toBeGreaterThanOrEqual(w[i - 1] - 1e-9);
+    }
+    // the stop weight is drawn across the chart, and the axes fit everything
+    expect(session.traces.targetWeight.y).toEqual([
+      profile.target_weight,
+      profile.target_weight,
+    ]);
+    expect(session.axisMaxima().weight).toBeGreaterThanOrEqual(
+      profile.target_weight,
+    );
+    expect(session.displayEnd).toBeGreaterThan(30);
+    session.destroy();
+  });
+
+  it('bends the idealised shot towards new data instead of jumping', () => {
+    const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
+    let now = 0;
+    const session = new DecentProfileLiveSession(profile, {
+      ...BIANCA,
+      getElapsedSeconds: () => now,
+    });
+    const internal = session as unknown as { tick: () => void };
+    session.setSensorAvailability({ pressure: true, weight: true, flow: true });
+    session.tracker.start(0);
+    for (; now < 10; now = Math.round((now + 0.25) * 100) / 100) {
+      session.pushPressure(now < 7 ? 0 : 3);
+      session.pushScale(0, 0);
+      internal.tick();
+    }
+    const valueAt = (t: number) => {
+      const tr = session.traces.idealWeight;
+      const day = tr.x[0].getTime() - Math.max(0, now) * 1000;
+      let best = 0;
+      let bestD = Infinity;
+      tr.x.forEach((x, i) => {
+        const d = Math.abs((x.getTime() - day) / 1000 - t);
+        if (d < bestD) {
+          bestD = d;
+          best = tr.y[i];
+        }
+      });
+      return best;
+    };
+    const before = valueAt(30);
+    // the drops come much later than expected: keep the cup empty
+    now = Math.round((now + 0.25) * 100) / 100;
+    session.pushPressure(3);
+    session.pushScale(0, 0);
+    internal.tick();
+    const after = valueAt(30);
+    // the expected weight at 30 s moves, but only part of the way at once
+    const settled = (() => {
+      for (let k = 0; k < 40; k++) {
+        now = Math.round((now + 0.25) * 100) / 100;
+        session.pushPressure(3);
+        session.pushScale(0, 0);
+        internal.tick();
+      }
+      return valueAt(30);
+    })();
+    expect(Math.abs(after - before)).toBeLessThan(
+      Math.abs(settled - before) * 0.6 + 0.5,
+    );
+    // the expected line starts where the measurement is
+    expect(session.traces.idealPressure.y[0]).toBeCloseTo(
+      session.state.measured.pressure,
+      1,
+    );
+    session.destroy();
+  });
+
+  it('never shows pump volume to the person', () => {
+    const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
+    const t = {
+      instant: (k: string, p?: object) => k + JSON.stringify(p ?? {}),
+    };
+    for (const step of profile.steps) {
+      expect(describeDecentStepExits(t, step).join()).not.toContain('VOLUME');
+      expect(describeDecentStepUntil(t, step)).not.toContain('VOLUME');
+    }
   });
 });

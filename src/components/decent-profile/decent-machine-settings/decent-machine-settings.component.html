@@ -18,16 +18,6 @@
     <ion-note class="ion-text-wrap">{{ "DECENT_MACHINE.SOURCE" | translate: { source: presetSource() } }}</ion-note>
   </ion-item>
 }
-<ion-item>
-  <ion-segment name="decentMachineControl" [ngModel]="value.control" (ionChange)="setControl($any($event.detail.value))">
-    <ion-segment-button value="manual">
-      <ion-label>{{ "DECENT_MACHINE.CONTROL_MANUAL" | translate }}</ion-label>
-    </ion-segment-button>
-    <ion-segment-button value="automatic">
-      <ion-label>{{ "DECENT_MACHINE.CONTROL_AUTOMATIC" | translate }}</ion-label>
-    </ion-segment-button>
-  </ion-segment>
-</ion-item>
 @for (field of fields; track field.key) {
   <ion-item>
     <ion-input label-placement="stacked" [label]="field.label | translate" type="number" inputmode="decimal"
@@ -43,6 +33,3 @@
     <ion-button slot="end" fill="clear" size="small" (click)="forgetLearnedFill()">{{ "DECENT_MACHINE.FORGET" | translate }}</ion-button>
   </ion-item>
 }
-<ion-item lines="none">
-  <ion-note class="ion-text-wrap">{{ "DECENT_MACHINE.VOLUME_VS_WEIGHT" | translate }}</ion-note>
-</ion-item>

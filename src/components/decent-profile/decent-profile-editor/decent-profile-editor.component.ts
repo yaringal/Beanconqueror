@@ -31,6 +31,10 @@ import {
   IDecentStep,
 } from '../../../classes/decent/decentProfile';
 import {
+  describeDecentStepAction,
+  describeDecentStepExits,
+} from '../../../classes/decent/decentStepText';
+import {
   DFlow,
   DFLOW_FLAVOUR_PRESETS,
   DFLOW_LIMITS,
@@ -99,11 +103,6 @@ export class DecentProfileEditorComponent implements OnChanges {
       key: 'infuseWeight',
       label: 'DECENT_PROFILE.DFLOW_INFUSE_WEIGHT',
       hint: 'DFLOW_GUIDE.HINT_INFUSE_WEIGHT',
-    },
-    {
-      key: 'infuseVolume',
-      label: 'DECENT_PROFILE.DFLOW_INFUSE_VOLUME',
-      hint: 'DFLOW_GUIDE.HINT_INFUSE_VOLUME',
     },
     {
       key: 'pourFlow',
@@ -225,102 +224,25 @@ export class DecentProfileEditorComponent implements OnChanges {
     }
   }
 
+  /** What to do in the step, e.g. "Hold 3 bar". */
   public stepTarget(_step: IDecentStep): string {
-    return describeDecentStepTarget(this.translate, _step);
+    return describeDecentStepAction(this.translate, _step);
   }
 
-  public stepConditions(_step: IDecentStep): string {
-    return describeDecentStepConditions(this.translate, _step).join(' · ');
+  public isLastStep(_step: IDecentStep): boolean {
+    return (
+      [...this.profile.steps].reverse().find((s) => s.seconds > 0) === _step
+    );
   }
-}
 
-/** Human readable "what the machine aims for" of a step. */
-export function describeDecentStepTarget(
-  _translate: TranslateService,
-  _step: IDecentStep,
-): string {
-  const parts: string[] = [];
-  if (_step.pump === 'pressure') {
-    parts.push(
-      _translate.instant('DECENT_PROFILE.TARGET_PRESSURE_VALUE', {
-        value: fmt(_step.pressure),
-      }),
-    );
-    if (_step.limiter?.value > 0) {
-      parts.push(
-        _translate.instant('DECENT_PROFILE.LIMIT_FLOW', {
-          value: fmt(_step.limiter.value),
-        }),
-      );
-    }
-  } else {
-    parts.push(
-      _translate.instant('DECENT_PROFILE.TARGET_FLOW_VALUE', {
-        value: fmt(_step.flow),
-      }),
-    );
-    if (_step.limiter?.value > 0) {
-      parts.push(
-        _translate.instant('DECENT_PROFILE.LIMIT_PRESSURE', {
-          value: fmt(_step.limiter.value),
-        }),
-      );
-    }
+  /** Every way the step ends ("Go to the next step when …"). */
+  public stepExits(_step: IDecentStep): string[] {
+    const lastRunnable = [...this.profile.steps]
+      .reverse()
+      .find((s) => s.seconds > 0);
+    return describeDecentStepExits(this.translate, _step, {
+      isLast: _step === lastRunnable,
+      stopWeight: this.profile.target_weight,
+    });
   }
-  if (_step.transition === 'smooth') {
-    parts.push(_translate.instant('DECENT_PROFILE.SMOOTH'));
-  }
-  if (_step.unsupported === 'power') {
-    parts.push(_translate.instant('DECENT_PROFILE.UNSUPPORTED_POWER'));
-  }
-  return parts.join(', ');
-}
-
-/** Human readable list of everything that ends a step. */
-export function describeDecentStepConditions(
-  _translate: TranslateService,
-  _step: IDecentStep,
-): string[] {
-  if (_step.seconds <= 0) {
-    return [String(_translate.instant('DECENT_PROFILE.STEP_DISABLED'))];
-  }
-  const out: string[] = [];
-  if (_step.exit) {
-    out.push(
-      _translate.instant(
-        'DECENT_PROFILE.EXIT_' +
-          _step.exit.type.toUpperCase() +
-          '_' +
-          _step.exit.condition.toUpperCase(),
-        { value: fmt(_step.exit.value) },
-      ),
-    );
-  }
-  if (_step.weight > 0) {
-    out.push(
-      _translate.instant('DECENT_PROFILE.EXIT_WEIGHT', {
-        value: fmt(_step.weight),
-      }),
-    );
-  }
-  out.push(
-    _translate.instant('DECENT_PROFILE.EXIT_TIME', {
-      value: fmt(_step.seconds),
-    }),
-  );
-  if (_step.volume > 0) {
-    out.push(
-      _translate.instant('DECENT_PROFILE.EXIT_VOLUME', {
-        value: fmt(_step.volume),
-      }),
-    );
-  }
-  return out;
-}
-
-function fmt(_n: number): string {
-  if (!Number.isFinite(_n)) {
-    return '-';
-  }
-  return String(Math.round(_n * 10) / 10);
 }

@@ -22,7 +22,7 @@ import {
 import { TranslatePipe } from '@ngx-translate/core';
 
 import {
-  DECENT_MACHINE_PRESETS,
+  DECENT_MACHINE_USER_PRESETS,
   decentMachineFromPreset,
   IDecentMachineSettings,
   normaliseDecentMachine,
@@ -58,10 +58,12 @@ type NumericKey =
 })
 export class DecentMachineSettingsComponent implements OnChanges {
   @Input() public machine: IDecentMachineSettings;
+  /** Beanconqueror preparation type (picks the preset to start from). */
+  @Input() public preparationType: string;
   @Output() public machineChange = new EventEmitter<IDecentMachineSettings>();
 
   public value: IDecentMachineSettings;
-  public readonly presets = DECENT_MACHINE_PRESETS;
+  public readonly presets = DECENT_MACHINE_USER_PRESETS;
   public readonly fields: { key: NumericKey; label: string; step: number }[] = [
     { key: 'maxFlow', label: 'DECENT_MACHINE.MAX_FLOW', step: 0.1 },
     { key: 'minFlow', label: 'DECENT_MACHINE.MIN_FLOW', step: 0.1 },
@@ -75,7 +77,7 @@ export class DecentMachineSettingsComponent implements OnChanges {
   ];
 
   public ngOnChanges() {
-    this.value = normaliseDecentMachine(this.machine);
+    this.value = normaliseDecentMachine(this.machine, this.preparationType);
   }
 
   public presetSource(): string {
@@ -90,13 +92,6 @@ export class DecentMachineSettingsComponent implements OnChanges {
       this.value.learnedFillVolume = learned;
     }
     this.emit();
-  }
-
-  public setControl(_control: string) {
-    if (_control === 'manual' || _control === 'automatic') {
-      this.value = { ...this.value, control: _control };
-      this.emit();
-    }
   }
 
   public setNumber(_key: NumericKey, _raw: string | number | null | undefined) {

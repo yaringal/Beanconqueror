@@ -86,13 +86,29 @@ export interface IDecentTrackerState {
   nextStepEta?: number;
   /** predicted seconds until the profile ends (stop at weight / last step) */
   finishEta?: number;
+  /**
+   * The plan: current and upcoming steps that will run, with their
+   * (predicted) start in seconds since the shot started.
+   */
+  plan: { step: number; startsAt: number }[];
   target: IDecentTargetPoint;
   conditions: IDecentConditionState[];
   measured: { pressure?: number; flow?: number; weight?: number };
 }
 
+/** What the shot model expects the sensors to show (the idealised shot). */
+export interface IDecentCurvePoint {
+  t: number;
+  pressure: number;
+  /** flow into the cup (g/s), like a scale measures it */
+  flow: number;
+  weight: number;
+}
+
 export interface IDecentPrediction {
   points: IDecentTargetPoint[];
+  /** expected pressure / cup flow / weight, sampled every CURVE_DT seconds */
+  curve?: IDecentCurvePoint[];
   events: IDecentTransition[];
   /** absolute time the profile is predicted to end */
   finishAt?: number;
@@ -367,9 +383,24 @@ export class DecentProfileTracker {
 
     let nextStepEta: number;
     let finishEta: number;
+    const plan: { step: number; startsAt: number }[] = [];
     if (!this.finished) {
       const prediction = this.getPrediction(_t);
       const now = this.started ? _t : 0;
+      const firstStep = this.started
+        ? this.stepIndex
+        : DecentProfileTracker.firstRunnable(this.steps, 0);
+      if (firstStep >= 0) {
+        plan.push({
+          step: firstStep,
+          startsAt: this.started ? this.stepStart : 0,
+        });
+      }
+      for (const e of prediction.events) {
+        if (e.toStep >= 0 && this.steps[e.toStep]?.seconds > 0) {
+          plan.push({ step: e.toStep, startsAt: round1(e.t) });
+        }
+      }
       const firstEvent = prediction.events[0];
       if (firstEvent && firstEvent.toStep !== -1) {
         const next = prediction.events.find(
@@ -396,6 +427,7 @@ export class DecentProfileTracker {
       stepRemaining: step ? Math.max(0, step.seconds - elapsed) : 0,
       nextStepEta: nextStepEta,
       finishEta: finishEta,
+      plan: plan,
       target: target,
       conditions: conditions,
       measured: {
@@ -885,6 +917,19 @@ export class DecentProfileTracker {
     let lastTarget: IDecentTargetPoint;
     let guard = 0;
 
+    const curve: IDecentCurvePoint[] = [];
+    let nextCurveT = now;
+    const sampleCurve = () => {
+      if (m.state.t + 1e-9 >= nextCurveT) {
+        curve.push({
+          t: round2(m.state.t),
+          pressure: round2(m.state.pressure),
+          flow: round2(m.state.cupFlow),
+          weight: round2(m.state.weight),
+        });
+        nextCurveT = m.state.t + CURVE_DT;
+      }
+    };
     const push = (p: IDecentTargetPoint, stepIndex: number) => {
       p.estWeight = round2(m.state.weight);
       p.t = round2(p.t);
@@ -894,6 +939,7 @@ export class DecentProfileTracker {
 
     while (m.state.t <= end && guard < 100000) {
       guard++;
+      sampleCurve();
       const t = m.state.t;
       const step = steps[i];
       if (!step) {
@@ -979,13 +1025,27 @@ export class DecentProfileTracker {
     if (finishAt === undefined && lastTarget) {
       push({ ...lastTarget, t: m.state.t }, i);
     }
+    if (finishAt !== undefined) {
+      // the machine stops: pressure bleeds off, the last drops fall
+      const stopAt = m.state.t;
+      nextCurveT = Math.min(nextCurveT, stopAt);
+      while (m.state.t < stopAt + CURVE_TAIL_SECONDS) {
+        sampleCurve();
+        m.advance(SIMULATION_DT, undefined, emptyPoint(m.state.t));
+      }
+      sampleCurve();
+    }
     return {
       points: points,
+      curve: curve,
       events: events,
       finishAt: finishAt !== undefined ? round2(finishAt) : undefined,
     };
   }
 }
+
+const CURVE_DT = 0.2;
+const CURVE_TAIL_SECONDS = 3;
 
 function emptyPoint(_t: number): IDecentTargetPoint {
   return {

@@ -14,8 +14,10 @@ either, it simulates the sensors so the feature can be tried and practised.
   profile**. Profiles also appear in the Graphs section (Settings → show
   graph section).
 - **Preparation (machine) → edit → "Following Decent profiles"**: machine
-  preset (Lelit Bianca, Bianca V3 Low Flow, E61 with flow control, DE1) and
-  values used to estimate what no sensor measures.
+  preset (Lelit Bianca, Bianca V3 Low Flow, E61 with flow control) and
+  values used to estimate what no sensor measures. Beanconqueror does not
+  drive a machine: a person always follows the profile by hand. (A DE1
+  preset is used internally to preview a profile as designed.)
 
 ## Supported formats and profiles
 
@@ -65,12 +67,13 @@ on the shot model's estimate otherwise:
    moves on – so D-Flow without a pressure sensor pours at 4 g even though
    its Filling step carries its own 5 g. A DE1 only checks the current step's
    weight.
-5. **Manual machines: reaction time.** For machines set to "by hand", a
+5. **Reaction time.** A
    step's measured pressure/flow exit waits `actuationDelay` seconds after
    the step starts (the person has not reacted yet), and the model assumes
    the new target is applied after that delay. Cues are given
-   `max(3, delay + 2)` seconds before a predicted step change (spoken with
-   text-to-speech, highlighted in the panel).
+   `max(3, delay + 2)` seconds before a predicted step change: a soft ding
+   and the "In n s: …" line in the panel lights up. Two lower dings mean
+   stop.
 6. **No exits at the very instant a step starts** (pressure/flow), since
    nothing has moved yet. Consecutive exits still cascade one per tick
    (0.1 s), which Gagné's adaptive scan relies on.
@@ -121,13 +124,31 @@ DE1: fill ~6 s, pour ~20 s, ~48 s total). Known simplifications:
 
 ## Drawing
 
-Only what matters for the active step is drawn: the setpoint of the
-quantity the step controls (wide lane so far, dotted ahead), limiter
-ceilings only on steps that have one, and exit thresholds of the current and
-upcoming steps on their own axis (pressure, flow, or weight – e.g. "pour at
-4 g" and stop at weight). The prediction ahead eases towards each new
-prediction (time constant 0.8 s), so new data moves it smoothly instead of
-making it jump.
+Modelled on Pressensor / Brewmeo: the whole shot is in view (0 to the
+expected end), pressure on the left axis, flow on the right, small unit
+labels in the plot, a faint grid and plain seconds on the time axis.
+
+- **Idealised shot** – before the shot, the model's expected pressure, flow
+  into the cup and cup weight for this profile on this machine, as smooth
+  grey lines (light fill under flow). It is what the curves should look like
+  when the profile is followed.
+- **Live** – measured values (smoothed) draw over it in colour from left to
+  right; a soft vertical bar marks "now". Where there is no sensor for a
+  quantity, the grey expectation stays visible as the best guess.
+- **Ahead** – the grey lines keep showing what comes next. When the shot
+  differs from the plan they bend towards the new expectation (each point
+  eases with a 0.8 s time constant, step boundaries too) instead of jumping,
+  and they always start from the current measurement.
+- **Constraints** – limiter ceilings (thin dashed) on steps that have one,
+  the exits of the current and next step (dotted, on their own axis) and the
+  stop weight (dashed across the chart, labelled).
+
+The panel shows the step's instruction, live progress towards each way the
+step ends, what to do next and when, when to stop, and big live numbers in
+the line colours. Pump volume is never shown – nothing the person sees
+measures it; it only backs up the other exits. Pre-infusion time (when the
+pour starts) and first drip time (first drops on the scale) are filled in
+automatically.
 
 ## Machine presets
 
@@ -136,7 +157,7 @@ making it jump.
 | Lelit Bianca (paddle) | 6 ml/s | 1.5 ml/s | 10 bar | home-barista.com owners: 5.2–6.5 ml/s fully open, ~1.5 ml/s closed; Lelit: 100–110 ml in 20 s at 10 bar |
 | Bianca V3 Low Flow | 3 ml/s | 1.6 ml/s | 10 bar | home-barista.com V3 review |
 | E61 with flow control | 12 ml/s | 1.5 ml/s | 9 bar | home-barista.com: E61 gicleur ≈ 12 ml/s |
-| Decent DE1 | 8 ml/s | 0 | 12 bar | D-Flow / A-Flow fill flow |
+| Decent DE1 (preview only) | 8 ml/s | 0 | 12 bar | D-Flow / A-Flow fill flow |
 
 Fill volume (40 ml) and actuation delay (1 s by hand) are defaults to adjust.
 
