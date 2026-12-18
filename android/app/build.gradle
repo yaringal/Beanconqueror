@@ -17,6 +17,11 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // Test builds install next to the Play Store app
+            applicationIdSuffix ".decent"
+            versionNameSuffix "-decent"
+        }
         release {
             minifyEnabled true
             shrinkResources true
