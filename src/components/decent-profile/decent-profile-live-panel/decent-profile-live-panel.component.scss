@@ -222,3 +222,15 @@
     transform: translateY(-3px);
   }
 }
+
+// instructions can be tapped to light up their lines on the chart
+.tappable {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: 6px;
+  transition: background-color 0.2s ease;
+
+  &:active {
+    background-color: rgba(128, 128, 128, 0.12);
+  }
+}

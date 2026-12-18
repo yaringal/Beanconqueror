@@ -19,6 +19,7 @@ import {
   IDecentProfile,
   IDecentStep,
 } from '../../../classes/decent/decentProfile';
+import { IDecentHighlight } from '../../../classes/decent/decentProfileLiveSession';
 import {
   IDecentConditionState,
   IDecentTrackerState,
@@ -59,6 +60,8 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
     weight?: string;
   } = {};
   @Output() public skipStep = new EventEmitter<void>();
+  /** The person tapped an instruction: show its lines on the chart. */
+  @Output() public highlight = new EventEmitter<IDecentHighlight>();
 
   private subscription: Subscription = undefined;
   private lastRender = 0;
@@ -277,13 +280,29 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
     });
   }
 
+  public tap(_step: number, _what: IDecentHighlight['what']) {
+    if (_step !== undefined && _step >= 0) {
+      this.highlight.emit({ step: _step, what: _what });
+    }
+  }
+
+  public tapStop() {
+    this.highlight.emit({ what: 'stop' });
+  }
+
+  public nextStepIndex(): number {
+    return this.state?.plan?.[1]?.step ?? -1;
+  }
+
   public planSteps(): {
     step: IDecentStep;
+    index: number;
     startsAt: number;
     current: boolean;
   }[] {
     const plan = this.state?.plan ?? [];
     return plan.map((p, i) => ({
+      index: p.step,
       step: this.profile.steps[p.step],
       startsAt: Math.round(p.startsAt),
       current: i === 0 && !!this.state?.started,

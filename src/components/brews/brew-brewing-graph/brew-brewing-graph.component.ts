@@ -67,6 +67,7 @@ import { normaliseDecentMachine } from '../../../classes/decent/decentMachine';
 import {
   DecentProfileLiveSession,
   IDecentCue,
+  IDecentHighlight,
 } from '../../../classes/decent/decentProfileLiveSession';
 import { IDecentTrackerState } from '../../../classes/decent/decentProfileTracker';
 import {
@@ -5315,6 +5316,13 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       return;
     }
     this.decentSession?.skipStep();
+  }
+
+  /** A tapped instruction lights up its lines on the chart. */
+  public decentHighlight(_highlight: IDecentHighlight) {
+    this.ngZone.runOutsideAngular(() =>
+      this.decentSession?.highlight(_highlight),
+    );
   }
 
   public async chooseGraphToSetAsReference() {

@@ -57,8 +57,8 @@
             <div class="next-hint" role="status">{{ "DECENT_PROFILE.SKIP_STEP_HINT" | translate }}</div>
           }
         </div>
-        <div class="action">{{ action(state.step) }}</div>
-        <div class="until">
+        <div class="action tappable" (click)="tap(state.stepIndex, 'action')">{{ action(state.step) }}</div>
+        <div class="until tappable" (click)="tap(state.stepIndex, 'exits')">
           {{ conditionsLine() }}
           @if (isWaiting()) {
             <span class="waiting">· {{ "DECENT_PROFILE.WAITING_FOR_YOU" | translate }}</span>
@@ -66,7 +66,7 @@
         </div>
         <div class="progress"><div class="bar" [style.width.%]="progress() * 100"></div></div>
         @if (state.nextStep) {
-          <div class="next" [class.cue]="isCueing()">
+          <div class="next tappable" [class.cue]="isCueing()" (click)="tap(nextStepIndex(), 'all')">
             <b>
               @if (state.nextStepEta !== undefined && state.nextStepEta !== null) {
                 {{ "DECENT_PROFILE.NEXT_IN" | translate: { eta: roundEta(state.nextStepEta) } }}
@@ -80,7 +80,7 @@
       }
       @if (state?.started && !state.finished) {
         <div class="foot">
-          <span>
+          <span class="tappable" (click)="tapStop()">
             @if (profile.target_weight > 0) {
               {{ "DECENT_PROFILE.STOP_AT" | translate: { weight: profile.target_weight } }}
             } @else {
@@ -105,7 +105,7 @@
 <ng-template #planList>
   <ol class="plan">
     @for (p of planSteps(); track $index) {
-      <li [class.current]="p.current">
+      <li class="tappable" [class.current]="p.current" (click)="tap(p.index, 'all')">
         <span class="at">{{ "DECENT_PROFILE.AT" | translate: { seconds: p.startsAt } }}</span>
         <span class="what"><b>{{ p.step.name }}</b> {{ action(p.step) }} · {{ until(p.step) }}</span>
       </li>

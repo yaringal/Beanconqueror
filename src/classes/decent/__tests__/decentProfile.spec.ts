@@ -709,4 +709,35 @@ describe('DecentProfileLiveSession', () => {
       expect(describeDecentStepUntil(t, step)).not.toContain('VOLUME');
     }
   });
+
+  it('highlights the lines behind a tapped instruction, briefly', () => {
+    jasmine.clock().install();
+    try {
+      const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
+      let redraws = 0;
+      const session = new DecentProfileLiveSession(profile, {
+        ...BIANCA,
+        getElapsedSeconds: () => 0,
+        onTracesUpdated: () => redraws++,
+      });
+      const pour = profile.steps.findIndex((s) => s.name === 'Pouring');
+      // the pour's target flow and pressure limit are drawn as lines
+      expect(session.traces.flowTarget.y).toContain(profile.steps[pour].flow);
+      session.highlight({ step: pour, what: 'action' });
+      expect(session.traces.hlFlow.y).toContain(profile.steps[pour].flow);
+      expect(session.traces.hlPressure.y).toContain(
+        profile.steps[pour].limiter.value,
+      );
+      expect(session.traces.hlWeight.y.length).toBe(0);
+      session.highlight({ what: 'stop' });
+      expect(session.traces.hlWeight.y).toContain(profile.target_weight);
+      expect(redraws).toBeGreaterThan(0);
+      jasmine.clock().tick(5000);
+      expect(session.traces.hlWeight.y.length).toBe(0);
+      expect(session.traces.hlFlow.y.length).toBe(0);
+      session.destroy();
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
 });

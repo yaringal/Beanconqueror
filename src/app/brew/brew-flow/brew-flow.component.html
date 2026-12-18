@@ -138,7 +138,7 @@
                                  [state]="brewComponent.brewBrewingGraphEl.decentState"
                                  [stateChanges]="brewComponent.brewBrewingGraphEl.decentSession.stateChanged"
                                [colors]="brewComponent.brewBrewingGraphEl.decentColors" [simulated]="brewComponent.brewBrewingGraphEl.decentSession.simulate" [cueLeadSeconds]="brewComponent.brewBrewingGraphEl.decentSession.cueLeadSeconds"
-                                 (skipStep)="brewComponent.brewBrewingGraphEl.decentSkipStep()"></decent-profile-live-panel>
+                                 (skipStep)="brewComponent.brewBrewingGraphEl.decentSkipStep()" (highlight)="brewComponent.brewBrewingGraphEl.decentHighlight($event)"></decent-profile-live-panel>
     }
     <ion-grid class="ion-no-padding ion-no-margin-important">
 

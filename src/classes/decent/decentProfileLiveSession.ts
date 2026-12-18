@@ -8,6 +8,7 @@ import {
   IDecentCurvePoint,
   IDecentPrediction,
   IDecentSample,
+  IDecentTargetPoint,
   IDecentTrackerState,
 } from './decentProfileTracker';
 import { DecentShotModel, IDecentPuckParams } from './decentShotModel';
@@ -89,7 +90,23 @@ type TraceKey =
   | 'flowExit'
   | 'weightExit'
   | 'targetWeight'
+  | 'pressureTarget'
+  | 'flowTarget'
+  | 'hlPressure'
+  | 'hlFlow'
+  | 'hlWeight'
   | 'nowCursor';
+
+/** What to highlight when the person taps an instruction. */
+export interface IDecentHighlight {
+  /** profile step index (ignored for 'stop') */
+  step?: number;
+  /** 'action': the step's target and limit; 'exits': how it ends; 'stop': stop weight */
+  what: 'action' | 'exits' | 'all' | 'stop';
+}
+
+/** How long a tapped instruction stays highlighted (ms). */
+const HIGHLIGHT_MS = 1800;
 
 /**
  * Glue between a {@link DecentProfileTracker} and the live brew chart.
@@ -132,6 +149,8 @@ export class DecentProfileLiveSession {
   private ideal: { pressure: number; flow: number; weight: number }[] = [];
   private idealFrom = 0;
   private pressureAxisMax = 12;
+  private highlightReq: IDecentHighlight = undefined;
+  private highlightTimer: ReturnType<typeof setTimeout> = undefined;
   private truth: DecentShotModel = undefined;
   private truthStep = -1;
   private rng = mulberry32(Date.now() & 0xffffffff);
@@ -207,12 +226,21 @@ export class DecentProfileLiveSession {
       livePressure: mk('Pressure', 'y4', pColor, 'solid', 2.5, 1),
       liveFlow: mk('Flow', 'y2', fColor, 'solid', 2.5, 1),
       liveWeight: mk('Weight', 'y', wColor, 'solid', 2.5, 1),
-      pressureLimit: mk('Pressure limit', 'y4', pColor, 'dash', 1, 0.4),
-      flowLimit: mk('Flow limit', 'y2', fColor, 'dash', 1, 0.4),
-      pressureExit: mk('Pressure exit', 'y4', pColor, 'dot', 1.5, 0.6),
-      flowExit: mk('Flow exit', 'y2', fColor, 'dot', 1.5, 0.6),
-      weightExit: mk('Weight exit', 'y', wColor, 'dot', 1.5, 0.7),
-      targetWeight: mk('Stop weight', 'y', wColor, 'dash', 1, 0.7),
+      // Constraints sit behind the curves but are drawn thicker (4.5 px
+      // vs 2.5 px), so where a curve runs along one the dashes still show
+      // on both sides of it.
+      pressureTarget: mk('Pressure target', 'y4', pColor, 'dash', 4.5, 0.5),
+      flowTarget: mk('Flow target', 'y2', fColor, 'dash', 4.5, 0.5),
+      pressureLimit: mk('Pressure limit', 'y4', pColor, 'dashdot', 4.5, 0.5),
+      flowLimit: mk('Flow limit', 'y2', fColor, 'dashdot', 4.5, 0.5),
+      pressureExit: mk('Pressure exit', 'y4', pColor, 'dot', 4.5, 0.6),
+      flowExit: mk('Flow exit', 'y2', fColor, 'dot', 4.5, 0.6),
+      weightExit: mk('Weight exit', 'y', wColor, 'dot', 4.5, 0.7),
+      targetWeight: mk('Stop weight', 'y', wColor, 'dash', 4.5, 0.6),
+      // glow behind a tapped instruction's lines
+      hlPressure: mk('Highlight', 'y4', pColor, 'solid', 12, 0.3),
+      hlFlow: mk('Highlight', 'y2', fColor, 'solid', 12, 0.3),
+      hlWeight: mk('Highlight', 'y', wColor, 'solid', 12, 0.4),
       nowCursor: mk('Now', 'y4', '#9e9e9e', 'solid', 6, 0.18),
     };
     // light fill under the flow lines, as on a reference shot
@@ -269,12 +297,17 @@ export class DecentProfileLiveSession {
     }
   }
 
-  /** Back to front: constraints, idealised shot, measurements on top. */
+  /** Back to front: highlights, constraints, idealised shot, measurements. */
   public getPlotTraces(): IPlotTrace[] {
     const t = this.traces;
     return [
       t.nowCursor,
+      t.hlWeight,
+      t.hlFlow,
+      t.hlPressure,
       t.targetWeight,
+      t.pressureTarget,
+      t.flowTarget,
       t.pressureLimit,
       t.flowLimit,
       t.weightExit,
@@ -420,6 +453,7 @@ export class DecentProfileLiveSession {
 
   public destroy() {
     this.stopLoop();
+    clearTimeout(this.highlightTimer);
     this.stateChanged.complete();
   }
 
@@ -447,7 +481,16 @@ export class DecentProfileLiveSession {
       this.traces.flowLimit,
       DecentProfileGraph.toXY(all, 'flowLimit', dayStart),
     );
+    assign(
+      this.traces.pressureTarget,
+      DecentProfileGraph.toXY(all, 'pressure', dayStart),
+    );
+    assign(
+      this.traces.flowTarget,
+      DecentProfileGraph.toXY(all, 'flow', dayStart),
+    );
     this.drawExitMarks(smoothed, _t, dayStart);
+    this.drawHighlight(all, dayStart);
 
     const end =
       smoothed.curve?.length > 0
@@ -477,6 +520,100 @@ export class DecentProfileLiveSession {
         : { x: [], y: [] },
     );
     this.lastTraceRefresh = _t;
+  }
+
+  /**
+   * Briefly highlight the lines behind an instruction the person tapped:
+   * the step's target and limit ('action'), the ways it ends ('exits'),
+   * or the stop weight ('stop').
+   */
+  public highlight(_h: IDecentHighlight) {
+    this.highlightReq = _h;
+    clearTimeout(this.highlightTimer);
+    this.redrawNow();
+    this.highlightTimer = setTimeout(() => {
+      this.highlightReq = undefined;
+      this.redrawNow();
+    }, HIGHLIGHT_MS);
+  }
+
+  private redrawNow() {
+    this.refreshTraces(this.tracker.isStarted() ? this.elapsed() : 0);
+    this.options.onTracesUpdated?.();
+  }
+
+  private drawHighlight(_points: IDecentTargetPoint[], _dayStart: number) {
+    const empty = () => ({ x: [] as Date[], y: [] as (number | null)[] });
+    const pressure = empty();
+    const flow = empty();
+    const weight = empty();
+    const h = this.highlightReq;
+    if (h) {
+      const seg = (
+        into: { x: Date[]; y: (number | null)[] },
+        from: number,
+        to: number,
+        value: number,
+      ) => {
+        into.x.push(new Date(_dayStart + from * 1000));
+        into.y.push(value);
+        into.x.push(new Date(_dayStart + to * 1000));
+        into.y.push(value);
+        into.x.push(new Date(_dayStart + to * 1000));
+        into.y.push(null);
+      };
+      if (h.what === 'stop') {
+        const tw = this.targetWeight;
+        if (tw > 0) {
+          seg(weight, 0, Math.max(this.displayEnd ?? 60, 60), tw);
+        }
+      } else if (h.step !== undefined) {
+        const pts = _points.filter((p) => p.step === h.step);
+        const step = this.profile.steps[h.step];
+        if (step && pts.length > 0) {
+          const from = pts[0].t;
+          const to = Math.max(pts[pts.length - 1].t, from + 1);
+          if (h.what === 'action' || h.what === 'all') {
+            const add = (
+              into: { x: Date[]; y: (number | null)[] },
+              key: 'pressure' | 'flow' | 'pressureLimit' | 'flowLimit',
+            ) => {
+              const xy = DecentProfileGraph.toXY(pts, key, _dayStart);
+              if (xy.x.length === 1) {
+                // a single point: draw it across the step
+                seg(into, from, to, xy.y[0]);
+                return;
+              }
+              into.x.push(...xy.x, xy.x[xy.x.length - 1]);
+              into.y.push(...xy.y, null);
+            };
+            add(pressure, 'pressure');
+            add(pressure, 'pressureLimit');
+            add(flow, 'flow');
+            add(flow, 'flowLimit');
+          }
+          if (h.what === 'exits' || h.what === 'all') {
+            if (step.exit?.type === 'pressure') {
+              seg(pressure, from, to, step.exit.value);
+            } else if (step.exit?.type === 'flow') {
+              seg(flow, from, to, step.exit.value);
+            }
+            if (step.weight > 0) {
+              seg(weight, from, to, step.weight);
+            }
+            const lastRunnable = [...this.profile.steps]
+              .reverse()
+              .find((s) => s.seconds > 0);
+            if (step === lastRunnable && this.targetWeight > 0) {
+              seg(weight, from, to, this.targetWeight);
+            }
+          }
+        }
+      }
+    }
+    assign(this.traces.hlPressure, pressure);
+    assign(this.traces.hlFlow, flow);
+    assign(this.traces.hlWeight, weight);
   }
 
   /** Pressure axis maximum, so the "now" bar can span the chart. */

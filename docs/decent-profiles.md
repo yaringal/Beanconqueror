@@ -139,9 +139,16 @@ labels in the plot, a faint grid and plain seconds on the time axis.
   differs from the plan they bend towards the new expectation (each point
   eases with a 0.8 s time constant, step boundaries too) instead of jumping,
   and they always start from the current measurement.
-- **Constraints** – limiter ceilings (thin dashed) on steps that have one,
+- **Constraints** – each step's target (dashed, e.g. the pour's 1.7 ml/s on
+  the flow axis), limiter ceilings (dash-dot, e.g. "don't exceed 8.5 bar"),
   the exits of the current and next step (dotted, on their own axis) and the
-  stop weight (dashed across the chart, labelled).
+  stop weight (dashed across the chart, labelled). They are drawn behind the
+  curves but thicker (4.5 px vs 2.5 px), so they stay visible where a curve
+  runs along them.
+- **Tap to highlight** – tapping the instruction ("Hold 3 bar") lights up
+  that step's target and limit for ~2 s; tapping its conditions line lights
+  up its exits; the "In n s" line or a plan entry lights up both for that
+  step; "Stop at 50 g" lights up the stop weight.
 
 The panel shows the step's instruction, live progress towards each way the
 step ends, what to do next and when, when to stop, and big live numbers in
