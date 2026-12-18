@@ -5045,16 +5045,16 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       // a saved brew shows the profile without the live step labels
       showLabels: this.isDetail === false,
       labelText: (_kind, _value): string =>
-        _kind === 'target'
-          ? _value
-          : String(
-              this.translate.instant(
-                _kind === 'limit'
-                  ? 'DECENT_PROFILE.LABEL_LIMIT'
-                  : 'DECENT_PROFILE.LABEL_EXIT',
-                { value: _value },
-              ),
-            ),
+        String(
+          this.translate.instant(
+            _kind === 'target'
+              ? 'DECENT_PROFILE.LABEL_TARGET'
+              : _kind === 'limit'
+                ? 'DECENT_PROFILE.LABEL_LIMIT'
+                : 'DECENT_PROFILE.LABEL_EXIT',
+            { value: _value },
+          ),
+        ),
       onTracesUpdated: () => {
         if (this.canWePlot()) {
           this.updateChart();

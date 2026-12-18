@@ -20,7 +20,7 @@ using Beanconqueror with a smart scale and/or a pressure sensor:
 - **During the shot** your measured lines draw over the idealised shot from
   left to right. A panel tells you what to do now (“Hold 3 bar”), how the
   step ends (“0.5 / 4 g in the cup”), what comes next and when (“In 6 s:
-  Pouring – Keep 1.7 ml/s”), and when to stop. A soft ding sounds a few
+  Pouring – Keep 1.7 g/s”), and when to stop. A soft ding sounds a few
   seconds before you need to act, allowing for your reaction time.
 - **The prediction adapts**: a simple hydraulic model of your machine and the
   puck predicts when each step will end; when the shot runs differently, the
@@ -69,8 +69,11 @@ before pressure builds, and your reaction time.
   should do.
 - **Coloured lines** – what is happening (smoothed sensor readings, or
   simulated ones). A soft vertical bar marks “now”.
-- **Thick dashed** – the step's **target** (e.g. 3 bar soak, 1.7 ml/s pour).
-  It is the one line to follow. The **stop weight** is a thick dashed line
+- **Thick dashed** – each step's **target** (e.g. 3 bar soak, 1.7 g/s pour).
+  The current step's target is drawn strong, labelled in bold ("target
+  3 bar") and carries a **ring at "now"**: steer so your line runs through
+  the ring. Other steps' targets are faint. The readout under the chart
+  repeats it ("○ target 3.0"). The **stop weight** is a thick dashed line
   across the chart.
 - **Thin faint dashed** – a condition that moves you to the next step (e.g.
   “next at 4 g”). For information.
@@ -230,7 +233,7 @@ labels in the plot, a faint grid and plain seconds on the time axis.
   eases with a 0.8 s time constant, step boundaries too) instead of jumping,
   and they always start from the current measurement.
 - **Constraints** – each step's target (thick dashed, e.g. the pour's
-  1.7 ml/s on the flow axis) and the stop weight (thick dashed across the
+  1.7 g/s on the flow axis) and the stop weight (thick dashed across the
   chart, labelled) are drawn behind the curves but wider than them (4.5 px
   vs 2.5 px), so they stay visible where a curve runs along them. Exits of
   the current and next step (thin faint dashed) and limiter ceilings (thin

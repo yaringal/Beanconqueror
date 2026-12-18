@@ -40,14 +40,11 @@ export function applyDecentChartLayout(
   _texts: IDecentChartTexts,
   _options: { height?: number; elapsed?: number; compact?: boolean } = {},
 ) {
-  const max = _session.axisMaxima();
-  const pressureMax = Math.max(10, Math.ceil(max.pressure + 1));
-  const flowMax = Math.max(4, Math.ceil(max.flow * 1.3));
-  // the stop weight sits at ~70 % height, clear of pressure limits (~85 %)
-  const weightMax = Math.max(
-    10,
-    Math.ceil(Math.max(_session.targetWeight / 0.7, max.weight / 0.9)),
-  );
+  const {
+    pressure: pressureMax,
+    flow: flowMax,
+    weight: weightMax,
+  } = _session.axisRanges();
   const tickFont = (color: string) => ({
     size: _options.compact ? 9 : 10,
     color: color,

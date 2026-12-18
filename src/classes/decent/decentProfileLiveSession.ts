@@ -57,10 +57,15 @@ interface IPlotTrace {
   name: string;
   yaxis: string;
   type: 'scatter';
-  mode: 'lines' | 'text';
+  mode: 'lines' | 'text' | 'markers';
   text?: string[];
   textposition?: string;
-  textfont?: { size: number; color: string };
+  textfont?: { size: number | number[]; color: string };
+  marker?: {
+    size: number;
+    color: string;
+    line: { color: string; width: number };
+  };
   cliponaxis?: boolean;
   line: {
     shape: 'linear' | 'spline';
@@ -103,6 +108,10 @@ type TraceKey =
   | 'targetWeight'
   | 'pressureTarget'
   | 'flowTarget'
+  | 'aimPressure'
+  | 'aimFlow'
+  | 'aimDotPressure'
+  | 'aimDotFlow'
   | 'hlPressure'
   | 'hlFlow'
   | 'hlWeight'
@@ -212,6 +221,16 @@ export class DecentProfileLiveSession {
       showlegend: false,
       visible: true,
     });
+    const mkAim = (yaxis: string, color: string): IPlotTrace => ({
+      ...mk('Aim', yaxis, color, 'solid', 0, 1),
+      mode: 'markers',
+      marker: {
+        size: 15,
+        color: 'rgba(255,255,255,0.85)',
+        line: { color: color, width: 3 },
+      },
+      cliponaxis: false,
+    });
     const mkLabel = (yaxis: string, color: string): IPlotTrace => ({
       ...mk('Labels', yaxis, color, 'solid', 0, 1),
       mode: 'text',
@@ -255,8 +274,15 @@ export class DecentProfileLiveSession {
       // but wider than them (4.5 vs 2.5 px) so it shows where a curve runs
       // along it. Exits ("next at 4 g") and limits ("max 8.5 bar") are for
       // information: thin and faint, dashed and dotted.
-      pressureTarget: mk('Pressure target', 'y4', pColor, 'dash', 4.5, 0.5),
-      flowTarget: mk('Flow target', 'y2', fColor, 'dash', 4.5, 0.5),
+      // every step's target, faint: the plan
+      pressureTarget: mk('Pressure target', 'y4', pColor, 'dash', 4.5, 0.3),
+      flowTarget: mk('Flow target', 'y2', fColor, 'dash', 4.5, 0.3),
+      // the current step's target at full strength: what to aim for now
+      aimPressure: mk('Aim pressure', 'y4', pColor, 'dash', 4.5, 1),
+      aimFlow: mk('Aim flow', 'y2', fColor, 'dash', 4.5, 1),
+      // a ring on the target at "now": the live line should run through it
+      aimDotPressure: mkAim('y4', pColor),
+      aimDotFlow: mkAim('y2', fColor),
       pressureLimit: mk('Pressure limit', 'y4', pColor, 'dot', 1.5, 0.4),
       flowLimit: mk('Flow limit', 'y2', fColor, 'dot', 1.5, 0.4),
       pressureExit: mk('Pressure exit', 'y4', pColor, 'dash', 1.5, 0.4),
@@ -340,6 +366,8 @@ export class DecentProfileLiveSession {
       t.targetWeight,
       t.pressureTarget,
       t.flowTarget,
+      t.aimPressure,
+      t.aimFlow,
       t.pressureLimit,
       t.flowLimit,
       t.weightExit,
@@ -351,6 +379,8 @@ export class DecentProfileLiveSession {
       t.liveWeight,
       t.liveFlow,
       t.livePressure,
+      t.aimDotPressure,
+      t.aimDotFlow,
       t.labelWeight,
       t.labelFlow,
       t.labelPressure,
@@ -360,6 +390,20 @@ export class DecentProfileLiveSession {
   /** Stop weight of the profile (g), 0 when it has none. */
   public get targetWeight(): number {
     return this.profile.target_weight > 0 ? this.profile.target_weight : 0;
+  }
+
+  /** Top of each chart axis (the axes start at 0). */
+  public axisRanges(): { pressure: number; flow: number; weight: number } {
+    const max = this.axisMaxima();
+    return {
+      pressure: Math.max(10, Math.ceil(max.pressure + 1)),
+      flow: Math.max(4, Math.ceil(max.flow * 1.3)),
+      // the stop weight sits at ~70 % height, clear of pressure limits (~85 %)
+      weight: Math.max(
+        10,
+        Math.ceil(Math.max(this.targetWeight / 0.7, max.weight / 0.9)),
+      ),
+    };
   }
 
   /** Highest value each axis has to show for this profile. */
@@ -534,6 +578,7 @@ export class DecentProfileLiveSession {
       this.traces.flowTarget,
       DecentProfileGraph.toXY(byStep, 'flow', dayStart),
     );
+    this.drawAim(byStep, dayStart, now, started && !finished);
     this.drawExitMarks(smoothed, _t, dayStart);
     this.drawHighlight(all, dayStart);
     this.drawLabels(all, dayStart, now);
@@ -668,6 +713,62 @@ export class DecentProfileLiveSession {
    * exits – plus a tapped step's. Like Brewmeo's value tags: a number in the
    * line's colour, nothing else.
    */
+  /** Index of the step whose target the person should aim for now. */
+  private aimStep(): number {
+    if (this.tracker.isFinished() || this.options.showLabels === false) {
+      return -1;
+    }
+    return this.tracker.isStarted()
+      ? this.state.stepIndex
+      : this.profile.steps.findIndex((s) => s.seconds > 0);
+  }
+
+  /** The current step's target, drawn strong, with a ring at "now". */
+  private drawAim(
+    _points: IDecentTargetPoint[],
+    _dayStart: number,
+    _now: number,
+    _running: boolean,
+  ) {
+    const index = this.aimStep();
+    const pts = _points.filter((p) => p.step === index);
+    assign(
+      this.traces.aimPressure,
+      DecentProfileGraph.toXY(pts, 'pressure', _dayStart),
+    );
+    assign(
+      this.traces.aimFlow,
+      DecentProfileGraph.toXY(pts, 'flow', _dayStart),
+    );
+    const at = (key: 'pressure' | 'flow') => {
+      if (!_running || pts.length === 0) {
+        return { x: [], y: [] };
+      }
+      let best: IDecentTargetPoint | undefined;
+      for (const p of pts) {
+        if (p[key] !== null && p[key] !== undefined && p.t <= _now + 0.05) {
+          best = p;
+        }
+      }
+      best = best ?? pts.find((p) => p[key] !== null && p[key] !== undefined);
+      return best
+        ? { x: [new Date(_dayStart + _now * 1000)], y: [best[key]] }
+        : { x: [], y: [] };
+    };
+    assign(this.traces.aimDotPressure, at('pressure'));
+    assign(this.traces.aimDotFlow, at('flow'));
+    // the ring takes the live line's colour (the chart may recolour lines)
+    for (const [dot, line] of [
+      ['aimDotPressure', 'livePressure'],
+      ['aimDotFlow', 'liveFlow'],
+    ] as const) {
+      const marker = this.traces[dot].marker;
+      if (marker) {
+        marker.line.color = this.traces[line].line.color;
+      }
+    }
+  }
+
   private drawLabels(
     _points: IDecentTargetPoint[],
     _dayStart: number,
@@ -675,12 +776,14 @@ export class DecentProfileLiveSession {
   ) {
     const out: Record<
       'pressure' | 'flow' | 'weight',
-      { x: Date[]; y: (number | null)[]; text: string[] }
+      { x: Date[]; y: (number | null)[]; text: string[]; size: number[] }
     > = {
-      pressure: { x: [], y: [], text: [] },
-      flow: { x: [], y: [], text: [] },
-      weight: { x: [], y: [], text: [] },
+      pressure: { x: [], y: [], text: [], size: [] },
+      flow: { x: [], y: [], text: [], size: [] },
+      weight: { x: [], y: [], text: [], size: [] },
     };
+    const aim = this.aimStep();
+    const ranges = this.axisRanges();
     const label =
       this.options.labelText ??
       ((_kind: DecentLabelKind, _value: string) =>
@@ -688,7 +791,7 @@ export class DecentProfileLiveSession {
           ? 'max ' + _value
           : _kind === 'exit'
             ? 'next at ' + _value
-            : _value);
+            : 'target ' + _value);
     const steps = new Set<number>();
     if (!this.tracker.isFinished() && this.options.showLabels !== false) {
       steps.add(
@@ -705,10 +808,15 @@ export class DecentProfileLiveSession {
       t: number,
       value: number,
       text: string,
+      strong = false,
     ) => {
-      out[axis].x.push(new Date(_dayStart + t * 1000));
-      out[axis].y.push(value);
-      out[axis].text.push(text);
+      // the current target's label starts clear of the ring at "now"
+      out[axis].x.push(new Date(_dayStart + (strong ? t + 0.9 : t) * 1000));
+      // the current target's bold label is lifted a little (2.5 % of the
+      // axis) so it clears the thick target line
+      out[axis].y.push(strong ? value + ranges[axis] * 0.025 : value);
+      out[axis].text.push(strong ? '<b>' + text + '</b>' : text);
+      out[axis].size.push(strong ? 13 : 10);
     };
     const lastOf = (
       pts: IDecentTargetPoint[],
@@ -734,10 +842,16 @@ export class DecentProfileLiveSession {
       const p = lastOf(pts, 'pressure');
       const f = lastOf(pts, 'flow');
       if (p !== undefined) {
-        put('pressure', end, p, label('target', fmt1(p) + ' bar'));
+        put(
+          'pressure',
+          end,
+          p,
+          label('target', fmt1(p) + ' bar'),
+          index === aim,
+        );
       }
       if (f !== undefined && f <= 6) {
-        put('flow', end, f, label('target', fmt1(f) + ' ml/s'));
+        put('flow', end, f, label('target', fmt1(f) + ' g/s'), index === aim);
       }
       const pl = lastOf(pts, 'pressureLimit');
       const fl = lastOf(pts, 'flowLimit');
@@ -745,7 +859,7 @@ export class DecentProfileLiveSession {
         put('pressure', end, pl, label('limit', fmt1(pl) + ' bar'));
       }
       if (fl !== undefined) {
-        put('flow', end, fl, label('limit', fmt1(fl) + ' ml/s'));
+        put('flow', end, fl, label('limit', fmt1(fl) + ' g/s'));
       }
       const exitAt = end;
       if (step.exit?.type === 'pressure') {
@@ -760,7 +874,7 @@ export class DecentProfileLiveSession {
           'flow',
           exitAt,
           step.exit.value,
-          label('exit', fmt1(step.exit.value) + ' ml/s'),
+          label('exit', fmt1(step.exit.value) + ' g/s'),
         );
       }
       if (step.weight > 0) {
@@ -781,6 +895,7 @@ export class DecentProfileLiveSession {
       assign(tr, out[axis]);
       tr.text.length = 0;
       tr.text.push(...out[axis].text);
+      tr.textfont = { ...tr.textfont, size: out[axis].size.slice() };
     }
   }
 

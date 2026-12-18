@@ -4,13 +4,13 @@
       <div class="readout pressure" [style.color]="colors.pressure">
         <span class="value">{{ readout('pressure') }}</span><span class="unit">bar</span>
         @if (targetFor('pressure')) {
-          <span class="target">{{ targetFor('pressure') }}</span>
+          <span class="target aim"><span class="ring"></span>{{ "DECENT_PROFILE.LABEL_TARGET" | translate: { value: targetFor('pressure') } }}</span>
         }
       </div>
       <div class="readout flow" [style.color]="colors.flow">
         <span class="value">{{ readout('flow') }}</span><span class="unit">g/s</span>
         @if (targetFor('flow')) {
-          <span class="target">{{ targetFor('flow') }}</span>
+          <span class="target aim"><span class="ring"></span>{{ "DECENT_PROFILE.LABEL_TARGET" | translate: { value: targetFor('flow') } }}</span>
         }
       </div>
       <div class="readout weight" [style.color]="colors.weight">

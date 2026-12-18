@@ -137,9 +137,7 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
       return '';
     }
     const v = target[_key];
-    return v !== null && v !== undefined && Number.isFinite(v)
-      ? '→ ' + fmt(v)
-      : '';
+    return v !== null && v !== undefined && Number.isFinite(v) ? fmt(v) : '';
   }
 
   /** Visible conditions: what you can see and act on (no pump volume). */
