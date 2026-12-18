@@ -78,6 +78,8 @@ describe('DecentProfileParser', () => {
     expect(p.steps[1].weight).toBe(0.2);
     expect(p.steps[2].limiter.value).toBe(9);
     expect(p.steps[2].flow).toBe(2.4);
+    // the plugin's write_La_Pavoni_profile: stop at 46 g
+    expect(p.target_weight).toBe(46);
   });
 
   it('expands a simple pressure profile (settings_2a) like de1app', () => {

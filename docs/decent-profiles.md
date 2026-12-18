@@ -263,6 +263,21 @@ three starting points (chocolate & body / balanced = D-Flow default / fruit
 & clarity); the exact numbers are our interpolation of the ranges in those
 sources, not Decent's.
 
+## D-Flow compatibility
+
+Checked against the D-Flow plugin (v3.1,
+[plugin.tcl](https://github.com/Damian-AU/D_Flow_Espresso_Profile/blob/main/plugin.tcl)):
+
+| D-Flow plugin | Beanconqueror |
+| --- | --- |
+| `set_Dflow_default`: Filling 3 bar / 8 ml/s, exit > 1.5 bar or 5 g or 25 s; Infusing 3 bar, 60 s, 100 ml, 4 g; Pouring 1.7 ml/s, limit 8.5 bar (range 0.2), 127 s; stop at 50 g, counted from step 3 | Same (`DFlow.defaultProfile`) |
+| `update_D-Flow`: fill pressure = soak pressure; fill exit = soak pressure below 2.8 bar, else soak/2 + 0.6 (one decimal), at least 1.2 bar; soak pressure / time / volume / weight; pour flow and pressure limit | Same (`DFlow.applyParams`) |
+| Dials: soak pressure 1.2–12 bar, soak time 1–127 s, soak volume up to 127 ml, soak weight 0–500 g (arrows 0.2 g), pour flow 0.1–8 ml/s, pour pressure 1–12 bar, stop weight 0–1000 g | Same, except soak pressure may go to 0 (no pressurised soak, as Decent's newer dial-in guide suggests); the fill still exits at ≥ 1.2 bar. The soak-volume dial is not shown (volume is never shown here) but is kept. |
+| Saved as "D-Flow / *name*" | Same |
+| Temperatures (fill / pour) | Ignored – Beanconqueror does not control temperature |
+| D-Flow / La Pavoni preset (1.2 bar soak, 0.2 g, 2.4 ml/s, 9 bar, 46 g) | Parsed as is |
+| Demo graph | Replaced by the simulated (idealised) shot on your machine |
+
 ## Credits and licences
 
 This feature stands on other people's work. Thank you to:

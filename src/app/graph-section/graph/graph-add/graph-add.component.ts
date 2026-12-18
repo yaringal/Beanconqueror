@@ -195,6 +195,7 @@ export class GraphAddComponent {
   }
 
   public async __addGraph() {
+    DFlow.applyProfileName(this.data.decent_profile, this.data.name);
     const addedGraphObj: Graph = await this.uiGraphStorage.add(this.data);
     try {
       addedGraphObj.flow_profile = await this.uiGraphHelper.saveGraph(

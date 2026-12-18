@@ -123,6 +123,7 @@ export class GraphEditComponent implements OnInit {
   }
 
   public async __editGraph() {
+    DFlow.applyProfileName(this.data.decent_profile, this.data.name);
     if (this.flowDataHasBeenChanged === true) {
       // Resave the new flow because a user has updated to a new one.
       try {

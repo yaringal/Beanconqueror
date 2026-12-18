@@ -37,22 +37,22 @@ export const DFLOW_LIMITS: {
   infusePressure: { min: 0, max: 12, step: 0.1 },
   infuseSeconds: { min: 1, max: 127, step: 1 },
   infuseVolume: { min: 0, max: 127, step: 1 },
-  infuseWeight: { min: 0, max: 500, step: 0.1 },
+  infuseWeight: { min: 0, max: 500, step: 0.2 },
   pourFlow: { min: 0.1, max: 8, step: 0.1 },
   pourPressure: { min: 1, max: 12, step: 0.1 },
-  targetWeight: { min: 0, max: 500, step: 0.1 },
+  targetWeight: { min: 0, max: 1000, step: 1 },
 };
 
 /**
  * Taste-oriented starting points. The direction of every change follows the
- * D-Flow plugin's own help texts and Decent's D-Flow dial-in guide:
- *  - "Increasing pressure will shift taste from wine like to a more syrupy
- *    texture … from clear delicate flavours to more muddled flavours"
- *  - "Faster flows can increase clarity in lighter roasts … Slower flow can
- *    help increase intensity and body in darker than light roasts"
- *  - "A longer infusion increases body, but it also reduces puck resistance"
- *  - typical limits: max pressure 8.5–9 bar, max flow 1.7–2.2 ml/s,
- *    infuse at ~3 bar until ~4 g
+ * D-Flow plugin's help and Decent's D-Flow dial-in guide (paraphrased):
+ *  - more pour pressure moves the cup from wine-like towards syrupy, and
+ *    from clear and delicate towards more muddled flavours;
+ *  - faster pour flow adds clarity in lighter roasts, slower flow adds
+ *    intensity and body in darker roasts;
+ *  - a longer soak adds body but lowers puck resistance;
+ *  - typical values: max pressure 8.5–9 bar, max flow 1.7–2.2 ml/s, soak at
+ *    ~3 bar until ~4 g.
  * The exact numbers are our interpolation of those ranges, not Decent's.
  */
 export interface IDFlowFlavourPreset {
@@ -219,6 +219,26 @@ export class DFlow {
 
     profile.target_weight = p.targetWeight;
     return profile;
+  }
+
+  /**
+   * Like the plugin's save: a D-Flow profile is titled "D-Flow / <name>".
+   * Other profiles keep their title.
+   */
+  public static applyProfileName(
+    _profile: IDecentProfile | undefined,
+    _name: string,
+  ) {
+    const name = (_name || '').trim();
+    if (
+      !_profile ||
+      !name ||
+      _profile.family !== 'D-Flow' ||
+      !(_profile.title || '').startsWith('D-Flow /')
+    ) {
+      return;
+    }
+    _profile.title = name.startsWith('D-Flow /') ? name : 'D-Flow / ' + name;
   }
 
   public static clampParams(_params: IDFlowParams): IDFlowParams {
