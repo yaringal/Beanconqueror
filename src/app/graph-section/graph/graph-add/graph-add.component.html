@@ -23,7 +23,11 @@
           <ion-label>
             <ion-icon style="top: 3px; position: relative;" name="information-circle-outline"></ion-icon>
             <p style="display: inline;">{{"GRAPH.UPLOAD_DESCRIPTION" | translate}}</p>
+            <p>{{"DECENT_PROFILE.UPLOAD_HINT" | translate}}</p>
           </ion-label>
+        </ion-item>
+        <ion-item tappable [button]="true" (click)='createDFlowProfile()'>
+          <ion-label>{{"DECENT_PROFILE.CREATE_DFLOW" | translate}}</ion-label>
         </ion-item>
       }
 
@@ -31,6 +35,9 @@
         <div style='padding-left:10px;padding-right:10px;'>
           <graph-display-card (click)='showGraph()' [flowProfileData]='flowData'></graph-display-card>
         </div>
+        @if (data.decent_profile) {
+          <decent-profile-editor [profile]="data.decent_profile" (profileChange)="decentProfileChanged($event)"></decent-profile-editor>
+        }
         <ion-item tappable [button]="true" (click)='deleteGraph()'>
           <ion-label>{{"GRAPH.DELETE" | translate}}</ion-label>
           <ion-icon slot="end" name="trash-outline"></ion-icon>

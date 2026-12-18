@@ -1,0 +1,68 @@
+@if (profile) {
+  <div class="decent-live-panel" [class.finished]="state?.finished">
+    @if (!state?.started) {
+      <div class="row">
+        <div class="step-name">{{ profile.title }}</div>
+      </div>
+      <div class="row sub">
+        <span>{{ "DECENT_PROFILE.WAITING_FOR_START" | translate }}</span>
+      </div>
+      <div class="row sub">
+        <span>{{ firstStepText() }}</span>
+      </div>
+    } @else if (state.finished) {
+      <div class="row">
+        <div class="step-name">
+          @if (state.finishReason === 'target_weight') {
+            {{ "DECENT_PROFILE.FINISHED_WEIGHT" | translate }}
+          } @else {
+            {{ "DECENT_PROFILE.FINISHED" | translate }}
+          }
+        </div>
+      </div>
+    } @else {
+      <div class="row">
+        <div class="step-name">
+          <span class="step-index">{{ "DECENT_PROFILE.LIVE_STEP" | translate: { index: state.stepIndex + 1, count: state.stepCount } }}</span>
+          {{ state.step?.name }}
+        </div>
+        <ion-button size="small" fill="outline" color="accent" (click)="skipStep.emit()"
+                    [attr.aria-label]="'DECENT_PROFILE.SKIP_STEP' | translate">
+          <ion-icon slot="start" name="play-skip-forward-outline"></ion-icon>
+          {{ "DECENT_PROFILE.SKIP_STEP" | translate }}
+        </ion-button>
+      </div>
+      <div class="row target">
+        <span class="target-value">{{ targetText() }}</span>
+        @if (limitText()) {
+          <span class="limit">{{ limitText() }}</span>
+        }
+        @if (measuredText()) {
+          <span class="measured">{{ measuredText() }}</span>
+        }
+      </div>
+      <div class="conditions">
+        @for (c of state.conditions; track trackCondition($index, c)) {
+          <span class="condition" [class.untracked]="!c.tracked" [class.waiting]="c.kind === 'exit' && c.armed === false">
+            {{ conditionText(c) }}
+            @if (conditionHint(c)) {
+              <small>{{ conditionHint(c) }}</small>
+            }
+          </span>
+        }
+      </div>
+      <div class="row sub">
+        @if (state.nextStep) {
+          @if (state.nextStepEta !== undefined && state.nextStepEta !== null) {
+            <span class="eta">{{ "DECENT_PROFILE.NEXT_STEP_ETA" | translate: { name: state.nextStep.name, eta: roundEta(state.nextStepEta) } }}</span>
+          } @else {
+            <span>{{ "DECENT_PROFILE.NEXT_STEP" | translate: { name: state.nextStep.name } }}</span>
+          }
+        }
+        @if (state.finishEta !== undefined && state.finishEta !== null) {
+          <span>{{ "DECENT_PROFILE.FINISH_ETA" | translate: { eta: roundEta(state.finishEta) } }}</span>
+        }
+      </div>
+    }
+  </div>
+}

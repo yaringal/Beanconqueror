@@ -90,6 +90,16 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
   public ngOnChanges(changes: SimpleChanges) {
     if (
       changes &&
+      changes['flowProfileData'] &&
+      !changes['flowProfileData'].firstChange &&
+      this.flowProfileData
+    ) {
+      // e.g. Decent/D-Flow profile dials changed -> redraw the preview
+      this.flow_profile_raw = this.uiHelper.cloneData(this.flowProfileData);
+      this.initializeFlowChart();
+    }
+    if (
+      changes &&
       changes['meticulousHistoryData'] &&
       !changes['meticulousHistoryData'].firstChange
     ) {

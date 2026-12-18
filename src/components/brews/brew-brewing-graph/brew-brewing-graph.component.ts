@@ -58,6 +58,8 @@ import {
   IBrewWeightFlow,
 } from '../../../classes/brew/brewFlow';
 import { ReferenceGraph } from '../../../classes/brew/referenceGraph';
+import { DecentProfileLiveSession } from '../../../classes/decent/decentProfileLiveSession';
+import { IDecentTrackerState } from '../../../classes/decent/decentProfileTracker';
 import {
   BluetoothScale,
   SCALE_TIMER_COMMAND,
@@ -108,6 +110,7 @@ import { UIPreparationHelper } from '../../../services/uiPreparationHelper';
 import { UIPreparationStorage } from '../../../services/uiPreparationStorage';
 import { UISettingsStorage } from '../../../services/uiSettingsStorage';
 import { UIToast } from '../../../services/uiToast';
+import { DecentProfileLivePanelComponent } from '../../decent-profile/decent-profile-live-panel/decent-profile-live-panel.component';
 import { BrewBrewingComponent } from '../brew-brewing/brew-brewing.component';
 
 declare let Plotly;
@@ -132,6 +135,7 @@ declare let Plotly;
     IonCard,
     IonCheckbox,
     IonChip,
+    DecentProfileLivePanelComponent,
   ],
 })
 export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
@@ -221,6 +225,12 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
 
   public flow_profile_raw: BrewFlow = new BrewFlow();
   public reference_profile_raw: BrewFlow = new BrewFlow();
+
+  /** Live Decent profile following (set when the reference graph is a Decent profile). */
+  public decentSession: DecentProfileLiveSession = undefined;
+  public decentState: IDecentTrackerState = undefined;
+  private decentGraphUuid: string = undefined;
+  private decentStateSubscription: Subscription = undefined;
 
   public pressureDeviceSubscription: Subscription = undefined;
   public temperatureDeviceSubscription: Subscription = undefined;
@@ -500,7 +510,16 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
         }
       } else {
         referenceObj = this.uiGraphStorage.getEntryByUUID(uuid);
-        referencePath = referenceObj.getGraphPath();
+        if (
+          this.isDetail === false &&
+          this.isDecentProfileGraph(referenceObj)
+        ) {
+          // Decent profiles are followed live instead of drawn statically.
+          this.setupDecentProfileReference(referenceObj);
+          this.reference_profile_raw = new BrewFlow();
+          return;
+        }
+        referencePath = referenceObj?.getGraphPath();
       }
       if (referenceObj) {
         await this.uiAlert.showLoadingSpinner();
@@ -879,6 +898,10 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
             this.chartData.push(trace);
           }
         }
+      }
+
+      if (this.decentSession) {
+        this.addDecentProfileTracesToChart();
       }
 
       try {
@@ -1601,6 +1624,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
 
   public async timerReset(_event) {
     this.machineStopScriptWasTriggered = false;
+    this.decentSession?.reset();
     const scale: BluetoothScale = this.bleManager.getScale();
     const pressureDevice: PressureDevice = this.bleManager.getPressureDevice();
     const temperatureDevice: TemperatureDevice =
@@ -1719,6 +1743,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   }
 
   public async timerPaused(_event) {
+    this.decentOnTimerPaused();
     const scale: BluetoothScale = this.bleManager.getScale();
     const pressureDevice: PressureDevice = this.bleManager.getPressureDevice();
     const temperatureDevice: TemperatureDevice =
@@ -1839,6 +1864,9 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
 
   public async timerResumed(_event) {
     this.machineStopScriptWasTriggered = false;
+    if (this.decentSession) {
+      this.ngZone.runOutsideAngular(() => this.decentSession.resume());
+    }
     const scale: BluetoothScale = this.bleManager.getScale();
     const pressureDevice: PressureDevice = this.bleManager.getPressureDevice();
     const temperatureDevice: TemperatureDevice =
@@ -2345,6 +2373,12 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       return;
     }
     this.machineStopScriptWasTriggered = false;
+    if (this.decentSession) {
+      // Same time base as the live chart (startingFlowTime is set again below).
+      this.startingFlowTime = Date.now();
+      this.updateDecentSensorAvailability();
+      this.ngZone.runOutsideAngular(() => this.decentSession.start());
+    }
 
     // Reset webhook flag here (not in attachToScaleWeightChange) so a
     // scale reconnect mid-shot cannot re-arm the webhook.
@@ -3640,6 +3674,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   }
 
   public destroy() {
+    this.clearDecentProfileReference();
     if (this.bluetoothSubscription) {
       this.bluetoothSubscription.unsubscribe();
       this.bluetoothSubscription = undefined;
@@ -3780,6 +3815,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
 
     this.traces.pressureTrace.x.push(new Date(pressureObj.unixTime));
     this.traces.pressureTrace.y.push(pressureObj.actual);
+    this.decentSession?.pushPressure(pressureObj.actual);
 
     this.pushPressureProfile(
       pressureObj.flowTimeSecond,
@@ -4285,6 +4321,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
 
     this.traces.weightTrace.x.push(flowObj.dateUnixTime);
     this.traces.weightTrace.y.push(flowObj.weight);
+    this.decentSession?.pushScale(flowObj.weight, realtimeWaterFlow.flow_value);
 
     this.pushFlowProfile(
       flowObj.flowTimestamp,
@@ -4865,6 +4902,166 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     }
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Decent profile following                                            */
+  /* ------------------------------------------------------------------ */
+
+  public isDecentProfileGraph(_graph: Graph): boolean {
+    return !!_graph?.decent_profile?.steps?.length;
+  }
+
+  private setupDecentProfileReference(_graph: Graph) {
+    if (this.decentSession && this.decentGraphUuid === _graph.config.uuid) {
+      this.decentSession.reset();
+      return;
+    }
+    this.clearDecentProfileReference();
+    this.decentGraphUuid = _graph.config.uuid;
+    this.decentSession = new DecentProfileLiveSession(_graph.decent_profile, {
+      learnedModel: _graph.decent_learned_model || {},
+      pressureColor: this.traces?.pressureTrace?.line?.color,
+      flowColor: this.traces?.realtimeFlowTrace?.line?.color,
+      getElapsedSeconds: () =>
+        this.startingFlowTime ? (Date.now() - this.startingFlowTime) / 1000 : 0,
+      onStepChange: (_state) => this.decentOnStepChange(_state),
+      onTracesUpdated: () => {
+        if (this.canWePlot()) {
+          this.updateChart();
+        }
+      },
+    });
+    this.decentState = this.decentSession.state;
+    this.decentStateSubscription = this.decentSession.stateChanged.subscribe(
+      (_state) => {
+        this.decentState = _state;
+      },
+    );
+    this.updateDecentSensorAvailability();
+    this.checkChanges();
+  }
+
+  private clearDecentProfileReference() {
+    if (this.decentStateSubscription) {
+      this.decentStateSubscription.unsubscribe();
+      this.decentStateSubscription = undefined;
+    }
+    if (this.decentSession) {
+      this.decentSession.destroy();
+    }
+    this.decentSession = undefined;
+    this.decentState = undefined;
+    this.decentGraphUuid = undefined;
+  }
+
+  private updateDecentSensorAvailability() {
+    if (!this.decentSession) {
+      return;
+    }
+    const isEspresso =
+      this.data?.getPreparation()?.style_type ===
+      PREPARATION_STYLE_TYPE.ESPRESSO;
+    this.decentSession.setSensorAvailability({
+      pressure: this.pressureDeviceConnected() && isEspresso,
+      flow: this.smartScaleConnected(),
+      weight: this.smartScaleConnected(),
+    });
+  }
+
+  private addDecentProfileTracesToChart() {
+    // Make sure there is a pressure axis to draw pressure targets on even
+    // when only a scale is connected.
+    if (!this.lastChartLayout.yaxis4) {
+      this.lastChartLayout.yaxis4 = {
+        title: '',
+        titlefont: { color: this.traces?.pressureTrace?.line?.color },
+        tickfont: { color: this.traces?.pressureTrace?.line?.color },
+        anchor: 'free',
+        overlaying: 'y',
+        side: 'right',
+        showgrid: false,
+        position: 0.91,
+        fixedrange: true,
+        range: [
+          this.settings.graph_pressure.lower,
+          this.settings.graph_pressure.upper,
+        ],
+      };
+    }
+    this.lastChartLayout.yaxis4.visible = true;
+    if (this.lastChartLayout.yaxis2) {
+      this.lastChartLayout.yaxis2.visible = true;
+    }
+    // Pressure axis must fit the highest target/limit of the profile.
+    const maxPressure = Math.max(
+      0,
+      ...this.decentSession.profile.steps.map((s) =>
+        s.pump === 'pressure' ? s.pressure : s.limiter?.value || 0,
+      ),
+    );
+    const pressureRange = this.lastChartLayout.yaxis4.range;
+    if (pressureRange && maxPressure >= pressureRange[1]) {
+      pressureRange[1] = Math.ceil(maxPressure + 1);
+    }
+    const maxFlow = Math.max(
+      0,
+      ...this.decentSession.profile.steps.map((s) =>
+        s.pump === 'flow' ? s.flow : 0,
+      ),
+    );
+    const flowRange = this.lastChartLayout.yaxis2?.range;
+    if (flowRange && maxFlow >= flowRange[1]) {
+      flowRange[1] = Math.ceil(maxFlow + 0.5);
+    }
+    this.decentSession.setColors(
+      this.traces?.pressureTrace?.line?.color,
+      this.traces?.realtimeFlowTrace?.line?.color,
+    );
+    // Insert first so the live measurements are drawn on top.
+    this.chartData.unshift(...this.decentSession.getPlotTraces());
+  }
+
+  private decentOnStepChange(_state: IDecentTrackerState) {
+    this.ngZone.run(() => {
+      this.decentState = _state;
+      this.checkChanges();
+    });
+    if (this.settings?.text_to_speech_active && _state.started) {
+      const text = _state.finished
+        ? this.translate.instant('DECENT_PROFILE.FINISHED')
+        : _state.step?.name;
+      if (text) {
+        this.textToSpeech.speak(text);
+      }
+    }
+  }
+
+  private decentOnTimerPaused() {
+    if (!this.decentSession) {
+      return;
+    }
+    const learned = this.decentSession.pause();
+    this.decentState = this.decentSession.state;
+    if (learned && this.isDetail === false && this.decentGraphUuid) {
+      const graph: Graph = this.uiGraphStorage.getEntryByUUID(
+        this.decentGraphUuid,
+      );
+      if (graph) {
+        graph.decent_learned_model = learned;
+        this.uiGraphStorage.update(graph).catch((_ex) => {
+          this.uiLog.error('Could not store learned Decent shot model', _ex);
+        });
+      }
+    }
+    this.checkChanges();
+  }
+
+  public decentSkipStep() {
+    if (this.brewComponent?.timer?.isTimerRunning() !== true) {
+      return;
+    }
+    this.decentSession?.skipStep();
+  }
+
   public async chooseGraphToSetAsReference() {
     const modal = await this.modalController.create({
       component: BrewChooseGraphReferenceComponent,
@@ -4894,6 +5091,18 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       }
       this.data.reference_flow_profile = refGraph;
 
+      const chosenGraph: Graph = rData?.data?.graph
+        ? this.uiGraphStorage.getEntryByUUID(rData.data.graph.config.uuid) ||
+          rData.data.graph
+        : undefined;
+      if (this.isDecentProfileGraph(chosenGraph)) {
+        this.setupDecentProfileReference(chosenGraph);
+        this.reference_profile_raw = new BrewFlow();
+        this.initializeFlowChart(true);
+        return;
+      }
+      this.clearDecentProfileReference();
+
       const presetGraphData: any = await this.returnFlowProfile(flowProfileRtr);
       this.reference_profile_raw = presetGraphData;
       this.initializeFlowChart(true);
@@ -4901,6 +5110,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       // Reset the reference flow profile
       this.data.reference_flow_profile = new ReferenceGraph();
       this.reference_profile_raw = new BrewFlow();
+      this.clearDecentProfileReference();
       this.initializeFlowChart(true);
     }
   }

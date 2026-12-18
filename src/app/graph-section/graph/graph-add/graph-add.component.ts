@@ -27,7 +27,11 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { BrewFlow } from '../../../../classes/brew/brewFlow';
+import { IDecentProfile } from '../../../../classes/decent/decentProfile';
+import { DecentProfileGraph } from '../../../../classes/decent/decentProfileGraph';
+import { DFlow } from '../../../../classes/decent/dFlow';
 import { Graph } from '../../../../classes/graph/graph';
+import { DecentProfileEditorComponent } from '../../../../components/decent-profile/decent-profile-editor/decent-profile-editor.component';
 import { GraphDisplayCardComponent } from '../../../../components/graph-display-card/graph-display-card.component';
 import { HeaderDismissButtonComponent } from '../../../../components/header/header-dismiss-button.component';
 import { HeaderComponent } from '../../../../components/header/header.component';
@@ -45,6 +49,7 @@ import { UIToast } from '../../../../services/uiToast';
   imports: [
     FormsModule,
     GraphDisplayCardComponent,
+    DecentProfileEditorComponent,
     TranslatePipe,
     HeaderComponent,
     HeaderDismissButtonComponent,
@@ -101,6 +106,31 @@ export class GraphAddComponent {
     }
   }
 
+  /** Start from the D-Flow plugin's default profile, no file needed. */
+  public createDFlowProfile() {
+    this.setDecentProfile(DFlow.defaultProfile(), true);
+  }
+
+  public decentProfileChanged(_profile: IDecentProfile) {
+    this.setDecentProfile(_profile, false);
+  }
+
+  private setDecentProfile(_profile: IDecentProfile, _fromFile: boolean) {
+    this.data.decent_profile = _profile;
+    if (_fromFile) {
+      this.data.decent_learned_model = {};
+      if (!this.data.name) {
+        this.data.name = _profile.title;
+      }
+      if (!this.data.note && _profile.notes) {
+        this.data.note = _profile.notes;
+      }
+    }
+    this.flowData = DecentProfileGraph.toPreviewBrewFlow(_profile, {
+      learnedModel: this.data.decent_learned_model,
+    });
+  }
+
   public async uploadGraph() {
     try {
       if (!this.platform.is('capacitor')) {
@@ -111,7 +141,20 @@ export class GraphAddComponent {
         return;
       }
 
-      const data: any = await this.uiGraphHelper.chooseGraph();
+      const picked = await this.uiGraphHelper.chooseGraphOrDecentProfile();
+      if (!picked) {
+        return;
+      }
+      if (picked.decentProfile) {
+        this.setDecentProfile(picked.decentProfile, true);
+        return;
+      }
+      const data: any = picked.graphData;
+      if (this.data.decent_profile) {
+        // A plain graph replaces a previously chosen Decent profile.
+        delete this.data.decent_profile;
+        delete this.data.decent_learned_model;
+      }
       if (
         data &&
         (data?.weight || data?.pressureFlow || data?.temperatureFlow)
@@ -144,6 +187,8 @@ export class GraphAddComponent {
 
   public async deleteGraph() {
     this.flowData = undefined;
+    delete this.data.decent_profile;
+    delete this.data.decent_learned_model;
   }
 
   public async showGraph() {

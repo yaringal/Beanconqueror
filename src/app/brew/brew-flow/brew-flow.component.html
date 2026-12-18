@@ -132,6 +132,13 @@
         </ion-grid>
       </div>
     }
+    @if (isDetail === false && brewComponent?.brewBrewingGraphEl?.decentSession) {
+      <decent-profile-live-panel class="ion-margin-horizontal"
+                                 [profile]="brewComponent.brewBrewingGraphEl.decentSession.profile"
+                                 [state]="brewComponent.brewBrewingGraphEl.decentState"
+                                 [stateChanges]="brewComponent.brewBrewingGraphEl.decentSession.stateChanged"
+                                 (skipStep)="brewComponent.brewBrewingGraphEl.decentSkipStep()"></decent-profile-live-panel>
+    }
     <ion-grid class="ion-no-padding ion-no-margin-important">
 
       <ion-row>

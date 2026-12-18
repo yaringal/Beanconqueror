@@ -54,6 +54,7 @@ import { PressureDevice } from '../../../classes/devices/pressureBluetoothDevice
 import { PreparationDeviceType } from '../../../classes/preparationDevice';
 import { Settings } from '../../../classes/settings/settings';
 import { BrewBrewingComponent } from '../../../components/brews/brew-brewing/brew-brewing.component';
+import { DecentProfileLivePanelComponent } from '../../../components/decent-profile/decent-profile-live-panel/decent-profile-live-panel.component';
 import { BREW_FUNCTION_PIPE_ENUM } from '../../../enums/brews/brewFunctionPipe';
 import { PREPARATION_STYLE_TYPE } from '../../../enums/preparations/preparationStyleTypes';
 import { BrewFunction } from '../../../pipes/brew/brewFunction';
@@ -67,6 +68,7 @@ declare var Plotly;
   templateUrl: './brew-flow.component.html',
   styleUrls: ['./brew-flow.component.scss'],
   imports: [
+    DecentProfileLivePanelComponent,
     TranslatePipe,
     BrewFunction,
     IonHeader,

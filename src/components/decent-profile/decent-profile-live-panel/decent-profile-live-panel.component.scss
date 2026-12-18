@@ -1,0 +1,81 @@
+.decent-live-panel {
+  border: 1px solid var(--ion-color-accent, #c1a050);
+  border-radius: 8px;
+  padding: 6px 10px;
+  margin: 4px 0 8px 0;
+  font-size: 0.9em;
+
+  &.finished {
+    opacity: 0.8;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .sub {
+    opacity: 0.75;
+    font-size: 0.9em;
+  }
+
+  .eta {
+    font-weight: 600;
+  }
+
+  .step-name {
+    font-weight: 600;
+  }
+
+  .step-index {
+    font-weight: normal;
+    opacity: 0.7;
+    margin-right: 4px;
+  }
+
+  .target {
+    justify-content: flex-start;
+    margin-top: 2px;
+  }
+
+  .target-value {
+    font-size: 1.4em;
+    font-weight: 700;
+  }
+
+  .limit,
+  .measured {
+    opacity: 0.8;
+  }
+
+  .conditions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 4px 0;
+  }
+
+  .condition {
+    border-radius: 12px;
+    padding: 1px 8px;
+    background: var(--ion-color-light, rgba(127, 127, 127, 0.15));
+
+    small {
+      display: block;
+      font-size: 0.75em;
+      opacity: 0.8;
+    }
+
+    &.untracked {
+      opacity: 0.55;
+      text-decoration: line-through dotted;
+    }
+
+    &.waiting {
+      opacity: 0.75;
+    }
+  }
+}
