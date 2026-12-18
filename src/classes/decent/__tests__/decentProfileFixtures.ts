@@ -1,5 +1,12 @@
-// Real profile files from github.com/decentespresso/de1app (GPL-3.0) and
-// github.com/Damian-AU/D_Flow_Espresso_Profile, used as parser test fixtures.
+// Parser test fixtures, credited to their authors:
+// - DEFAULT_2A_TCL, FLOW_2B_TCL, AFLOW_MEDIUM_TCL, BLOOMING_TCL: profile files
+//   shipped with de1app by Decent Espresso (github.com/decentespresso/de1app,
+//   de1plus/profiles, GPL-3.0); profile notes are their authors' (John
+//   Buckman; Scott Rao's blooming espresso; A-Flow by Janek).
+// - DFLOW_DEFAULT_TCL, DFLOW_LA_PAVONI_TCL: the profile settings of D-Flow's
+//   built-in profiles by Damian Brakel (github.com/Damian-AU/
+//   D_Flow_Espresso_Profile), reduced to the keys the parser reads. Only
+//   numeric profile settings and titles – no code or prose.
 
 export const DEFAULT_2A_TCL =
   'advanced_shot {}\nespresso_temperature_steps_enabled 1\nauthor Decent\nread_only 1\nespresso_hold_time 4\npreinfusion_time 20\nespresso_pressure 8.6\nespresso_decline_time 35\npressure_end 6.0\nespresso_temperature 90.0\nespresso_temperature_0 90.0\nespresso_temperature_1 88.0\nespresso_temperature_2 88.0\nespresso_temperature_3 88.0\nsettings_profile_type settings_2a\nflow_profile_preinfusion 4\nflow_profile_preinfusion_time 5\nflow_profile_hold 2\nflow_profile_hold_time 8\nflow_profile_decline 1.2\nflow_profile_decline_time 17\nflow_profile_minimum_pressure 4\npreinfusion_flow_rate 8.0\nprofile_notes {This profile is gentle on the coffee puck and not too demanding on the barista.  Produces a very acceptable espresso in a wide variety of settings.}\nfinal_desired_shot_volume 36\nfinal_desired_shot_weight 36\nfinal_desired_shot_weight_advanced 36\ntank_desired_water_temperature 0\nfinal_desired_shot_volume_advanced 0\nprofile_title Default\nprofile_language en\npreinfusion_stop_pressure 4.0\nprofile_hide 0\nfinal_desired_shot_volume_advanced_count_start 0\nbeverage_type espresso\nmaximum_pressure 0\nmaximum_pressure_range_advanced 0.6\nmaximum_flow_range_advanced 0.6\nmaximum_flow 0\nmaximum_pressure_range_default 0.9\nmaximum_flow_range_default 1.0\n\n';

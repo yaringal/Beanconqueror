@@ -123,6 +123,7 @@ Different features are supported by this app, a brief overview you'll find here.
 - [Herman](https://github.com/hermanmak) - For supporting Felicita Arc
 - [Yannick](https://github.com/randomcoffeesnob) - For supporting DiFluid Microbalance & Smart Chef Scale, BlackCoffee.IO. Also for adding Lokalise
 - [Marius](https://github.com/RagingCactus) - For porting Cordova to Capacitor & Implementing Export & Import routine back to Android
+- [Decent Espresso](https://github.com/decentespresso/de1app) (de1app, GPL-3.0), [Damian Brakel](https://github.com/Damian-AU/D_Flow_Espresso_Profile) (D-Flow) and Janek ([A-Flow](https://github.com/decentespresso/A_Flow)) - Following Decent profiles builds on their profile formats, editors and profiles. See [credits](docs/decent-profiles.md#credits-and-licences).
 
 ## Getting the App
 

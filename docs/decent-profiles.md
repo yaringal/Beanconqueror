@@ -160,6 +160,14 @@ on the shot model's estimate otherwise:
 
 ## The shot model
 
+**Dialled-in puck for the idealised shot.** When a profile's pour holds a
+flow under a pressure limit (D-Flow, A-Flow …), the idealised shot assumes a
+puck ground for it: resistance is chosen so the target flow is reached at
+about 85 % of the limit. Otherwise a recipe asking for more flow than an
+"average" puck allows (D-Flow fruit: 2.2 ml/s under 7 bar) would show the
+limit capping the flow. During a real shot the model follows the
+measurements, so with a too-fine grind you will see the flow fall short there.
+
 A lumped hydraulic model, used for prediction and for anything no sensor
 measures:
 
@@ -254,3 +262,48 @@ beans" ("pressure = body, flow = clarity"). The slider interpolates between
 three starting points (chocolate & body / balanced = D-Flow default / fruit
 & clarity); the exact numbers are our interpolation of the ranges in those
 sources, not Decent's.
+
+## Credits and licences
+
+This feature stands on other people's work. Thank you to:
+
+- **Decent Espresso** – [de1app](https://github.com/decentespresso/de1app)
+  (GPL-3.0) defines the profile formats and the step rules followed here;
+  `pressure_to_advanced_list` / `flow_to_advanced_list`
+  (`de1plus/profile.tcl`) are ported to TypeScript in
+  `src/classes/decent/decentProfileParser.ts`. Profiles from de1app and
+  [de1app_profiles](https://github.com/decentespresso/de1app_profiles)
+  (GPL-3.0) are used as test data. GPL-3.0 is Beanconqueror's licence too,
+  so the ported code is distributed under the same terms.
+- **Damian Brakel** – [D-Flow](https://github.com/Damian-AU/D_Flow_Espresso_Profile),
+  the profile editor whose dials, default profile and fill-exit rule
+  (`set_Dflow_default`, `update_D-Flow`) `src/classes/decent/dFlow.ts`
+  re-implements, and the Londinium-style profiles in de1app. The D-Flow
+  repository has no licence file, so its behaviour and default values are
+  reproduced with credit, but no code or text is copied from it.
+- **Janek and Decent Espresso** – [A-Flow](https://github.com/decentespresso/A_Flow),
+  whose profiles (shipped with de1app) are supported and tested.
+- **Jonathan Gagné** (adaptive profiles), **Scott Rao** (blooming espresso),
+  **John Buckman** (Decent's flow profiles) – profiles shipped with de1app
+  that this feature parses and simulates.
+- **Pressensor / Brewmeo** – the minimalist live chart (idealised shot under
+  live lines, value tags, big readouts) is inspired by their app's design.
+  No code or assets are used.
+- **home-barista.com** owners' measurements and **Lelit**'s published figures
+  for the machine presets (sources are shown in the app), and Decent's
+  articles "How to dial in D-Flow", "How to dial in Londonium" and "5
+  profiles for medium roasted beans" for the D-Flow guidance, which is
+  written in our own words.
+
+Decent, DE1, D-Flow, A-Flow, Pressensor, Brewmeo and Lelit are names of
+their respective owners. This feature is not affiliated with or endorsed by
+any of them.
+
+**Modification notice (GPL-3.0 §5a).** The Decent profile feature – the
+files under `src/classes/decent/`, `src/components/decent-profile/`, the
+changes to the brew, graph and preparation screens listed in the pull
+request, and this document – was added to Beanconqueror in December 2026 in
+the [yaringal/Beanconqueror](https://github.com/yaringal/Beanconqueror) fork.
+It was written with the help of an AI assistant (Claude, by Anthropic) and
+reviewed by the fork's author.
+

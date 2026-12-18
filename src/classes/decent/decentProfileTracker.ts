@@ -201,8 +201,64 @@ export class DecentProfileTracker {
 
   constructor(_profile: IDecentProfile, _options?: IDecentTrackerOptions) {
     this.profile = _profile;
-    this.options = { ...DEFAULT_OPTIONS, ...(_options || {}) };
+    this.options = DecentProfileTracker.withDialledInPuck(_profile, {
+      ...DEFAULT_OPTIONS,
+      ...(_options || {}),
+    });
     this.model = this.newModel();
+  }
+
+  /** Puck parameters in use (after dialling in for the profile). */
+  public get puck(): Partial<IDecentPuckParams> {
+    return this.options.puck;
+  }
+
+  /**
+   * The idealised shot assumes a puck ground *for this profile*: when the
+   * pour holds a flow under a pressure limit (D-Flow, A-Flow …), the puck's
+   * resistance is chosen so the target flow is reached at ~85 % of the limit
+   * – the way a barista would dial the grind in. Without this, a profile
+   * asking for more flow than a "default" puck allows (e.g. D-Flow fruit:
+   * 2.2 ml/s under 7 bar) would show the limit capping the flow.
+   * An explicitly given puck resistance always wins; during the shot the
+   * model follows the real measurements anyway.
+   */
+  public static dialledInResistance(
+    _profile: IDecentProfile,
+  ): number | undefined {
+    const steps = _profile.steps || [];
+    const countStart = _profile.target_volume_count_start || 0;
+    let best: IDecentStep | undefined;
+    steps.forEach((step, index) => {
+      if (
+        step.seconds > 0 &&
+        step.pump === 'flow' &&
+        step.flow > 0 &&
+        step.limiter?.value > 0 &&
+        index >= countStart &&
+        (!best || step.seconds > best.seconds)
+      ) {
+        best = step;
+      }
+    });
+    if (!best) {
+      return undefined;
+    }
+    const r = (0.85 * best.limiter.value) / best.flow;
+    return Math.min(12, Math.max(1.5, Math.round(r * 100) / 100));
+  }
+
+  private static withDialledInPuck(
+    _profile: IDecentProfile,
+    _options: Required<IDecentTrackerOptions>,
+  ): Required<IDecentTrackerOptions> {
+    if (_options.puck?.resistance !== undefined) {
+      return _options;
+    }
+    const r = DecentProfileTracker.dialledInResistance(_profile);
+    return r === undefined
+      ? _options
+      : { ..._options, puck: { ...(_options.puck || {}), resistance: r } };
   }
 
   public get steps(): IDecentStep[] {
@@ -502,7 +558,10 @@ export class DecentProfileTracker {
     _profile: IDecentProfile,
     _options?: IDecentTrackerOptions,
   ): IDecentPrediction {
-    const options = { ...DEFAULT_OPTIONS, ...(_options || {}) };
+    const options = DecentProfileTracker.withDialledInPuck(_profile, {
+      ...DEFAULT_OPTIONS,
+      ...(_options || {}),
+    });
     const model = new DecentShotModel(options.machine, options.puck);
     model.reset(0);
     model.onStepChange(0, _profile.steps?.[0]?.pump);

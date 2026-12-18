@@ -1,6 +1,15 @@
 import { IDecentProfile, IDecentStep } from './decentProfile';
 
 /**
+ * Credits: D-Flow is a profile editor for the Decent DE1 by Damian Brakel
+ * (https://github.com/Damian-AU/D_Flow_Espresso_Profile, bundled with de1app
+ * as decentespresso/D_Flow_Espresso_Profile). This file re-implements its
+ * behaviour – the default profile (`set_Dflow_default`) and how the dials map
+ * onto the steps (`update_D-Flow`) – so D-Flow profiles made here behave as
+ * they do in de1app. The plugin's repository carries no licence file, so no
+ * code or text is copied from it; only its documented behaviour and default
+ * values are reproduced, with credit. See docs/decent-profiles.md.
+ *
  * The adjustable "dials" of Damian Brakel's D-Flow de1app plugin.
  *
  * D-Flow profiles are always three advanced steps:
@@ -268,7 +277,7 @@ export class DFlow {
       title: 'D-Flow / default',
       author: 'Damian',
       notes:
-        "A simple to use profiling system By Damian Brakel. D-Flow's Default profile is provided as an example profile for you to get started in creating your own",
+        'The default D-Flow profile, created in Beanconqueror. D-Flow is a profile editor by Damian Brakel.',
       beverage_type: 'espresso',
       steps: steps,
       target_weight: 50,

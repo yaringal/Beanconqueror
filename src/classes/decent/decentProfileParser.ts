@@ -6,6 +6,12 @@ import {
 } from './decentProfile';
 
 /**
+ * Credits: the profile formats and the settings_2a / settings_2b expansion
+ * (`pressure_to_advanced_list` / `flow_to_advanced_list` in
+ * de1plus/profile.tcl) are ported from de1app by Decent Espresso,
+ * https://github.com/decentespresso/de1app – GPL-3.0, the same licence as
+ * Beanconqueror. See docs/decent-profiles.md ("Credits and licences").
+ *
  * Parses Decent Espresso profiles in all formats commonly found in the wild:
  *
  *  - de1app v2 JSON (`profiles_v2/*.json`, visualizer.coffee "Download profile")

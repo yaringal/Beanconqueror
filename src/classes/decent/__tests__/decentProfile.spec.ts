@@ -740,4 +740,22 @@ describe('DecentProfileLiveSession', () => {
       jasmine.clock().uninstall();
     }
   });
+
+  it('idealised shot reaches the pour flow for every D-Flow flavour', () => {
+    for (const slider of [0, 50, 100]) {
+      const base = DFlow.defaultProfile();
+      const params = {
+        ...DFlow.getParams(base),
+        ...DFlow.flavourParams(slider),
+      };
+      const profile = DFlow.applyParams(base, params);
+      const curve =
+        DecentProfileTracker.buildPrediction(profile, BIANCA).curve || [];
+      const peakFlow = Math.max(...curve.map((p) => p.flow));
+      const peakPressure = Math.max(...curve.map((p) => p.pressure));
+      // dialled in: the target flow is reached, below the pressure limit
+      expect(peakFlow).toBeGreaterThan(params.pourFlow * 0.95);
+      expect(peakPressure).toBeLessThanOrEqual(params.pourPressure + 0.05);
+    }
+  });
 });

@@ -1137,7 +1137,7 @@ export class DecentProfileLiveSession {
     machine.fillVolume =
       (machine.learnedFillVolume ?? machine.fillVolume) * (0.85 + 0.3 * r());
     delete machine.learnedFillVolume;
-    const base = new DecentShotModel(machine, this.options.puck);
+    const base = new DecentShotModel(machine, this.tracker.puck);
     const puck = { ...base.puck };
     puck.resistance *= 0.75 + 0.55 * r();
     puck.wettingVolumePerGram *= 0.85 + 0.35 * r();
