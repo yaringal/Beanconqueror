@@ -45,7 +45,15 @@ jobs:
 
       - name: Build Android APK
         working-directory: android
-        run: ./gradlew assembleDebug
+        # Maven Central sometimes rate-limits downloads (HTTP 429): wait and
+        # retry instead of failing the build.
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew assembleDebug && exit 0
+            echo "Gradle build failed (attempt $attempt), retrying in $((attempt * 60)) s"
+            sleep $((attempt * 60))
+          done
+          exit 1
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
