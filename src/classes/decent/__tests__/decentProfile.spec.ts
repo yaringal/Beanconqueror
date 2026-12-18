@@ -788,4 +788,38 @@ describe('DecentProfileLiveSession', () => {
       expect(ids.has(id) && id !== 'rao-allonge').toBeFalse();
     }
   });
+
+  it('keeps the time axis on the shot (highlights, timer after the shot)', () => {
+    const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
+    let now = 0;
+    const session = new DecentProfileLiveSession(profile, {
+      ...BIANCA,
+      simulate: true,
+      getElapsedSeconds: () => now,
+    });
+    const before = session.displayEnd;
+    // tapping instructions before the shot never moves the end
+    for (let i = 0; i < 5; i++) {
+      now += 100;
+      session.highlight({ step: 2, what: 'all' });
+    }
+    expect(session.displayEnd).toBeCloseTo(before, 5);
+    expect(session.shotSeconds(now)).toBe(0);
+    // run a shot to its end, then let the brew timer keep going
+    now = 0;
+    const internal = session as unknown as { tick: () => void };
+    session.tracker.start(0);
+    (session as unknown as { truth: unknown }).truth = (
+      session as unknown as { makeTruthModel: () => unknown }
+    ).makeTruthModel();
+    for (; now <= 120 && !session.state.finished; now += 0.1) {
+      internal.tick();
+    }
+    expect(session.state.finished).toBeTrue();
+    const end = session.shotSeconds(now);
+    session.refreshTraces(now + 400);
+    expect(session.shotSeconds(now + 400)).toBeCloseTo(end, 1);
+    expect(session.displayEnd).toBeLessThan(end + 10);
+    session.destroy();
+  });
 });

@@ -5088,11 +5088,20 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     );
   }
 
-  private applyDecentXRange(): boolean {
+  /** Seconds into the shot being followed (0 before it, its end after). */
+  private decentShotSeconds(): number {
     const elapsed = this.startingFlowTime
       ? (Date.now() - this.startingFlowTime) / 1000
       : 0;
-    return applyDecentXRange(this.lastChartLayout, this.decentSession, elapsed);
+    return this.decentSession ? this.decentSession.shotSeconds(elapsed) : 0;
+  }
+
+  private applyDecentXRange(): boolean {
+    return applyDecentXRange(
+      this.lastChartLayout,
+      this.decentSession,
+      this.decentShotSeconds(),
+    );
   }
 
   /**
@@ -5116,9 +5125,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
         this.traces?.weightTrace?.line?.color ||
         '#cdc2ac',
     };
-    const elapsed = this.startingFlowTime
-      ? (Date.now() - this.startingFlowTime) / 1000
-      : 0;
+    const elapsed = this.decentShotSeconds();
     applyDecentChartLayout(
       layout,
       this.decentSession,

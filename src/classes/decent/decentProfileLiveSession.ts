@@ -501,7 +501,9 @@ export class DecentProfileLiveSession {
       ? { points: [], events: [], curve: [] }
       : this.tracker.getPrediction(_t);
     const smoothed = this.smoothPrediction(prediction, _t);
-    const now = started ? _t : 0;
+    // once the shot is over, "now" stays at its end: the brew timer may keep
+    // running, but the chart should not stretch with it
+    const now = !started ? 0 : finished ? this.shotEnd(_t) : _t;
 
     this.updateIdeal(smoothed.curve || [], now, _t);
     this.drawIdeal(now, dayStart, finished);
@@ -534,7 +536,7 @@ export class DecentProfileLiveSession {
     const end =
       smoothed.curve?.length > 0
         ? smoothed.curve[smoothed.curve.length - 1].t
-        : (smoothed.finishAt ?? _t);
+        : (smoothed.finishAt ?? now);
     this.displayEnd = Math.max(end, now);
     const tw = this.targetWeight;
     assign(
@@ -775,6 +777,25 @@ export class DecentProfileLiveSession {
       tr.text.length = 0;
       tr.text.push(...out[axis].text);
     }
+  }
+
+  /** When the shot ended (last recorded point), or `_t` if unknown. */
+  public shotEnd(_t: number): number {
+    const history = this.tracker.history;
+    const last = history.length ? history[history.length - 1].t : undefined;
+    const lastEvent = this.tracker.transitions.length
+      ? this.tracker.transitions[this.tracker.transitions.length - 1].t
+      : undefined;
+    const end = Math.max(last ?? -Infinity, lastEvent ?? -Infinity);
+    return Number.isFinite(end) ? Math.min(end, _t) : _t;
+  }
+
+  /** Seconds of the running shot, 0 before it starts, its end after. */
+  public shotSeconds(_elapsed: number): number {
+    if (!this.tracker.isStarted()) {
+      return 0;
+    }
+    return this.tracker.isFinished() ? this.shotEnd(_elapsed) : _elapsed;
   }
 
   /** Pressure axis maximum, so the "now" bar can span the chart. */
