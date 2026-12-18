@@ -437,6 +437,11 @@ export class DecentProfileLiveSession {
     this.startLoop();
   }
 
+  /** True once the shot has started (until reset). */
+  public isStarted(): boolean {
+    return this.tracker.isStarted();
+  }
+
   /** Timer resumed after a pause – continue where we were. */
   public resume() {
     if (!this.tracker.isStarted()) {

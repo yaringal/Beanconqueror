@@ -1914,6 +1914,17 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   public async timerResumed(_event) {
     this.machineStopScriptWasTriggered = false;
     if (this.decentSession) {
+      if (!this.decentSession.isStarted()) {
+        // The profile was chosen (or the session rebuilt) while the timer was
+        // paused: start the profile at the time the timer shows, not at the
+        // start of an earlier shot.
+        this.startingFlowTime =
+          Date.now() -
+          (Number(this.data.brew_time) || 0) * 1000 -
+          ((Number(this.data.brew_time_milliseconds) || 0) % 1000);
+        this.updateDecentSensorAvailability();
+        unlockDecentAudio();
+      }
       this.ngZone.runOutsideAngular(() => this.decentSession.resume());
     }
     const scale: BluetoothScale = this.bleManager.getScale();
@@ -5430,6 +5441,17 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
           rData.data.graph
         : undefined;
       if (this.isDecentProfileGraph(chosenGraph)) {
+        // A new profile means a new shot: clear a paused timer so the next
+        // start begins at 0 s with the new profile.
+        const timer = this.brewComponent?.timer;
+        if (
+          timer &&
+          !timer.isTimerRunning() &&
+          (Number(this.data.brew_time) > 0 ||
+            Number(this.data.brew_time_milliseconds) > 0)
+        ) {
+          timer.reset();
+        }
         this.setupDecentProfileReference(chosenGraph);
         this.reference_profile_raw = new BrewFlow();
         this.initializeFlowChart(true);
