@@ -1,4 +1,6 @@
+import { decentMachineFromPreset } from '../decentMachine';
 import { IDecentProfile } from '../decentProfile';
+import { DecentProfileLiveSession } from '../decentProfileLiveSession';
 import { DecentProfileParser, TclList } from '../decentProfileParser';
 import { DecentProfileTracker } from '../decentProfileTracker';
 import { DFlow } from '../dFlow';
@@ -231,12 +233,48 @@ describe('DFlow', () => {
     expect(out.target_weight).toBe(40);
     expect(base.steps[2].flow).toBe(1.7);
   });
+
+  it('maps the flavour slider onto the dials', () => {
+    expect(DFlow.flavourParams(0)).toEqual({
+      infusePressure: 3,
+      infuseWeight: 6,
+      pourFlow: 1.5,
+      pourPressure: 9,
+    });
+    expect(DFlow.flavourParams(50)).toEqual({
+      infusePressure: 3,
+      infuseWeight: 4,
+      pourFlow: 1.7,
+      pourPressure: 8.5,
+    });
+    const fruit = DFlow.flavourParams(100);
+    expect(fruit.pourFlow).toBe(2.2);
+    expect(fruit.pourPressure).toBe(7);
+    const between = DFlow.flavourParams(75);
+    expect(between.pourFlow).toBeGreaterThan(1.7);
+    expect(between.pourFlow).toBeLessThan(2.2);
+    // the default profile sits in the middle
+    expect(DFlow.sliderPosition(DFlow.getParams(base))).toBe(50);
+  });
+
+  it('allows a zero soak pressure but keeps the fill exit at 1.2 bar', () => {
+    const out = DFlow.applyParams(base, {
+      ...DFlow.getParams(base),
+      infusePressure: 0,
+    });
+    expect(out.steps[1].pressure).toBe(0);
+    expect(out.steps[0].exit.value).toBe(1.2);
+  });
 });
+
+const DE1 = { machine: decentMachineFromPreset('decent_de1') };
+const BIANCA = { machine: decentMachineFromPreset('lelit_bianca') };
 
 describe('DecentProfileTracker', () => {
   it('follows a D-Flow shot through exit, weight and stop-at-weight', () => {
     const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
     const tracker = new DecentProfileTracker(profile, {
+      ...DE1,
       pressureSmoothingSeconds: 0,
       flowSmoothingSeconds: 0,
     });
@@ -244,14 +282,14 @@ describe('DecentProfileTracker', () => {
     let state = tracker.getState(0);
     expect(state.step.name).toBe('Filling');
     expect(state.target.pressure).toBe(3);
+    // a pressure step draws no flow target
+    expect(state.target.flow).toBeNull();
 
-    // pressure rises 0.25 bar/s -> passes 1.5 bar after 6 s
     state = feed(tracker, 0, 7, (t) => ({ pressure: 0.25 * t, weight: 0 }));
     expect(state.step.name).toBe('Infusing');
     expect(tracker.transitions[0].reason).toBe('exit');
     expect(tracker.transitions[0].t).toBeCloseTo(6.1, 1);
 
-    // first drops, cup reaches 4 g at t = 7 + 4/0.5 = 15
     state = feed(tracker, 7.1, 16, (t) => ({
       pressure: 3,
       weight: Math.max(0, (t - 7) * 0.5),
@@ -269,14 +307,11 @@ describe('DecentProfileTracker', () => {
     }));
     expect(state.finished).toBeTrue();
     expect(state.finishReason).toBe('target_weight');
-    const durations = tracker.getStepDurations();
-    expect(durations[0]).toBeCloseTo(6.1, 1);
-    expect(durations[2]).toBeGreaterThan(25);
   });
 
-  it('uses the shot model when the pressure sensor is missing (scale only)', () => {
+  it('estimates the fill without a pressure sensor and pours at the measured 4 g', () => {
     const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
-    const tracker = new DecentProfileTracker(profile);
+    const tracker = new DecentProfileTracker(profile, DE1);
     tracker.setSensorAvailability({ weight: true, flow: true });
     tracker.start(0);
     const exitCond = tracker
@@ -284,14 +319,13 @@ describe('DecentProfileTracker', () => {
       .conditions.find((c) => c.kind === 'exit');
     expect(exitCond.tracked).toBeFalse();
     expect(exitCond.estimated).toBeTrue();
-    // no drops yet: filling ends at the modelled fill time, not after 25 s
-    let state = feed(tracker, 0, 8, () => ({ weight: 0, flow: 0 }));
+    let state = feed(tracker, 0, 9, () => ({ weight: 0, flow: 0 }));
     expect(state.step.name).toBe('Infusing');
     expect(tracker.transitions[0].reason).toBe('estimated');
-    expect(tracker.transitions[0].t).toBeGreaterThan(3);
+    // 40 ml headspace at 8 ml/s, then pressure builds
+    expect(tracker.transitions[0].t).toBeGreaterThan(4.5);
     expect(tracker.transitions[0].t).toBeLessThan(8);
-    // pour starts at the measured 4 g – not at filling's own 5 g
-    state = feed(tracker, 8.1, 20, (t) => ({
+    state = feed(tracker, 9.1, 22, (t) => ({
       weight: Math.max(0, (t - 10) * 0.6),
       flow: t > 10 ? 0.6 : 0,
     }));
@@ -303,11 +337,9 @@ describe('DecentProfileTracker', () => {
 
   it('moves on when the cup reaches the next step weight before the estimated fill ends', () => {
     const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
-    const tracker = new DecentProfileTracker(profile);
+    const tracker = new DecentProfileTracker(profile, DE1);
     tracker.setSensorAvailability({ weight: true });
     tracker.start(0);
-    // very fast puck: 4.2 g already at 2 s, long before the model expects
-    // the headspace to be full
     const state = feed(tracker, 0, 2.5, (t) => ({ weight: t >= 2 ? 4.2 : 0 }));
     expect(state.step.name).toBe('Pouring');
     expect(tracker.transitions.map((x) => x.reason)).toEqual([
@@ -316,60 +348,14 @@ describe('DecentProfileTracker', () => {
     ]);
   });
 
-  it('learns fill time, first drops and puck resistance from a shot', () => {
-    const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
-    const tracker = new DecentProfileTracker(profile, {
-      pressureSmoothingSeconds: 0,
-      flowSmoothingSeconds: 0,
-    });
-    tracker.start(0);
-    feed(tracker, 0, 30, (t) => {
-      const p = t < 6 ? 0 : t < 15 ? 3 : 9;
-      const flow = t < 12 ? 0 : t < 15 ? 0.5 : 1.8;
-      const weight =
-        t < 12 ? 0 : t < 15 ? (t - 12) * 0.5 : 1.5 + (t - 15) * 1.8;
-      return { pressure: p, flow: flow, weight: weight };
-    });
-    const learned = tracker.getLearnedModel();
-    expect(learned.fillSeconds).toBeCloseTo(6, 0);
-    expect(learned.firstDropSeconds).toBeCloseTo(12.6, 0);
-    // 9 bar / 1.8 ml/s = 5 (after erosion correction a bit higher)
-    expect(learned.resistance).toBeGreaterThan(4);
-    expect(learned.resistance).toBeLessThan(8);
-  });
-
-  it('skips A-Flow stages that are disabled with 0 seconds', () => {
-    const profile = DecentProfileParser.parseText(AFLOW_MEDIUM_TCL);
-    const tracker = new DecentProfileTracker(profile, {
-      flowSmoothingSeconds: 0,
-      pressureSmoothingSeconds: 0,
-    });
-    tracker.start(0);
-    feed(tracker, 0, 3, () => ({ pressure: 3.5, weight: 0 })); // Fill exits >3 bar
-    expect(tracker.getState().step.name).toBe('Infuse');
-    feed(tracker, 3.1, 6, () => ({ pressure: 3, weight: 4 })); // weight 3.6
-    expect(tracker.getState().step.name).toBe('Pressure Up');
-    const state = feed(tracker, 6.1, 8, () => ({
-      pressure: 8,
-      flow: 2.5,
-      weight: 10,
-    })); // flow over 2
-    expect(state.step.name).toBe('Flow Extraction');
-    const reasons = tracker.transitions.map((t) => t.reason);
-    expect(reasons).toEqual(['exit', 'weight', 'exit', 'skipped', 'skipped']);
-    // Skipped steps must not draw anything (no 1 bar spike from "Pressure Decline")
-    const skipT = tracker.transitions[2].t;
-    const atSkip = tracker.history.filter((p) => p.t === skipT);
-    expect(atSkip.some((p) => p.pressure === 1)).toBeFalse();
-  });
-
-  it('arms flow_under exits only after the flow was above the threshold', () => {
+  it('compares flow exits with the estimated pump flow until the first drops', () => {
+    const base = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
     const profile: IDecentProfile = {
-      ...DecentProfileParser.parseText(DFLOW_DEFAULT_TCL),
+      ...base,
       target_weight: 0,
       steps: [
         {
-          name: 'decline',
+          name: 'pressurise',
           pump: 'pressure',
           transition: 'fast',
           pressure: 6,
@@ -379,56 +365,96 @@ describe('DecentProfileTracker', () => {
           weight: 0,
           exit: { type: 'flow', condition: 'under', value: 1 },
         },
-        {
-          name: 'end',
-          pump: 'flow',
-          transition: 'fast',
-          pressure: 0,
-          flow: 1,
-          seconds: 10,
-          volume: 0,
-          weight: 0,
-        },
+        { ...base.steps[2] },
       ],
     };
+    const tracker = new DecentProfileTracker(profile, DE1);
+    tracker.setSensorAvailability({ weight: true, flow: true });
+    tracker.start(0);
+    // the scale sees 0 g/s, but the pump is filling the headspace at 8 ml/s:
+    // a DE1 would not exit here
+    let state = feed(tracker, 0, 2, () => ({ weight: 0, flow: 0 }));
+    expect(state.stepIndex).toBe(0);
+    const flowExit = state.conditions.find((c) => c.kind === 'exit');
+    expect(flowExit.estimated).toBeTrue();
+    expect(flowExit.current).toBeGreaterThan(1);
+    // drops arrive and the measured cup flow falls below 1 g/s -> exit
+    state = feed(tracker, 2.1, 30, (t) => ({
+      weight: t > 20 ? (t - 20) * 0.5 : 0,
+      flow: t > 20 ? 0.5 : 0,
+    }));
+    expect(state.stepIndex).toBe(1);
+  });
+
+  it('ends a step when its water volume is used up (estimated)', () => {
+    const base = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
+    const profile: IDecentProfile = {
+      ...base,
+      steps: [
+        { ...base.steps[0], exit: undefined, weight: 0, volume: 24 },
+        { ...base.steps[2] },
+      ],
+    };
+    const tracker = new DecentProfileTracker(profile, DE1);
+    tracker.start(0);
+    feed(tracker, 0, 5, () => ({}));
+    expect(tracker.transitions[0].reason).toBe('estimated');
+    // 24 ml at the DE1's 8 ml/s fill flow
+    expect(tracker.transitions[0].t).toBeCloseTo(3, 0);
+  });
+
+  it('gives a person time to react on manual machines', () => {
+    const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
     const tracker = new DecentProfileTracker(profile, {
-      flowSmoothingSeconds: 0,
+      ...BIANCA,
+      pressureSmoothingSeconds: 0,
     });
     tracker.start(0);
-    feed(tracker, 0, 5, () => ({ flow: 0 }));
-    expect(tracker.getState().stepIndex).toBe(0);
-    feed(tracker, 5.1, 10, () => ({ flow: 2 }));
-    expect(tracker.getState().stepIndex).toBe(0);
-    feed(tracker, 10.1, 11, () => ({ flow: 0.5 }));
-    expect(tracker.getState().stepIndex).toBe(1);
-    expect(tracker.transitions[0].reason).toBe('exit');
+    // pressure is already over the 1.5 bar exit (e.g. left over), but the
+    // exit waits for the actuation delay
+    let state = tracker.update(0.5, { pressure: 2 });
+    expect(state.stepIndex).toBe(0);
+    expect(state.conditions.find((c) => c.kind === 'exit').waiting).toBeTrue();
+    state = feed(tracker, 0.6, 1.5, () => ({ pressure: 2 }));
+    expect(state.step.name).toBe('Infusing');
+    expect(tracker.transitions[0].t).toBeGreaterThanOrEqual(1);
+  });
+
+  it('measures the machine fill volume with a pressure sensor', () => {
+    const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
+    const tracker = new DecentProfileTracker(profile, {
+      ...DE1,
+      pressureSmoothingSeconds: 0,
+    });
+    tracker.start(0);
+    feed(tracker, 0, 7, (t) => ({ pressure: t < 4 ? 0 : 2 }));
+    // pressure appeared after 4 s at 8 ml/s
+    expect(tracker.getObservedFillVolume()).toBeCloseTo(32, -1);
   });
 
   it('ramps smooth transitions over the step time', () => {
     const profile = DecentProfileParser.parseText(DEFAULT_2A_TCL);
-    const tracker = new DecentProfileTracker(profile);
+    const tracker = new DecentProfileTracker(profile, DE1);
     tracker.start(0);
     // pressure stays at 0 -> no exit, every step runs on time:
     // decline starts at 2+18+3+1+3 = 27
     feed(tracker, 0, 27 + 16, () => ({ pressure: 0 }), 0.5);
     const state = tracker.getState();
     expect(state.step.name).toBe('decline');
-    // from 8.6 bar to 6.0 bar over 32 s, half way
     expect(state.target.pressure).toBeCloseTo(7.3, 1);
   });
 
   it('does not stop at weight during preinfusion or the first seconds', () => {
     const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
-    const tracker = new DecentProfileTracker(profile);
+    const tracker = new DecentProfileTracker(profile, DE1);
     tracker.start(0);
-    // weight > target while still filling (e.g. scale not tared) – must not finish
     tracker.update(1, { weight: 80 });
     expect(tracker.isFinished()).toBeFalse();
   });
 
   it('lets the user skip a step manually', () => {
     const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
-    const tracker = new DecentProfileTracker(profile);
+    const tracker = new DecentProfileTracker(profile, DE1);
     tracker.start(0);
     tracker.update(2, {});
     const state = tracker.skipStep(2);
@@ -436,42 +462,64 @@ describe('DecentProfileTracker', () => {
     expect(tracker.transitions[0].reason).toBe('manual');
   });
 
-  it("predicts the D-Flow shot before it starts (like D-Flow's own chart)", () => {
+  it('skips A-Flow stages that are disabled with 0 seconds', () => {
+    const profile = DecentProfileParser.parseText(AFLOW_MEDIUM_TCL);
+    const tracker = new DecentProfileTracker(profile, {
+      ...DE1,
+      flowSmoothingSeconds: 0,
+      pressureSmoothingSeconds: 0,
+    });
+    tracker.start(0);
+    feed(tracker, 0, 3, () => ({ pressure: 3.5, weight: 0 }));
+    expect(tracker.getState().step.name).toBe('Infuse');
+    feed(tracker, 3.1, 6, () => ({ pressure: 3, weight: 4 }));
+    expect(tracker.getState().step.name).toBe('Pressure Up');
+    const state = feed(tracker, 6.1, 8, () => ({
+      pressure: 8,
+      flow: 2.5,
+      weight: 10,
+    }));
+    expect(state.step.name).toBe('Flow Extraction');
+    expect(tracker.transitions.map((t) => t.reason)).toEqual([
+      'exit',
+      'weight',
+      'exit',
+      'skipped',
+      'skipped',
+    ]);
+    const skipT = tracker.transitions[2].t;
+    const atSkip = tracker.history.filter((p) => p.t === skipT);
+    expect(atSkip.some((p) => p.pressure === 1)).toBeFalse();
+  });
+
+  it('predicts the D-Flow shot before it starts, per machine', () => {
     const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
-    const prediction = DecentProfileTracker.buildPrediction(profile);
-    const pour = prediction.events.find((e) => e.toStep === 2);
-    // D-Flow's preview assumes the pour starts at ~16 s
-    expect(pour.t).toBeGreaterThan(13);
-    expect(pour.t).toBeLessThan(19);
+    const de1 = DecentProfileTracker.buildPrediction(profile, DE1);
+    const pour = de1.events.find((e) => e.toStep === 2);
+    expect(pour.t).toBeGreaterThan(14);
+    expect(pour.t).toBeLessThan(25);
     expect(pour.reason).toBe('weight');
-    // then ~46 g at 1.7 ml/s
-    expect(prediction.finishAt).toBeCloseTo(pour.t + 46 / 1.7, -1);
-    const last = prediction.points[prediction.points.length - 1];
+    expect(de1.finishAt).toBeCloseTo(pour.t + 46 / 1.7, -1);
+    const last = de1.points[de1.points.length - 1];
     expect(last.pressureLimit).toBe(8.5);
     expect(last.estWeight).toBeGreaterThanOrEqual(49.9);
-
-    // a learned slower setup moves the predicted pour later
-    const slow = DecentProfileTracker.buildPrediction(profile, {
-      learnedModel: { fillSeconds: 8, firstDropSeconds: 16 },
-    });
-    const slowPour = slow.events.find((e) => e.toStep === 2);
-    expect(slowPour.t).toBeGreaterThan(pour.t + 3);
+    // a Bianca fills slower (6 ml/s): everything comes later
+    const bianca = DecentProfileTracker.buildPrediction(profile, BIANCA);
+    expect(bianca.events[0].t).toBeGreaterThan(de1.events[0].t + 1);
   });
 
   it('keeps the predicted pour start stable while the shot runs', () => {
     const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
-    const tracker = new DecentProfileTracker(profile);
+    const tracker = new DecentProfileTracker(profile, DE1);
     tracker.setSensorAvailability({ pressure: true, weight: true, flow: true });
     tracker.start(0);
-    // "real" shot: fills at 7 s, first drops at 13 s, 0.5 g/s while infusing
     const sample = (t: number) => ({
       pressure: t < 7 ? 0.1 : 3,
       weight: t < 13 ? 0 : (t - 13) * 0.5,
       flow: t < 13 ? 0 : 0.5,
     });
     const predictions: number[] = [];
-    let t = 0;
-    for (; t <= 30; t = Math.round((t + 0.1) * 10) / 10) {
+    for (let t = 0; t <= 30; t = Math.round((t + 0.1) * 10) / 10) {
       const state = tracker.update(t, sample(t));
       if (state.step?.name === 'Pouring') {
         break;
@@ -482,29 +530,76 @@ describe('DecentProfileTracker', () => {
     }
     const actual = tracker.transitions.find((x) => x.toStep === 2).t;
     expect(actual).toBeCloseTo(13 + 4 / 0.5, 0);
-    // no sudden jumps between consecutive predictions (every 0.5 s)
     for (let i = 1; i < predictions.length; i++) {
-      expect(Math.abs(predictions[i] - predictions[i - 1])).toBeLessThan(1.6);
+      expect(Math.abs(predictions[i] - predictions[i - 1])).toBeLessThan(2);
     }
-    // once the drops are flowing the prediction is right
     const late = predictions[predictions.length - 4];
     expect(Math.abs(late - actual)).toBeLessThan(1);
   });
+});
 
-  it('re-projects the remaining curve from the live state', () => {
+describe('DecentProfileLiveSession', () => {
+  it('moves the drawn prediction gently when the prediction changes', () => {
     const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
-    const tracker = new DecentProfileTracker(profile, {
-      pressureSmoothingSeconds: 0,
+    let now = 0;
+    const session = new DecentProfileLiveSession(profile, {
+      ...DE1,
+      getElapsedSeconds: () => now,
     });
-    tracker.start(0);
-    feed(tracker, 0, 4, (t) => ({ pressure: t * 0.5, weight: 0 }));
-    expect(tracker.getState().step.name).toBe('Infusing');
-    const projection = tracker.getProjection(4);
-    expect(projection[0].t).toBe(4);
-    expect(projection[0].pressure).toBe(3);
-    // the pour is predicted at the modelled 4 g, not at the 60 s time limit
-    const pourStart = projection.find((p) => p.flow !== null);
-    expect(pourStart.t).toBeGreaterThan(8);
-    expect(pourStart.t).toBeLessThan(25);
+    session.tracker.setSensorAvailability({ weight: true, pressure: true });
+    session.tracker.start(0);
+    const internal = session as unknown as {
+      tick: () => void;
+      displayBoundaries: Map<string, number>;
+    };
+    for (; now <= 8; now = Math.round((now + 0.25) * 100) / 100) {
+      session.pushPressure(now < 5 ? 0 : 3);
+      session.pushScale(0, 0);
+      internal.tick();
+    }
+    const before = internal.displayBoundaries.get('1>2');
+    // drops start much later than expected -> prediction moves out
+    for (let k = 0; k < 1; k++) {
+      now = Math.round((now + 0.25) * 100) / 100;
+      session.pushPressure(3);
+      session.pushScale(0, 0);
+      internal.tick();
+    }
+    const raw = session.tracker
+      .getPrediction(now)
+      .events.find((e) => e.toStep === 2).t;
+    const shown = internal.displayBoundaries.get('1>2');
+    // one refresh moves only part of the way (tau 0.8 s: ~27 % per 0.25 s),
+    // in the direction of the new prediction
+    expect(Math.abs(shown - before)).toBeLessThanOrEqual(
+      Math.abs(raw - before) * 0.5 + 1e-6,
+    );
+    expect(Math.sign(shown - before)).toBe(Math.sign(raw - before));
+    session.destroy();
+  });
+
+  it('simulates sensors when none are connected', () => {
+    const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
+    let now = 0;
+    const session = new DecentProfileLiveSession(profile, {
+      ...BIANCA,
+      simulate: true,
+      getElapsedSeconds: () => now,
+    });
+    const internal = session as unknown as { tick: () => void };
+    session.tracker.start(0);
+    (session as unknown as { truth: unknown }).truth = (
+      session as unknown as { makeTruthModel: () => unknown }
+    ).makeTruthModel();
+    for (; now <= 120 && !session.state.finished; now += 0.1) {
+      internal.tick();
+    }
+    expect(session.state.finished).toBeTrue();
+    expect(session.state.finishReason).toBe('target_weight');
+    expect(session.tracker.transitions.map((t) => t.toStep)).toContain(2);
+    expect(session.traces.simWeight.y.length).toBeGreaterThan(100);
+    // simulated shots never teach the machine settings anything
+    expect(session.pause()).toEqual({});
+    session.destroy();
   });
 });

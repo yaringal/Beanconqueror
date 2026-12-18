@@ -27,6 +27,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import { BrewFlow } from '../../../../classes/brew/brewFlow';
+import { decentMachineFromPreset } from '../../../../classes/decent/decentMachine';
 import { IDecentProfile } from '../../../../classes/decent/decentProfile';
 import { DecentProfileGraph } from '../../../../classes/decent/decentProfileGraph';
 import { DFlow } from '../../../../classes/decent/dFlow';
@@ -178,7 +179,6 @@ export class GraphEditComponent implements OnInit {
   private setDecentProfile(_profile: IDecentProfile, _fromFile: boolean) {
     this.data.decent_profile = _profile;
     if (_fromFile) {
-      this.data.decent_learned_model = {};
       if (!this.data.name) {
         this.data.name = _profile.title;
       }
@@ -187,7 +187,7 @@ export class GraphEditComponent implements OnInit {
       }
     }
     this.flowData = DecentProfileGraph.toPreviewBrewFlow(_profile, {
-      learnedModel: this.data.decent_learned_model,
+      machine: decentMachineFromPreset('decent_de1'),
     });
     this.flowDataHasBeenChanged = true;
   }
@@ -211,7 +211,6 @@ export class GraphEditComponent implements OnInit {
       if (this.data.decent_profile) {
         // A plain graph replaces a previously chosen Decent profile.
         delete this.data.decent_profile;
-        delete this.data.decent_learned_model;
       }
       if (
         data &&
@@ -245,7 +244,6 @@ export class GraphEditComponent implements OnInit {
   public async deleteGraph() {
     this.flowData = undefined;
     delete this.data.decent_profile;
-    delete this.data.decent_learned_model;
     this.flowDataHasBeenChanged = true;
   }
 

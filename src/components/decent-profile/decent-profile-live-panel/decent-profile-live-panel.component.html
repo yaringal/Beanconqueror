@@ -3,6 +3,9 @@
     @if (!state?.started) {
       <div class="row">
         <div class="step-name">{{ profile.title }}</div>
+        @if (simulated) {
+          <span class="sim-badge">{{ "DECENT_PROFILE.SIMULATED" | translate }}</span>
+        }
       </div>
       <div class="row sub">
         <span>{{ "DECENT_PROFILE.WAITING_FOR_START" | translate }}</span>
@@ -25,6 +28,9 @@
         <div class="step-name">
           <span class="step-index">{{ "DECENT_PROFILE.LIVE_STEP" | translate: { index: state.stepIndex + 1, count: state.stepCount } }}</span>
           {{ state.step?.name }}
+          @if (simulated) {
+            <span class="sim-badge">{{ "DECENT_PROFILE.SIMULATED" | translate }}</span>
+          }
         </div>
         <ion-button size="small" fill="outline" color="accent" (click)="skipStep.emit()"
                     [attr.aria-label]="'DECENT_PROFILE.SKIP_STEP' | translate">
@@ -43,7 +49,7 @@
       </div>
       <div class="conditions">
         @for (c of state.conditions; track trackCondition($index, c)) {
-          <span class="condition" [class.untracked]="!c.tracked" [class.waiting]="c.kind === 'exit' && c.armed === false">
+          <span class="condition" [class.estimated]="c.estimated" [class.waiting]="c.waiting">
             {{ conditionText(c) }}
             @if (conditionHint(c)) {
               <small>{{ conditionHint(c) }}</small>
@@ -51,7 +57,7 @@
           </span>
         }
       </div>
-      <div class="row sub">
+      <div class="row sub" [class.cue]="isCueing()">
         @if (state.nextStep) {
           @if (state.nextStepEta !== undefined && state.nextStepEta !== null) {
             <span class="eta">{{ "DECENT_PROFILE.NEXT_STEP_ETA" | translate: { name: state.nextStep.name, eta: roundEta(state.nextStepEta) } }}</span>

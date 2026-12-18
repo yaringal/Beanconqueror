@@ -27,16 +27,14 @@ export class DecentProfileGraph {
     for (const p of DecentProfileGraph.resample(points, 0.5)) {
       const timestamp = DecentProfileGraph.timestamp(p.t);
       const brewTime = p.t.toFixed(1);
-      const pressure = p.pressure ?? p.pressureLimit;
-      const water = p.flow ?? p.flowLimit;
-      if (pressure !== null && pressure !== undefined) {
-        flow.pressureFlow.push({
-          actual_pressure: pressure,
-          old_pressure: pressure,
-          brew_time: brewTime,
-          timestamp: timestamp,
-        });
-      }
+      // Only the quantity the step controls is drawn; the other one is a
+      // gap (null), so a pressure step shows no flow line and vice versa.
+      flow.pressureFlow.push({
+        actual_pressure: p.pressure,
+        old_pressure: p.pressure,
+        brew_time: brewTime,
+        timestamp: timestamp,
+      });
       const weight = p.estWeight ?? 0;
       flow.weight.push({
         timestamp: timestamp,
@@ -45,11 +43,11 @@ export class DecentProfileGraph {
         old_weight: weight,
         actual_smoothed_weight: weight,
         old_smoothed_weight: weight,
-        calculated_real_flow: water ?? 0,
+        calculated_real_flow: p.flow,
         not_mutated_weight: weight,
       });
       flow.realtimeFlow.push({
-        flow_value: water ?? 0,
+        flow_value: p.flow,
         brew_time: brewTime,
         timestamp: timestamp,
         smoothed_weight: weight,
@@ -113,10 +111,10 @@ export class DecentProfileGraph {
         const va = a[k];
         const vb = b[k];
         if (va === null || va === undefined) {
-          return vb === undefined ? null : f >= 1 ? vb : null;
+          return f >= 1 && vb !== undefined ? vb : null;
         }
         if (vb === null || vb === undefined) {
-          return va;
+          return f >= 1 ? null : va;
         }
         return Math.round((va + (vb - va) * f) * 100) / 100;
       };
@@ -127,6 +125,7 @@ export class DecentProfileGraph {
         pressureLimit: lerp('pressureLimit'),
         flowLimit: lerp('flowLimit'),
         estWeight: lerp('estWeight') ?? undefined,
+        step: a.step,
       });
     }
     return out;

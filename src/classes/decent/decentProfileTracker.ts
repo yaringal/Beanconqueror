@@ -1,15 +1,12 @@
+import { IDecentMachineSettings } from './decentMachine';
 import { IDecentProfile, IDecentStep } from './decentProfile';
-import {
-  DecentShotModel,
-  IDecentLearnedModel,
-  IDecentShotModelParams,
-} from './decentShotModel';
+import { DecentShotModel, IDecentPuckParams } from './decentShotModel';
 
 /** One live measurement. Leave a value undefined when the sensor has no new data. */
 export interface IDecentSample {
   /** bar – e.g. from a Bluetooth pressure monitor */
   pressure?: number;
-  /** g/s (≈ ml/s) – from the smart scale. NB: this is *cup* flow, not pump flow. */
+  /** g/s – from the smart scale. NB: this is *cup* flow, not pump flow. */
   flow?: number;
   /** g – cumulative cup weight from the smart scale */
   weight?: number;
@@ -28,16 +25,19 @@ export interface IDecentTargetPoint {
   flowLimit: number | null;
   /** predicted cup weight (g) – only set on projected points */
   estWeight?: number;
+  /** index of the step this point belongs to */
+  step?: number;
 }
 
 export type DecentStepEndReason =
   | 'time'
   | 'exit'
   | 'weight'
+  | 'volume'
   | 'skipped'
   | 'manual'
   | 'target_weight'
-  /** ended on a condition whose sensor is missing – value came from the shot model */
+  /** ended on a value no sensor measures – the shot model estimated it */
   | 'estimated';
 
 export interface IDecentTransition {
@@ -63,12 +63,12 @@ export interface IDecentConditionState {
   value: number;
   /** current value – measured, or estimated by the shot model */
   current?: number;
-  /** true when `current` is a model estimate because no sensor reports it */
+  /** true when `current` is a model estimate */
   estimated?: boolean;
   /** false when no sensor delivers the measurement (the shot model stands in) */
   tracked: boolean;
-  /** for under-exits on flow: true once the condition is armed */
-  armed?: boolean;
+  /** manual machines: exit is paused while the person reacts to the step */
+  waiting?: boolean;
 }
 
 export interface IDecentTrackerState {
@@ -103,19 +103,12 @@ export interface IDecentTrackerOptions {
   flowSmoothingSeconds?: number;
   /** EMA time constant for the pressure signal (s). */
   pressureSmoothingSeconds?: number;
-  /**
-   * Cup flow from a scale lags far behind pump flow (it is 0 until the first
-   * drops). A flow_under exit would therefore fire instantly. When enabled,
-   * a flow_under exit only arms once flow was at/above the threshold during
-   * the step.
-   */
-  armFlowUnderExits?: boolean;
   /** de1app ignores stop-at-weight in the first seconds of the shot. */
   ignoreTargetWeightFirstSeconds?: number;
-  /** Setup specific values learned from earlier shots with this profile. */
-  learnedModel?: IDecentLearnedModel;
-  /** Override the shot model defaults. */
-  modelParams?: Partial<IDecentShotModelParams>;
+  /** The machine the profile is followed on (from the preparation). */
+  machine?: Partial<IDecentMachineSettings>;
+  /** Puck properties – usually only the dose; the rest are defaults. */
+  puck?: Partial<IDecentPuckParams>;
   /** How far ahead the prediction simulates (s). */
   maxPredictionSeconds?: number;
   /** Minimum time between two recorded history points (s). */
@@ -125,10 +118,9 @@ export interface IDecentTrackerOptions {
 const DEFAULT_OPTIONS: Required<IDecentTrackerOptions> = {
   flowSmoothingSeconds: 0.8,
   pressureSmoothingSeconds: 0.3,
-  armFlowUnderExits: true,
   ignoreTargetWeightFirstSeconds: 5,
-  learnedModel: {},
-  modelParams: {},
+  machine: {},
+  puck: {},
   maxPredictionSeconds: 240,
   historyResolution: 0.1,
 };
@@ -140,6 +132,7 @@ interface IEndCheckValues {
   pressure?: number;
   flow?: number;
   weight?: number;
+  stepVolume?: number;
 }
 
 /**
@@ -148,17 +141,18 @@ interface IEndCheckValues {
  * internal sensors:
  *
  *  - a step ends when its time limit is reached, when its exit condition is
- *    met (pressure/flow over/under), or when the cup weight passes the step's
- *    "move on at weight" value (de1app semantics: cumulative scale weight)
+ *    met (pressure/flow over/under), when the cup weight passes the step's
+ *    "move on at weight" value (de1app semantics: cumulative scale weight) or
+ *    when the step's water volume is used up
  *  - steps with 0 seconds are skipped (A-Flow uses this to toggle stages)
- *  - smooth transitions ramp linearly over the step's full time limit
+ *  - "smooth" steps ramp the setpoint over the step's time, like the DE1
+ *    firmware's Interpolate flag; an earlier exit cuts the ramp short
  *  - the shot finishes at the profile's stop-at-weight (not during
  *    preinfusion steps, not in the first seconds) or after the last step
  *
  * A {@link DecentShotModel} runs alongside. It stands in for sensors that are
- * not connected (so e.g. "fill until 1.5 bar" ends at the predicted fill time
- * instead of the 25 s time limit) and it predicts when every upcoming step
- * will start, so the projected curve does not jump when an exit fires.
+ * missing (pump flow, pumped volume, pressure without a gauge…) and
+ * predicts when every upcoming step will start.
  */
 export class DecentProfileTracker {
   public readonly profile: IDecentProfile;
@@ -175,7 +169,6 @@ export class DecentProfileTracker {
   private lastT = 0;
   private stepEntryPressure: number = undefined;
   private stepEntryFlow: number = undefined;
-  private flowUnderArmed = false;
 
   private pressure: number = undefined;
   private flow: number = undefined;
@@ -200,6 +193,10 @@ export class DecentProfileTracker {
     return this.profile.steps || [];
   }
 
+  public get machine(): IDecentMachineSettings {
+    return this.model.machine;
+  }
+
   /** Tell the tracker which sensors exist, before the first data arrives. */
   public setSensorAvailability(_sensors: {
     pressure?: boolean;
@@ -212,15 +209,9 @@ export class DecentProfileTracker {
     this.predictionCache = undefined;
   }
 
-  public setLearnedModel(_learned: IDecentLearnedModel) {
-    this.options.learnedModel = { ...(_learned || {}) };
-    this.model.learned = { ...this.options.learnedModel };
-    this.predictionCache = undefined;
-  }
-
-  /** What this shot taught us about the user's setup (observed values only). */
-  public getLearnedModel(): IDecentLearnedModel {
-    return this.model.learnedFromShot();
+  /** Fill volume measured this shot (pressure sensor), for the machine settings. */
+  public getObservedFillVolume(): number | undefined {
+    return this.model.observedFillVolume;
   }
 
   public isStarted(): boolean {
@@ -248,7 +239,6 @@ export class DecentProfileTracker {
     this.stepEnds = [];
     this.stepEntryPressure = undefined;
     this.stepEntryFlow = undefined;
-    this.flowUnderArmed = false;
     this.model = this.newModel();
     this.predictionCache = undefined;
   }
@@ -269,7 +259,6 @@ export class DecentProfileTracker {
       this.start(_t);
     }
     if (_t < this.lastT) {
-      // Time went backwards (timer reset without tracker reset) – ignore.
       _t = this.lastT;
     }
     // 1. let the model run up to now with the current step …
@@ -325,6 +314,7 @@ export class DecentProfileTracker {
     const elapsed = this.started ? Math.max(0, _t - this.stepStart) : 0;
     const target = this.targetAt(_t);
     const values = this.currentValues();
+    const waiting = this.inActuationGrace(_t);
     const conditions: IDecentConditionState[] = [];
     if (step) {
       conditions.push({
@@ -343,10 +333,7 @@ export class DecentProfileTracker {
           current: v.value,
           estimated: v.estimated,
           tracked: this.sensorFor(step.exit.type),
-          armed:
-            step.exit.type === 'flow' && step.exit.condition === 'under'
-              ? this.flowUnderArmed || !this.options.armFlowUnderExits
-              : true,
+          waiting: waiting && !v.estimated,
         });
       }
       if (step.weight > 0) {
@@ -362,6 +349,8 @@ export class DecentProfileTracker {
         conditions.push({
           kind: 'volume',
           value: step.volume,
+          current: round1(this.model.state.stepPumped),
+          estimated: true,
           tracked: false,
         });
       }
@@ -381,10 +370,14 @@ export class DecentProfileTracker {
     if (!this.finished) {
       const prediction = this.getPrediction(_t);
       const now = this.started ? _t : 0;
-      const next = prediction.events.find((e) => e.toStep !== -1);
       const firstEvent = prediction.events[0];
-      if (firstEvent && firstEvent.toStep !== -1 && next) {
-        nextStepEta = round1(Math.max(0, next.t - now));
+      if (firstEvent && firstEvent.toStep !== -1) {
+        const next = prediction.events.find(
+          (e) => e.toStep !== -1 && this.steps[e.toStep]?.seconds > 0,
+        );
+        if (next) {
+          nextStepEta = round1(Math.max(0, next.t - now));
+        }
       }
       if (prediction.finishAt !== undefined) {
         finishEta = round1(Math.max(0, prediction.finishAt - now));
@@ -430,11 +423,7 @@ export class DecentProfileTracker {
     });
   }
 
-  /**
-   * The remaining target curve from `_t` onwards, predicted by simulating
-   * the shot model through the remaining steps (live state as starting
-   * point). Before the shot this is the full preview.
-   */
+  /** The predicted remaining target curve from `_t` onwards. */
   public getProjection(_t: number = this.lastT): IDecentTargetPoint[] {
     if (this.finished) {
       return [];
@@ -446,7 +435,7 @@ export class DecentProfileTracker {
     if (this.finished) {
       return { points: [], events: [] };
     }
-    if (this.predictionCache && this.predictionCache.t === _t) {
+    if (this.predictionCache?.t === _t) {
       return this.predictionCache.prediction;
     }
     let prediction: IDecentPrediction;
@@ -456,15 +445,13 @@ export class DecentProfileTracker {
         this.options,
       );
     } else {
-      const model = this.model.forPrediction();
       prediction = DecentProfileTracker.simulate(
         this.profile,
         this.options,
-        model,
+        this.model.forPrediction(),
         this.stepIndex,
         this.stepStart,
         { pressure: this.stepEntryPressure, flow: this.stepEntryFlow },
-        this.flowUnderArmed,
       );
     }
     this.predictionCache = { t: _t, prediction: prediction };
@@ -484,20 +471,13 @@ export class DecentProfileTracker {
     _options?: IDecentTrackerOptions,
   ): IDecentPrediction {
     const options = { ...DEFAULT_OPTIONS, ...(_options || {}) };
-    const model = new DecentShotModel(
-      options.modelParams,
-      options.learnedModel,
-    );
+    const model = new DecentShotModel(options.machine, options.puck);
     model.reset(0);
-    return DecentProfileTracker.simulate(
-      _profile,
-      options,
-      model,
-      0,
-      0,
-      { pressure: 0, flow: 0 },
-      false,
-    );
+    model.onStepChange(0, _profile.steps?.[0]?.pump);
+    return DecentProfileTracker.simulate(_profile, options, model, 0, 0, {
+      pressure: 0,
+      flow: 0,
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -505,10 +485,7 @@ export class DecentProfileTracker {
   // ---------------------------------------------------------------------------
 
   private newModel(): DecentShotModel {
-    return new DecentShotModel(
-      this.options.modelParams,
-      this.options.learnedModel,
-    );
+    return new DecentShotModel(this.options.machine, this.options.puck);
   }
 
   private ingest(_t: number, _sample: IDecentSample) {
@@ -541,16 +518,6 @@ export class DecentProfileTracker {
       observed.weight = this.weight;
     }
     this.model.observe(observed);
-    const step = this.steps[this.stepIndex];
-    const flowValue = this.currentValues().flow.value;
-    if (
-      step?.exit?.type === 'flow' &&
-      step.exit.condition === 'under' &&
-      isNum(flowValue) &&
-      flowValue >= step.exit.value
-    ) {
-      this.flowUnderArmed = true;
-    }
   }
 
   private ema(
@@ -564,7 +531,6 @@ export class DecentProfileTracker {
     }
     const dt = Math.max(0, _dt);
     if (dt === 0) {
-      // multiple samples at the same timestamp – average lightly
       return _prev + (_value - _prev) * 0.5;
     }
     const alpha = 1 - Math.exp(-dt / _tau);
@@ -581,7 +547,12 @@ export class DecentProfileTracker {
     return this.sensors.weight || isNum(this.weight);
   }
 
-  /** Measured value when available, otherwise the shot model's estimate. */
+  /**
+   * Values the step rules compare against: measured when a sensor reports
+   * it, otherwise the shot model's estimate. Flow is the flow a DE1 would
+   * measure (into the group): the scale's cup flow once the puck drips,
+   * the model's pump flow before that.
+   */
   private currentValues(): Record<
     'pressure' | 'flow' | 'weight',
     { value: number; estimated: boolean }
@@ -593,9 +564,20 @@ export class DecentProfileTracker {
         : { value: round2(modelled), estimated: true };
     return {
       pressure: pick(this.pressure, m.pressure),
-      flow: pick(this.flow, m.cupFlow),
+      flow: this.model.machineFlow(this.flow),
       weight: pick(this.weight, m.weight),
     };
+  }
+
+  /** Manual machines: the person needs a moment to react to a new step. */
+  private inActuationGrace(_t: number): boolean {
+    const m = this.model.machine;
+    return (
+      m.control === 'manual' &&
+      m.actuationDelay > 0 &&
+      this.started &&
+      _t - this.stepStart < m.actuationDelay
+    );
   }
 
   private checkStepEnd(_t: number): DecentStepEndReason | undefined {
@@ -604,34 +586,49 @@ export class DecentProfileTracker {
       return 'time';
     }
     const values = this.currentValues();
+    const exitValue = step.exit ? values[step.exit.type] : undefined;
+    // No pressure/flow exit before any time has passed in the step (neither
+    // the model nor a real machine has moved yet), and on manual machines
+    // measured exits wait while the person reacts to the step change.
+    const holdExit =
+      !!step.exit &&
+      (_t - this.stepStart <= 0 ||
+        (this.inActuationGrace(_t) && !exitValue.estimated));
     const reason = DecentProfileTracker.evaluateStepEnd(
       step,
       _t - this.stepStart,
       {
-        pressure: values.pressure.value,
-        flow: values.flow.value,
+        pressure:
+          holdExit && step.exit.type === 'pressure'
+            ? undefined
+            : values.pressure.value,
+        flow:
+          holdExit && step.exit.type === 'flow' ? undefined : values.flow.value,
         weight: values.weight.value,
+        stepVolume: this.model.state.stepPumped,
       },
-      this.flowUnderArmed,
-      this.options.armFlowUnderExits,
     );
-    if (reason === 'exit' && step.exit && values[step.exit.type].estimated) {
+    if (reason === 'exit' && exitValue?.estimated) {
       return 'estimated';
     }
     if (reason === 'weight' && values.weight.estimated) {
+      return 'estimated';
+    }
+    if (reason === 'volume') {
       return 'estimated';
     }
     if (reason) {
       return reason;
     }
     // Our exit is only estimated (sensor missing) but the cup already
-    // reached the weight at which a following step moves on: that following
-    // step must have started by now – e.g. D-Flow without a pressure
-    // sensor: "fill until 1.5 bar" is unknown, "pour at 4 g" is not.
+    // reached the weight at which a following step moves on: that step must
+    // have started by now – e.g. D-Flow without a pressure sensor:
+    // "fill until 1.5 bar" is unknown, "pour at 4 g" is not.
     if (
       step.exit &&
-      values[step.exit.type].estimated &&
-      !values.weight.estimated
+      exitValue.estimated &&
+      !values.weight.estimated &&
+      step.exit.type === 'pressure'
     ) {
       const next = DecentProfileTracker.firstRunnable(
         this.steps,
@@ -649,8 +646,6 @@ export class DecentProfileTracker {
     _step: IDecentStep,
     _elapsed: number,
     _values: IEndCheckValues,
-    _flowUnderArmed: boolean,
-    _armFlowUnderExits: boolean,
   ): DecentStepEndReason | undefined {
     if (_step.seconds <= 0) {
       return 'skipped';
@@ -662,10 +657,7 @@ export class DecentProfileTracker {
           return 'exit';
         }
         if (_step.exit.condition === 'under' && v < _step.exit.value) {
-          const needsArming = _step.exit.type === 'flow' && _armFlowUnderExits;
-          if (!needsArming || _flowUnderArmed) {
-            return 'exit';
-          }
+          return 'exit';
         }
       }
     }
@@ -675,6 +667,13 @@ export class DecentProfileTracker {
       _values.weight >= _step.weight
     ) {
       return 'weight';
+    }
+    if (
+      _step.volume > 0 &&
+      isNum(_values.stepVolume) &&
+      _values.stepVolume >= _step.volume
+    ) {
+      return 'volume';
     }
     if (_elapsed >= _step.seconds - 1e-9) {
       return 'time';
@@ -698,8 +697,6 @@ export class DecentProfileTracker {
 
   private advance(_t: number, _reason: DecentStepEndReason) {
     const from = this.stepIndex;
-    // Close the old step in the history with its final target value
-    // (0 second steps never ran, so they must not leave a point behind).
     if (this.steps[from]?.seconds > 0) {
       this.recordHistory(_t, true);
     }
@@ -750,10 +747,9 @@ export class DecentProfileTracker {
     this.stepIndex = _index;
     this.stepStart = _t;
     this.stepStarts[_index] = _t;
-    this.flowUnderArmed = false;
     const values = this.currentValues();
     // Smooth transitions start from where the previous step's setpoint was
-    // when it controlled the same quantity, otherwise from the measurement.
+    // when it controlled the same quantity, otherwise from the current value.
     this.stepEntryPressure =
       prevStep?.pump === 'pressure' && isNum(prevTarget?.pressure)
         ? prevTarget.pressure
@@ -762,12 +758,8 @@ export class DecentProfileTracker {
       prevStep?.pump === 'flow' && isNum(prevTarget?.flow)
         ? prevTarget.flow
         : values.flow.value;
-    if (
-      step?.exit?.type === 'flow' &&
-      step.exit.condition === 'under' &&
-      values.flow.value >= step.exit.value
-    ) {
-      this.flowUnderArmed = true;
+    if (step?.seconds > 0) {
+      this.model.onStepChange(_t, step.pump);
     }
   }
 
@@ -793,13 +785,15 @@ export class DecentProfileTracker {
     if (!step || !this.started) {
       return emptyPoint(_t);
     }
-    return DecentProfileTracker.targetForStep(
+    const p = DecentProfileTracker.targetForStep(
       step,
       _t,
       this.stepStart,
       this.stepEntryPressure,
       this.stepEntryFlow,
     );
+    p.step = this.stepIndex;
+    return p;
   }
 
   private static targetForStep(
@@ -872,7 +866,6 @@ export class DecentProfileTracker {
     _stepIndex: number,
     _stepStart: number,
     _entry: { pressure?: number; flow?: number },
-    _flowUnderArmed: boolean,
   ): IDecentPrediction {
     const steps = _profile.steps || [];
     const countStart = _profile.target_volume_count_start || 0;
@@ -882,18 +875,20 @@ export class DecentProfileTracker {
     const m = _model;
     const now = m.state.t;
     const end = now + _options.maxPredictionSeconds;
+    const manual =
+      m.machine.control === 'manual' && m.machine.actuationDelay > 0;
     let i = _stepIndex;
     let start = _stepStart;
     let entryP = _entry.pressure;
     let entryF = _entry.flow;
-    let armed = _flowUnderArmed;
     let finishAt: number;
     let lastTarget: IDecentTargetPoint;
     let guard = 0;
 
-    const push = (p: IDecentTargetPoint) => {
+    const push = (p: IDecentTargetPoint, stepIndex: number) => {
       p.estWeight = round2(m.state.weight);
       p.t = round2(p.t);
+      p.step = stepIndex;
       points.push(p);
     };
 
@@ -910,29 +905,20 @@ export class DecentProfileTracker {
           ? DecentProfileTracker.targetForStep(step, t, start, entryP, entryF)
           : undefined;
       if (target && points.length === 0) {
-        push({ ...target });
+        push({ ...target }, i);
       }
-      if (
-        step.exit?.type === 'flow' &&
-        step.exit.condition === 'under' &&
-        m.state.cupFlow >= step.exit.value
-      ) {
-        armed = true;
-      }
-      const reason = DecentProfileTracker.evaluateStepEnd(
-        step,
-        t - start,
-        {
-          pressure: m.state.pressure,
-          flow: m.state.cupFlow,
-          weight: m.state.weight,
-        },
-        armed,
-        _options.armFlowUnderExits,
-      );
+      const grace =
+        t - start <= 0 || (manual && t - start < m.machine.actuationDelay);
+      const flow = m.machineFlow().value;
+      const reason = DecentProfileTracker.evaluateStepEnd(step, t - start, {
+        pressure: grace ? undefined : m.state.pressure,
+        flow: grace ? undefined : flow,
+        weight: m.state.weight,
+        stepVolume: m.state.stepPumped,
+      });
       if (reason) {
         if (target) {
-          push({ ...target });
+          push({ ...target }, i);
           lastTarget = target;
         }
         const next = i + 1 < steps.length ? i + 1 : -1;
@@ -941,7 +927,6 @@ export class DecentProfileTracker {
           finishAt = t;
           break;
         }
-        // entry values for smooth transitions – same rule as live
         const nextStep = steps[next];
         if (step.seconds > 0) {
           entryP =
@@ -951,15 +936,12 @@ export class DecentProfileTracker {
           entryF =
             step.pump === 'flow' && lastTarget
               ? lastTarget.flow
-              : m.state.cupFlow;
+              : m.machineFlow().value;
         }
         i = next;
         start = t;
-        armed =
-          nextStep.exit?.type === 'flow' &&
-          nextStep.exit.condition === 'under' &&
-          m.state.cupFlow >= nextStep.exit.value;
         if (nextStep.seconds > 0) {
+          m.onStepChange(t, nextStep.pump);
           push(
             DecentProfileTracker.targetForStep(
               nextStep,
@@ -968,6 +950,7 @@ export class DecentProfileTracker {
               entryP,
               entryF,
             ),
+            i,
           );
         }
         continue;
@@ -979,7 +962,7 @@ export class DecentProfileTracker {
         m.state.weight >= targetWeight
       ) {
         if (target) {
-          push({ ...target });
+          push({ ...target }, i);
         }
         events.push({
           t: round2(t),
@@ -991,11 +974,10 @@ export class DecentProfileTracker {
         break;
       }
       m.advance(SIMULATION_DT, step, target ?? emptyPoint(t));
-      // keep smooth ramps piecewise exact: endpoints are enough
       lastTarget = target;
     }
     if (finishAt === undefined && lastTarget) {
-      push({ ...lastTarget, t: m.state.t });
+      push({ ...lastTarget, t: m.state.t }, i);
     }
     return {
       points: points,

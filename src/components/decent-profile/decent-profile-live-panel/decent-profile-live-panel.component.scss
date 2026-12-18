@@ -22,6 +22,22 @@
     font-size: 0.9em;
   }
 
+  .sim-badge {
+    font-size: 0.75em;
+    font-weight: 600;
+    margin-left: 6px;
+    padding: 0 6px;
+    border-radius: 8px;
+    border: 1px solid currentColor;
+    opacity: 0.8;
+  }
+
+  .row.cue {
+    opacity: 1;
+    font-size: 1.15em;
+    color: var(--ion-color-accent, #c1a050);
+  }
+
   .eta {
     font-weight: 600;
   }
@@ -69,13 +85,12 @@
       opacity: 0.8;
     }
 
-    &.untracked {
-      opacity: 0.55;
-      text-decoration: line-through dotted;
+    &.estimated {
+      font-style: italic;
     }
 
     &.waiting {
-      opacity: 0.75;
+      opacity: 0.6;
     }
   }
 }

@@ -11,6 +11,7 @@ import { FormsModule } from '@angular/forms';
 import {
   IonBadge,
   IonButton,
+  IonChip,
   IonIcon,
   IonInput,
   IonItem,
@@ -18,6 +19,7 @@ import {
   IonList,
   IonListHeader,
   IonNote,
+  IonRange,
 } from '@ionic/angular/standalone';
 import { addIcons } from 'ionicons';
 import { addOutline, removeOutline } from 'ionicons/icons';
@@ -30,13 +32,17 @@ import {
 } from '../../../classes/decent/decentProfile';
 import {
   DFlow,
+  DFLOW_FLAVOUR_PRESETS,
   DFLOW_LIMITS,
+  IDFlowFlavourPreset,
   IDFlowParams,
 } from '../../../classes/decent/dFlow';
 
 interface IDialDefinition {
   key: keyof IDFlowParams;
   label: string;
+  /** what the dial does to the cup – from D-Flow's own help */
+  hint: string;
 }
 
 /**
@@ -60,6 +66,8 @@ interface IDialDefinition {
     IonButton,
     IonIcon,
     IonBadge,
+    IonChip,
+    IonRange,
   ],
 })
 export class DecentProfileEditorComponent implements OnChanges {
@@ -70,15 +78,48 @@ export class DecentProfileEditorComponent implements OnChanges {
   @Output() public profileChange = new EventEmitter<IDecentProfile>();
 
   public dflowParams: IDFlowParams = undefined;
+  public readonly flavourPresets = DFLOW_FLAVOUR_PRESETS;
+  public flavour = 50;
+  /** dose for showing the brew ratio (not part of the profile) */
+  public dose = 18;
+  public showTroubleshooting = false;
   public readonly limits = DFLOW_LIMITS;
   public readonly dials: IDialDefinition[] = [
-    { key: 'infusePressure', label: 'DECENT_PROFILE.DFLOW_INFUSE_PRESSURE' },
-    { key: 'infuseSeconds', label: 'DECENT_PROFILE.DFLOW_INFUSE_TIME' },
-    { key: 'infuseWeight', label: 'DECENT_PROFILE.DFLOW_INFUSE_WEIGHT' },
-    { key: 'infuseVolume', label: 'DECENT_PROFILE.DFLOW_INFUSE_VOLUME' },
-    { key: 'pourFlow', label: 'DECENT_PROFILE.DFLOW_POUR_FLOW' },
-    { key: 'pourPressure', label: 'DECENT_PROFILE.DFLOW_POUR_PRESSURE' },
-    { key: 'targetWeight', label: 'DECENT_PROFILE.DFLOW_TARGET_WEIGHT' },
+    {
+      key: 'infusePressure',
+      label: 'DECENT_PROFILE.DFLOW_INFUSE_PRESSURE',
+      hint: 'DFLOW_GUIDE.HINT_INFUSE_PRESSURE',
+    },
+    {
+      key: 'infuseSeconds',
+      label: 'DECENT_PROFILE.DFLOW_INFUSE_TIME',
+      hint: 'DFLOW_GUIDE.HINT_INFUSE_TIME',
+    },
+    {
+      key: 'infuseWeight',
+      label: 'DECENT_PROFILE.DFLOW_INFUSE_WEIGHT',
+      hint: 'DFLOW_GUIDE.HINT_INFUSE_WEIGHT',
+    },
+    {
+      key: 'infuseVolume',
+      label: 'DECENT_PROFILE.DFLOW_INFUSE_VOLUME',
+      hint: 'DFLOW_GUIDE.HINT_INFUSE_VOLUME',
+    },
+    {
+      key: 'pourFlow',
+      label: 'DECENT_PROFILE.DFLOW_POUR_FLOW',
+      hint: 'DFLOW_GUIDE.HINT_POUR_FLOW',
+    },
+    {
+      key: 'pourPressure',
+      label: 'DECENT_PROFILE.DFLOW_POUR_PRESSURE',
+      hint: 'DFLOW_GUIDE.HINT_POUR_PRESSURE',
+    },
+    {
+      key: 'targetWeight',
+      label: 'DECENT_PROFILE.DFLOW_TARGET_WEIGHT',
+      hint: 'DFLOW_GUIDE.HINT_TARGET_WEIGHT',
+    },
   ];
 
   constructor() {
@@ -90,6 +131,51 @@ export class DecentProfileEditorComponent implements OnChanges {
       this.profile && DFlow.isDFlow(this.profile)
         ? DFlow.getParams(this.profile)
         : undefined;
+    if (this.dflowParams) {
+      this.flavour = DFlow.sliderPosition(this.dflowParams);
+    }
+  }
+
+  public applyFlavour(_value: unknown) {
+    const x = Number(_value);
+    if (!this.dflowParams || !Number.isFinite(x)) {
+      return;
+    }
+    this.flavour = x;
+    this.dflowParams = DFlow.clampParams({
+      ...this.dflowParams,
+      ...DFlow.flavourParams(x),
+    });
+    this.emit();
+  }
+
+  public applyPreset(_preset: IDFlowFlavourPreset) {
+    if (!this.dflowParams) {
+      return;
+    }
+    this.dflowParams = DFlow.clampParams({
+      ...this.dflowParams,
+      ..._preset.params,
+    });
+    if (_preset.slider !== undefined) {
+      this.flavour = _preset.slider;
+    }
+    this.emit();
+  }
+
+  public ratio(): string {
+    const w = this.dflowParams?.targetWeight;
+    if (!(this.dose > 0) || !(w > 0)) {
+      return '';
+    }
+    return '1:' + (Math.round((w / this.dose) * 10) / 10).toFixed(1);
+  }
+
+  public setDose(_value: string | number | null | undefined) {
+    const n = parseFloat(String(_value).replace(',', '.'));
+    if (Number.isFinite(n) && n > 0) {
+      this.dose = n;
+    }
   }
 
   public isDFlow(): boolean {

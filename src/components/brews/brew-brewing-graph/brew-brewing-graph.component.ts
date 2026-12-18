@@ -58,7 +58,11 @@ import {
   IBrewWeightFlow,
 } from '../../../classes/brew/brewFlow';
 import { ReferenceGraph } from '../../../classes/brew/referenceGraph';
-import { DecentProfileLiveSession } from '../../../classes/decent/decentProfileLiveSession';
+import { normaliseDecentMachine } from '../../../classes/decent/decentMachine';
+import {
+  DecentProfileLiveSession,
+  IDecentCue,
+} from '../../../classes/decent/decentProfileLiveSession';
 import { IDecentTrackerState } from '../../../classes/decent/decentProfileTracker';
 import {
   BluetoothScale,
@@ -581,6 +585,9 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
 
   public shallFlowProfileBeHidden(): boolean {
     try {
+      if (this.decentSession && this.isDetail === false) {
+        return false;
+      }
       if (
         this.uiSmartScaleConnected === true ||
         this.uiTemperatureConnected === true ||
@@ -2374,6 +2381,15 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     }
     this.machineStopScriptWasTriggered = false;
     if (this.decentSession) {
+      if (this.decentSession.simulate !== this.decentShouldSimulate()) {
+        const graph: Graph = this.uiGraphStorage.getEntryByUUID(
+          this.decentGraphUuid,
+        );
+        if (graph) {
+          this.setupDecentProfileReference(graph, true);
+          this.initializeFlowChart(true);
+        }
+      }
       // Same time base as the live chart (startingFlowTime is set again below).
       this.startingFlowTime = Date.now();
       this.updateDecentSensorAvailability();
@@ -4910,20 +4926,36 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     return !!_graph?.decent_profile?.steps?.length;
   }
 
-  private setupDecentProfileReference(_graph: Graph) {
-    if (this.decentSession && this.decentGraphUuid === _graph.config.uuid) {
+  /** True when no scale or pressure sensor is connected: simulate them. */
+  private decentShouldSimulate(): boolean {
+    return !this.smartScaleConnected() && !this.pressureDeviceConnected();
+  }
+
+  private setupDecentProfileReference(_graph: Graph, _force = false) {
+    if (
+      !_force &&
+      this.decentSession &&
+      this.decentGraphUuid === _graph.config.uuid &&
+      this.decentSession.simulate === this.decentShouldSimulate()
+    ) {
       this.decentSession.reset();
       return;
     }
     this.clearDecentProfileReference();
     this.decentGraphUuid = _graph.config.uuid;
+    const preparation = this.data?.getPreparation();
+    const dose = Number(this.data?.grind_weight);
     this.decentSession = new DecentProfileLiveSession(_graph.decent_profile, {
-      learnedModel: _graph.decent_learned_model || {},
+      machine: normaliseDecentMachine(preparation?.decent_machine),
+      puck: dose > 0 ? { dose: dose } : {},
+      simulate: this.decentShouldSimulate(),
       pressureColor: this.traces?.pressureTrace?.line?.color,
       flowColor: this.traces?.realtimeFlowTrace?.line?.color,
+      weightColor: this.traces?.weightTrace?.line?.color,
       getElapsedSeconds: () =>
         this.startingFlowTime ? (Date.now() - this.startingFlowTime) / 1000 : 0,
       onStepChange: (_state) => this.decentOnStepChange(_state),
+      onCue: (_cue) => this.decentOnCue(_cue),
       onTracesUpdated: () => {
         if (this.canWePlot()) {
           this.updateChart();
@@ -4991,6 +5023,10 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     if (this.lastChartLayout.yaxis2) {
       this.lastChartLayout.yaxis2.visible = true;
     }
+    if (this.lastChartLayout.yaxis) {
+      // weight axis: "pour at 4 g", stop at weight, simulated weight
+      this.lastChartLayout.yaxis.visible = true;
+    }
     // Pressure axis must fit the highest target/limit of the profile.
     const maxPressure = Math.max(
       0,
@@ -5015,6 +5051,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     this.decentSession.setColors(
       this.traces?.pressureTrace?.line?.color,
       this.traces?.realtimeFlowTrace?.line?.color,
+      this.traces?.weightTrace?.line?.color,
     );
     // Insert first so the live measurements are drawn on top.
     this.chartData.unshift(...this.decentSession.getPlotTraces());
@@ -5025,7 +5062,11 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       this.decentState = _state;
       this.checkChanges();
     });
-    if (this.settings?.text_to_speech_active && _state.started) {
+    if (
+      this.settings?.text_to_speech_active &&
+      _state.started &&
+      !this.decentSession?.isManual
+    ) {
       const text = _state.finished
         ? this.translate.instant('DECENT_PROFILE.FINISHED')
         : _state.step?.name;
@@ -5035,22 +5076,55 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     }
   }
 
+  /**
+   * Cues for following a profile by hand: spoken when text to speech is on,
+   * and highlighted in the step panel either way.
+   */
+  private decentOnCue(_cue: IDecentCue) {
+    if (!this.settings?.text_to_speech_active) {
+      return;
+    }
+    let text: string;
+    if (_cue.kind === 'upcoming') {
+      text = this.translate.instant('DECENT_PROFILE.CUE_UPCOMING', {
+        name: _cue.stepName,
+        seconds: _cue.seconds,
+      });
+    } else if (_cue.kind === 'now') {
+      text = _cue.stepName;
+    } else {
+      text = this.translate.instant('DECENT_PROFILE.FINISHED');
+    }
+    if (text) {
+      this.textToSpeech.speak(text);
+    }
+  }
+
   private decentOnTimerPaused() {
     if (!this.decentSession) {
       return;
     }
     const learned = this.decentSession.pause();
     this.decentState = this.decentSession.state;
-    if (learned && this.isDetail === false && this.decentGraphUuid) {
-      const graph: Graph = this.uiGraphStorage.getEntryByUUID(
-        this.decentGraphUuid,
-      );
-      if (graph) {
-        graph.decent_learned_model = learned;
-        this.uiGraphStorage.update(graph).catch((_ex) => {
-          this.uiLog.error('Could not store learned Decent shot model', _ex);
-        });
-      }
+    // The fill volume is a property of the machine: keep it on the preparation.
+    const preparation = this.data?.getPreparation();
+    if (
+      learned.fillVolume !== undefined &&
+      this.isDetail === false &&
+      preparation
+    ) {
+      const machine = normaliseDecentMachine(preparation.decent_machine);
+      const previous = machine.learnedFillVolume;
+      machine.learnedFillVolume =
+        Math.round(
+          (previous === undefined
+            ? learned.fillVolume
+            : previous * 0.5 + learned.fillVolume * 0.5) * 10,
+        ) / 10;
+      preparation.decent_machine = machine;
+      this.uiPreparationStorage.update(preparation).catch((_ex) => {
+        this.uiLog.error('Could not store the learned fill volume', _ex);
+      });
     }
     this.checkChanges();
   }

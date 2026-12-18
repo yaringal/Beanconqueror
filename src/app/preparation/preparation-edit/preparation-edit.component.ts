@@ -27,6 +27,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 
 import { Preparation } from '../../../classes/preparation/preparation';
 import { PreparationTool } from '../../../classes/preparation/preparationTool';
+import { DecentMachineSettingsComponent } from '../../../components/decent-profile/decent-machine-settings/decent-machine-settings.component';
 import { HeaderDismissButtonComponent } from '../../../components/header/header-dismiss-button.component';
 import { HeaderComponent } from '../../../components/header/header.component';
 import { PhotoAddComponent } from '../../../components/photo-add/photo-add.component';
@@ -50,6 +51,7 @@ import { UIToast } from '../../../services/uiToast';
   templateUrl: './preparation-edit.component.html',
   styleUrls: ['./preparation-edit.component.scss'],
   imports: [
+    DecentMachineSettingsComponent,
     FormsModule,
     TooltipDirective,
     PhotoAddComponent,

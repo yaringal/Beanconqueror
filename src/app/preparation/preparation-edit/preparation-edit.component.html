@@ -67,6 +67,9 @@
       <ion-item>
         <ion-checkbox  justify="start" label-placement="start" #finished="ngModel" [(ngModel)]="data.finished" name="finished">{{"ARCHIVED"|translate}}?</ion-checkbox>
       </ion-item>
+      @if (data.style_type === PREPARATION_STYLE_TYPE.ESPRESSO) {
+        <decent-machine-settings [machine]="data.decent_machine" (machineChange)="data.decent_machine = $event"></decent-machine-settings>
+      }
       <ion-item lines="none">
         <ion-label id='notes' position="stacked">{{"NOTES" | translate}}</ion-label>
         <ion-textarea style='margin-top:20px;' aria-labelledby='notes' #note="ngModel" [(ngModel)]="data.note" autocapitalize="sentences" autocomplete="true"

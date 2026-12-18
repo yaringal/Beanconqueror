@@ -45,6 +45,10 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
   @Input() public state: IDecentTrackerState;
   /** Live updates; the panel refreshes itself (throttled) from this stream. */
   @Input() public stateChanges: Observable<IDecentTrackerState>;
+  /** Sensor values are simulated (no scale / pressure sensor connected). */
+  @Input() public simulated = false;
+  /** Seconds before a step change at which the countdown is highlighted. */
+  @Input() public cueLeadSeconds = 0;
   @Output() public skipStep = new EventEmitter<void>();
 
   private subscription: Subscription = undefined;
@@ -198,7 +202,8 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
           value: fmt(_c.value),
         });
       case 'volume':
-        return this.tr('DECENT_PROFILE.EXIT_VOLUME', {
+        return this.tr('DECENT_PROFILE.LIVE_VOLUME', {
+          current: current,
           value: fmt(_c.value),
         });
     }
@@ -206,15 +211,35 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
   }
 
   public conditionHint(_c: IDecentConditionState): string {
-    if (!_c.tracked && _c.kind !== 'volume') {
+    if (_c.kind === 'volume') {
+      return this.tr('DECENT_PROFILE.VOLUME_ESTIMATED');
+    }
+    if (_c.waiting) {
+      return this.tr('DECENT_PROFILE.WAITING_FOR_YOU');
+    }
+    if (
+      _c.estimated &&
+      _c.kind === 'exit' &&
+      _c.type === 'flow' &&
+      _c.tracked
+    ) {
+      return this.tr('DECENT_PROFILE.PUMP_FLOW_ESTIMATED');
+    }
+    if (!_c.tracked) {
       return this.tr('DECENT_PROFILE.NOT_TRACKED');
     }
-    if (_c.kind === 'exit' && _c.armed === false) {
-      return this.tr('DECENT_PROFILE.ARMED_WAIT', {
-        value: fmt(_c.value),
-      });
-    }
     return '';
+  }
+
+  /** Highlight the countdown shortly before a step change (manual machines). */
+  public isCueing(): boolean {
+    const eta = this.state?.nextStepEta;
+    return (
+      this.cueLeadSeconds > 0 &&
+      eta !== undefined &&
+      eta !== null &&
+      eta <= this.cueLeadSeconds
+    );
   }
 
   public roundEta(_seconds: number): number {

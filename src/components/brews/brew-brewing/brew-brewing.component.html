@@ -236,6 +236,10 @@
           </ion-button>
         }
         @if(brewBrewingGraphEl?.shallFlowProfileBeHidden()) {
+          <!-- Follow a (Decent) reference profile even without a scale or pressure sensor -->
+          <ion-button (click)="chooseGraphToSetAsReference()" aria-label="Choose reference graph" fill="clear" slot="end" tappable>
+            <ion-icon aria-hidden="true" name="analytics-outline" slot="icon-only"></ion-icon>
+          </ion-button>
           <ion-button (click)="maximizeControlButtons()" aria-label="Maximize controls" fill="clear" slot="end" tappable>
             <ion-icon aria-hidden="true" name="expand-outline" slot="icon-only"></ion-icon>
           </ion-button>

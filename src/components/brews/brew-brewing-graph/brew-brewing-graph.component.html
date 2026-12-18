@@ -191,6 +191,7 @@
   @if (decentSession && isDetail === false && brewComponent?.maximizeFlowGraphIsShown !== true) {
     <decent-profile-live-panel [profile]="decentSession.profile" [state]="decentState"
                                [stateChanges]="decentSession.stateChanged"
+                               [simulated]="decentSession.simulate" [cueLeadSeconds]="decentSession.cueLeadSeconds"
                                (skipStep)="decentSkipStep()"></decent-profile-live-panel>
   }
   <div style="width:100%;height:100%;" #canvaContainer>

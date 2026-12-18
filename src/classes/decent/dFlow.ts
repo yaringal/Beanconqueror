@@ -23,7 +23,9 @@ export interface IDFlowParams {
 export const DFLOW_LIMITS: {
   [K in keyof IDFlowParams]: { min: number; max: number; step: number };
 } = {
-  infusePressure: { min: 1.2, max: 12, step: 0.1 },
+  // 0 = no pressurised soak (Adaptive style), as Decent's D-Flow guide
+  // suggests for light roasts; the fill still exits at ≥ 1.2 bar.
+  infusePressure: { min: 0, max: 12, step: 0.1 },
   infuseSeconds: { min: 1, max: 127, step: 1 },
   infuseVolume: { min: 0, max: 127, step: 1 },
   infuseWeight: { min: 0, max: 500, step: 0.1 },
@@ -32,7 +34,125 @@ export const DFLOW_LIMITS: {
   targetWeight: { min: 0, max: 500, step: 0.1 },
 };
 
+/**
+ * Taste-oriented starting points. The direction of every change follows the
+ * D-Flow plugin's own help texts and Decent's D-Flow dial-in guide:
+ *  - "Increasing pressure will shift taste from wine like to a more syrupy
+ *    texture … from clear delicate flavours to more muddled flavours"
+ *  - "Faster flows can increase clarity in lighter roasts … Slower flow can
+ *    help increase intensity and body in darker than light roasts"
+ *  - "A longer infusion increases body, but it also reduces puck resistance"
+ *  - typical limits: max pressure 8.5–9 bar, max flow 1.7–2.2 ml/s,
+ *    infuse at ~3 bar until ~4 g
+ * The exact numbers are our interpolation of those ranges, not Decent's.
+ */
+export interface IDFlowFlavourPreset {
+  id: 'chocolate' | 'balanced' | 'fruit' | 'light_roast';
+  /** translation key */
+  label: string;
+  /** position on the chocolate (0) … fruit (100) slider, if on it */
+  slider?: number;
+  params: Pick<
+    IDFlowParams,
+    'infusePressure' | 'infuseWeight' | 'pourFlow' | 'pourPressure'
+  >;
+}
+
+export const DFLOW_FLAVOUR_PRESETS: IDFlowFlavourPreset[] = [
+  {
+    id: 'chocolate',
+    label: 'DFLOW_GUIDE.PRESET_CHOCOLATE',
+    slider: 0,
+    params: {
+      infusePressure: 3,
+      infuseWeight: 6,
+      pourFlow: 1.5,
+      pourPressure: 9,
+    },
+  },
+  {
+    id: 'balanced',
+    label: 'DFLOW_GUIDE.PRESET_BALANCED',
+    slider: 50,
+    params: {
+      infusePressure: 3,
+      infuseWeight: 4,
+      pourFlow: 1.7,
+      pourPressure: 8.5,
+    },
+  },
+  {
+    id: 'fruit',
+    label: 'DFLOW_GUIDE.PRESET_FRUIT',
+    slider: 100,
+    params: {
+      infusePressure: 3,
+      infuseWeight: 2,
+      pourFlow: 2.2,
+      pourPressure: 7,
+    },
+  },
+  {
+    id: 'light_roast',
+    label: 'DFLOW_GUIDE.PRESET_LIGHT_ROAST',
+    // Decent: "set Infusion Pressure to 0 and increase Infusion Weight"
+    params: {
+      infusePressure: 0,
+      infuseWeight: 6,
+      pourFlow: 2.2,
+      pourPressure: 8.5,
+    },
+  },
+];
+
 export class DFlow {
+  /**
+   * Interpolate the dials along the chocolate (0) … fruit (100) slider
+   * between the chocolate, balanced and fruit presets.
+   */
+  public static flavourParams(_slider: number): IDFlowFlavourPreset['params'] {
+    const onSlider = DFLOW_FLAVOUR_PRESETS.filter(
+      (p) => p.slider !== undefined,
+    ).sort((a, b) => a.slider - b.slider);
+    const x = Math.min(100, Math.max(0, _slider));
+    let a = onSlider[0];
+    let b = onSlider[onSlider.length - 1];
+    for (let i = 1; i < onSlider.length; i++) {
+      if (x <= onSlider[i].slider) {
+        a = onSlider[i - 1];
+        b = onSlider[i];
+        break;
+      }
+    }
+    const f = b.slider > a.slider ? (x - a.slider) / (b.slider - a.slider) : 0;
+    const lerp = (k: keyof IDFlowFlavourPreset['params'], step: number) =>
+      Math.round((a.params[k] + (b.params[k] - a.params[k]) * f) / step) * step;
+    return {
+      infusePressure: round1(lerp('infusePressure', 0.1)),
+      infuseWeight: round1(lerp('infuseWeight', 0.1)),
+      pourFlow: round1(lerp('pourFlow', 0.1)),
+      pourPressure: round1(lerp('pourPressure', 0.1)),
+    };
+  }
+
+  /** Where the current dials sit on the slider (closest match), 0–100. */
+  public static sliderPosition(_params: IDFlowParams): number {
+    let best = 50;
+    let bestDist = Infinity;
+    for (let x = 0; x <= 100; x += 5) {
+      const p = DFlow.flavourParams(x);
+      const d =
+        Math.abs(p.infuseWeight - _params.infuseWeight) / 4 +
+        Math.abs(p.pourFlow - _params.pourFlow) / 0.7 +
+        Math.abs(p.pourPressure - _params.pourPressure) / 2;
+      if (d < bestDist) {
+        bestDist = d;
+        best = x;
+      }
+    }
+    return best;
+  }
+
   public static isDFlow(_profile: IDecentProfile): boolean {
     return _profile?.family === 'D-Flow' && _profile.steps?.length === 3;
   }

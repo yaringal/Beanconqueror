@@ -20,4 +20,33 @@
   .disabled-step {
     opacity: 0.5;
   }
+
+  .dial-hint ion-note {
+    font-size: 0.85em;
+    padding-bottom: 6px;
+  }
+
+  .flavour-slider ion-range {
+    width: 100%;
+  }
+
+  .range-label {
+    font-size: 0.8em;
+    max-width: 5.5em;
+    line-height: 1.1;
+  }
+
+  .preset-chips {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .troubleshooting p {
+    margin: 4px 0;
+  }
+
+  .troubleshooting .source {
+    opacity: 0.7;
+    font-size: 0.85em;
+  }
 }

@@ -1,6 +1,5 @@
 import { IGraph } from '../../interfaces/graph/iGraph';
 import { IDecentProfile } from '../decent/decentProfile';
-import { IDecentLearnedModel } from '../decent/decentShotModel';
 import { Config } from '../objectConfig/objectConfig';
 
 export class Graph implements IGraph {
@@ -10,7 +9,6 @@ export class Graph implements IGraph {
   public config: Config;
   public finished: boolean;
   public decent_profile?: IDecentProfile;
-  public decent_learned_model?: IDecentLearnedModel;
 
   constructor() {
     this.name = '';

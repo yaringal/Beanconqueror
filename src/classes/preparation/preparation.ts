@@ -3,6 +3,7 @@ import { PREPARATION_TYPES } from '../../enums/preparations/preparationTypes';
 import { IPreparation } from '../../interfaces/preparation/iPreparation';
 import { UIHelper } from '../../services/uiHelper';
 import { UIPreparationHelper } from '../../services/uiPreparationHelper';
+import { IDecentMachineSettings } from '../decent/decentMachine';
 import { Config } from '../objectConfig/objectConfig';
 import { DefaultBrewParameter } from '../parameter/defaultBrewParameter';
 import { ListViewBrewParameter } from '../parameter/listViewBrewParameter';
@@ -31,6 +32,8 @@ export class Preparation implements IPreparation {
   public tools: Array<PreparationTool>;
   public attachments: Array<string>;
   public connectedPreparationDevice: ConnectedPreparationDevice;
+  /** Machine settings for following Decent profiles (espresso only). */
+  public decent_machine?: IDecentMachineSettings;
 
   constructor() {
     this.name = '';
