@@ -1,4 +1,7 @@
-import { BUILT_IN_DECENT_PROFILES } from '../builtInDecentProfiles';
+import {
+  BUILT_IN_DECENT_PROFILES,
+  RETIRED_BUILT_IN_DECENT_PROFILE_IDS,
+} from '../builtInDecentProfiles';
 import { decentMachineFromPreset } from '../decentMachine';
 import { IDecentProfile } from '../decentProfile';
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
@@ -768,6 +771,7 @@ describe('DecentProfileLiveSession', () => {
       expect(ids.has(entry.id)).toBeFalse();
       ids.add(entry.id);
       expect(entry.credit.length).toBeGreaterThan(0);
+      expect(entry.forKey).toMatch(/^DECENT_PROFILE\.BUILTIN_FOR_/);
       expect(entry.source).toMatch(/^https:\/\/github\.com\/decentespresso\//);
       expect(entry.license).toBe('GPL-3.0');
       const profile = DecentProfileParser.parseText(entry.tcl);
@@ -779,6 +783,9 @@ describe('DecentProfileLiveSession', () => {
       expect(prediction.finishAt).toBeDefined();
       expect(prediction.finishAt).toBeLessThan(120);
     }
-    expect(ids.size).toBeGreaterThanOrEqual(10);
+    expect(ids.size).toBe(4);
+    for (const id of RETIRED_BUILT_IN_DECENT_PROFILE_IDS) {
+      expect(ids.has(id) && id !== 'rao-allonge').toBeFalse();
+    }
   });
 });

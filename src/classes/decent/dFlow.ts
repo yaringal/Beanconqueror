@@ -229,7 +229,9 @@ export class DFlow {
     _profile: IDecentProfile | undefined,
     _name: string,
   ) {
-    const name = (_name || '').trim();
+    // a descriptive name ("D-Flow / default · Damian Brakel · …") keeps
+    // only its first part as the profile title
+    const name = (_name || '').split(' · ')[0].trim();
     if (
       !_profile ||
       !name ||

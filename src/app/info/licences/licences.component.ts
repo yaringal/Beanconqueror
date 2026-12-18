@@ -684,18 +684,17 @@ Copyright Decent Espresso and contributors.
 GNU General Public License v3.0 – the same licence as Beanconqueror. https://www.gnu.org/licenses/gpl-3.0.html`,
     },
     decent_profiles: {
-      TITLE: 'Decent profiles (de1app, de1app_profiles)',
-      LINK: 'https://github.com/decentespresso/de1app_profiles',
+      TITLE: 'Decent profiles (de1app)',
+      LINK: 'https://github.com/decentespresso/de1app/tree/main/de1plus/profiles',
       ACTIVE: false,
-      DESCRIPTION: `Profiles that come with Beanconqueror, unmodified, from Decent Espresso's repositories:
+      DESCRIPTION: `Profiles that come with Beanconqueror, unmodified, from Decent Espresso's de1app repository (de1plus/profiles):
 
-A-Flow default profiles – by Janek (A-Flow)
-Gagné/Adaptive Shot and Adaptive Allongé – by Jonathan Gagné
-Blooming Espresso and Rao Allongé – by Scott Rao
-Flow profiles for straight espresso and for milky drinks – by John Buckman
+Adaptive v3 – Decent (uniting Brakel's Londinium, Rao's Blooming and Gagné's Adaptive)
+Extractamundo Dos! – by Joe D (based on Luca and Stéphane's Easy Blooming)
+Rao Allongé – by Scott Rao
+Damian's LRv3 – by Damian Brakel
 
-https://github.com/decentespresso/de1app (de1plus/profiles)
-https://github.com/decentespresso/de1app_profiles
+https://github.com/decentespresso/de1app
 
 GNU General Public License v3.0. https://www.gnu.org/licenses/gpl-3.0.html`,
     },

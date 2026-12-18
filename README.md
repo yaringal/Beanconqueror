@@ -39,7 +39,7 @@ Older imports with missing sample times recover them from the graph timestamps w
 Track your caffeine consume into Apple Health and have a look there.
 
 Follow Decent Espresso profiles on any machine:
-Load any Decent (DE1) profile – D-Flow, A-Flow, adaptive, blooming, lever profiles; A-Flow, Gagné's adaptive, Rao's and Buckman's profiles come with the app – or create a D-Flow profile with a flavour slider, and follow it by hand on your own machine (e.g. a Lelit Bianca or an E61 with flow control) with a smart scale and/or pressure sensor.
+Load any Decent (DE1) profile – D-Flow, A-Flow, adaptive, blooming, lever profiles; Decent's recommended profiles (Adaptive, Extractamundo Dos, Rao Allongé, Londinium LRv3) come with the app – or create a D-Flow profile with a flavour slider, and follow it by hand on your own machine (e.g. a Lelit Bianca or an E61 with flow control) with a smart scale and/or pressure sensor.
 Beanconqueror shows the profile as the idealised shot your machine should produce, tells you what to do now, what comes next and when, cues you a few seconds ahead, and adapts its prediction as the shot runs. Without sensors it simulates them so you can practise.
 Start from **Follow a profile** in the *While brewing* card of a new brew – see the [step-by-step guide](docs/decent-profiles.md#quick-start).
 
@@ -123,7 +123,7 @@ Different features are supported by this app, a brief overview you'll find here.
 - [Herman](https://github.com/hermanmak) - For supporting Felicita Arc
 - [Yannick](https://github.com/randomcoffeesnob) - For supporting DiFluid Microbalance & Smart Chef Scale, BlackCoffee.IO. Also for adding Lokalise
 - [Marius](https://github.com/RagingCactus) - For porting Cordova to Capacitor & Implementing Export & Import routine back to Android
-- [Decent Espresso](https://github.com/decentespresso/de1app) (de1app, GPL-3.0), [Damian Brakel](https://github.com/Damian-AU/D_Flow_Espresso_Profile) (D-Flow), Janek ([A-Flow](https://github.com/decentespresso/A_Flow)), Jonathan Gagné, Scott Rao and John Buckman - Following Decent profiles builds on their profile formats, editors and profiles, several of which come with the app (GPL-3.0). See [credits](docs/decent-profiles.md#credits-and-licences).
+- [Decent Espresso](https://github.com/decentespresso/de1app) (de1app, GPL-3.0), [Damian Brakel](https://github.com/Damian-AU/D_Flow_Espresso_Profile) (D-Flow), Janek ([A-Flow](https://github.com/decentespresso/A_Flow)), Scott Rao, Joe D, Jonathan Gagné and John Buckman - Following Decent profiles builds on their profile formats, editors and profiles, several of which come with the app (GPL-3.0). See [credits](docs/decent-profiles.md#credits-and-licences).
 
 ## Getting the App
 

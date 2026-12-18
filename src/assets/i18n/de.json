@@ -2007,6 +2007,11 @@
         "BUILTIN_NOTE": "Profil von {{credit}}, aus {{origin}}: {{source}} – lizenziert unter der GNU GPL v3.0. Wird mit Beanconqueror geliefert.",
         "BUILTIN_NOTE_DFLOW": "D-Flow ist ein Profil-Editor für die Decent DE1 von Damian Brakel. Dieses D-Flow-Standardprofil wird mit Beanconqueror geliefert.",
         "BUILTIN_NOTE_STOP_WEIGHT": "Stopp bei {{weight}} g wurde von Beanconqueror ergänzt ({{reason}}); das Originalprofil hat kein Stoppgewicht.",
+        "BUILTIN_FOR_DFLOW": "leicht anzupassen, am besten mit Waage",
+        "BUILTIN_FOR_ADAPTIVE": "helle bis mittlere Röstungen, passt sich dem Mahlgrad an",
+        "BUILTIN_FOR_EXTRACTAMUNDO": "helle Röstungen, schneller Shot mit wenig Druck",
+        "BUILTIN_FOR_ALLONGE": "helle Röstungen, lang und fruchtig",
+        "BUILTIN_FOR_LONDINIUM": "mittlere bis dunkle Röstungen, Hebel-Stil",
         "CONTINUE_WHEN_ANY": "was zuerst eintritt"
     },
     "DECENT_MACHINE": {
