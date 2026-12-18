@@ -385,6 +385,14 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
           this.initializeFlowChart();
         }
       }
+    } else if (this.isDetail === false) {
+      // A repeated brew that followed a Decent profile follows it again.
+      const decentGraph = this.decentReferenceGraph();
+      if (decentGraph) {
+        this.setupDecentProfileReference(decentGraph);
+        this.reference_profile_raw = new BrewFlow();
+        this.initializeFlowChart();
+      }
     }
 
     if (this.isDetail === false) {
@@ -5309,16 +5317,25 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * A scale or pressure sensor connected / disconnected. Before a shot,
-   * switch between simulated and real sensors right away (the simulated
-   * lines and anything they filled in go). During a shot nothing changes
-   * until it ends – the next shot uses the real sensors.
+   * A scale or pressure sensor connected / disconnected. Switch between
+   * simulated and real sensors right away: the simulated readings and
+   * anything they filled in go, the grey idealised shot stays. A simulated
+   * shot that is running when a sensor connects is stopped (timer reset) –
+   * its readings would otherwise mix with the real ones – and the person
+   * starts again for a real shot.
    */
   private decentSensorsChanged() {
     if (!this.decentSession || this.isDetail) {
       return;
     }
     if (this.brewComponent?.timer?.isTimerRunning() === true) {
+      if (this.decentSession.simulate && !this.decentShouldSimulate()) {
+        this.brewComponent.timer.reset();
+        void this.uiToast.showInfoToast(
+          'DECENT_PROFILE.SIM_STOPPED_SENSOR_CONNECTED',
+        );
+        setTimeout(() => this.decentSensorsChanged(), 300);
+      }
       return;
     }
     this.updateDecentSensorAvailability();

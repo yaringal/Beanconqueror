@@ -2012,6 +2012,7 @@
         "BUILTIN_FOR_EXTRACTAMUNDO": "helle Röstungen, schneller Shot mit wenig Druck",
         "BUILTIN_FOR_ALLONGE": "helle Röstungen, lang und fruchtig",
         "BUILTIN_FOR_LONDINIUM": "mittlere bis dunkle Röstungen, Hebel-Stil",
+        "SIM_STOPPED_SENSOR_CONNECTED": "Waage oder Drucksensor verbunden – der simulierte Bezug wurde gestoppt. Starte erneut für einen echten Bezug.",
         "CONTINUE_WHEN_ANY": "was zuerst eintritt"
     },
     "DECENT_MACHINE": {

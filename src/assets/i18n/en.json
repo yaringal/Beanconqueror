@@ -2012,6 +2012,7 @@
         "BUILTIN_FOR_EXTRACTAMUNDO": "light roasts, fast low-pressure shot",
         "BUILTIN_FOR_ALLONGE": "light roasts, long and fruity",
         "BUILTIN_FOR_LONDINIUM": "medium to dark roasts, lever style",
+        "SIM_STOPPED_SENSOR_CONNECTED": "Scale or pressure sensor connected – the simulated shot was stopped. Start again for a real shot.",
         "CONTINUE_WHEN_ANY": "whichever comes first"
     },
     "DECENT_MACHINE": {
