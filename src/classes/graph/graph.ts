@@ -1,4 +1,5 @@
 import { IGraph } from '../../interfaces/graph/iGraph';
+import { IDecentProfile } from '../decent/decentProfile';
 import { Config } from '../objectConfig/objectConfig';
 
 export class Graph implements IGraph {
@@ -7,6 +8,7 @@ export class Graph implements IGraph {
   public flow_profile: string;
   public config: Config;
   public finished: boolean;
+  public decent_profile?: IDecentProfile;
 
   constructor() {
     this.name = '';
@@ -19,6 +21,10 @@ export class Graph implements IGraph {
   public initializeByObject(graphObj: IGraph): void {
     Object.assign(this, graphObj);
   }
+  public isDecentProfile(): boolean {
+    return !!this.decent_profile?.steps?.length;
+  }
+
   public getGraphPath() {
     const savingPath = 'graphs/' + this.config.uuid + '_flow_profile.json';
     return savingPath;

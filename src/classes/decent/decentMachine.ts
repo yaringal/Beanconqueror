@@ -1,0 +1,341 @@
+/**
+ * Machine settings used when following a Decent profile on a machine.
+ * Stored on the Beanconqueror preparation (the machine), because they are
+ * properties of the machine and do not change from shot to shot.
+ */
+export interface IDecentMachineSettings {
+  /** Preset id this was based on ('custom' once edited). */
+  preset: string;
+  /**
+   * 'manual': a person follows the profile with a paddle / lever, so cues
+   * are given ahead of time and the actuation delay applies – always the
+   * case for a machine you follow a profile on in Beanconqueror.
+   * 'automatic': only for drawing a profile as designed (as a DE1 would
+   * run it), e.g. in the profile editor's preview.
+   */
+  control: 'automatic' | 'manual';
+  /** Flow with the flow control fully open into an empty group (ml/s). */
+  maxFlow: number;
+  /** Flow with the flow control closed (ml/s) – informational. */
+  minFlow: number;
+  /** Highest pressure the pump / OPV delivers (bar). */
+  maxPressure: number;
+  /**
+   * Water needed before pressure starts to build: headspace above the puck
+   * plus the group's dead volume (ml); beyond it the trapped air compresses
+   * (DecentShotModel). Learned from shots with a pressure sensor
+   * (`learnedFillVolume`).
+   */
+  fillVolume: number;
+  /** Seconds between a cue and the machine actually changing (human + valve). */
+  actuationDelay: number;
+  /**
+   * Flow with no puck at named paddle / valve positions (g/s),
+   * used to say how far to open before the first drops.
+   */
+  positions?: IDecentPosition[];
+  /** 'paddle' (Lelit) or 'valve' (E61 flow control) – for the wording */
+  control_noun?: 'paddle' | 'valve';
+  positionsSource?: string;
+  /** Fill volume observed with a pressure sensor (ml), overrides fillVolume. */
+  learnedFillVolume?: number;
+  /**
+   * Which shot model the fill volumes were set for (DECENT_FILL_MODEL).
+   * Missing: saved before the model learned from real shots.
+   */
+  fillModel?: number;
+}
+
+/**
+ * The shot model the fill volumes belong to. 2: the headspace holds water
+ * until the trapped air compresses (DecentShotModel) – a fill is the water
+ * before that, 10–20 ml. Before (1) it was everything pumped before the
+ * pressure showed, 40 ml by default.
+ */
+export const DECENT_FILL_MODEL = 2;
+/** The fill volume every preset had before DECENT_FILL_MODEL 2. */
+const FILL_VOLUME_BEFORE_MODEL_2 = 40;
+
+export interface IDecentPosition {
+  label: string;
+  flow: number;
+  /** how far along the control's travel (0 = closed … 1 = fully open) */
+  at: number;
+}
+
+export interface IDecentMachinePreset {
+  id: string;
+  /** translation key */
+  label: string;
+  settings: Omit<IDecentMachineSettings, 'preset'>;
+  /** Where the numbers come from (shown in the UI). */
+  source: string;
+  /** Not offered for preparations (used for previews only). */
+  previewOnly?: boolean;
+}
+
+/**
+ * Presets. Numbers for third-party machines come from owners' measurements
+ * and manufacturer statements found online – see `source`.
+ */
+export const DECENT_MACHINE_PRESETS: IDecentMachinePreset[] = [
+  {
+    id: 'lelit_bianca',
+    label: 'DECENT_MACHINE.PRESET_LELIT_BIANCA',
+    settings: {
+      control: 'manual',
+      // Fully open: ~6.5 ml/s at the stock 10 bar, ~5.2 with the pump at
+      // 9 bar (home-barista), 5.8 (175 ml in 30 s, home-barista), 6–7
+      // (Whole Latte Love); Lelit: 100–110 ml in 20 s at 10 bar.
+      maxFlow: 6,
+      // As shipped the paddle closes to ~1.5 ml/s; 1/8 open measured 1.6.
+      minFlow: 1.5,
+      // Lelit's factory pump setting (some dealers ship 11 bar).
+      maxPressure: 10,
+      // a real Bianca shot fully open from the start (visualizer.coffee)
+      // builds pressure at 4.4 s and drips at 6.7 s: ~10 ml before the air
+      // compresses (DecentShotModel)
+      fillVolume: 10,
+      actuationDelay: 1,
+      control_noun: 'paddle',
+      // One owner's measurement, 30 s per position (home-barista.com,
+      // Graham J). Paddles are calibrated differently: others measure e.g.
+      // 0 / 3.8 / 5 / 5.5 / 6 g/s at the same positions.
+      // One owner's measurement over the paddle's ~210° travel (home-barista
+      // .com, Graham J, 30 s per position): hard left 0.6, 90° 3.6, hard
+      // right 6.4 g/s; ¼ and ¾ interpolated between his 45° positions.
+      positions: [
+        { label: 'closed', flow: 1.5, at: 0 },
+        { label: '¼ open', flow: 2.2, at: 0.25 },
+        { label: '½ open', flow: 3.6, at: 0.5 },
+        { label: '¾ open', flow: 4.9, at: 0.75 },
+        { label: 'fully open', flow: 6, at: 1 },
+      ],
+      positionsSource:
+        'one owner’s measurement on home-barista.com (Graham J; ½ open measured, ¼ and ¾ between his measured positions). Paddles are calibrated differently',
+    },
+    source:
+      'home-barista.com owner measurements (5.2–6.5 g/s fully open, ~1.5 g/s closed), Whole Latte Love (6–7 g/s fully open), Lelit (100–110 ml in 20 s at 10 bar; pump set to 10 bar)',
+  },
+  {
+    id: 'lelit_bianca_low_flow',
+    label: 'DECENT_MACHINE.PRESET_LELIT_BIANCA_LOW_FLOW',
+    settings: {
+      control: 'manual',
+      // Low Flow mode, paddle fully open: 3 ml/s measured on a Bianca with
+      // the pump turned down to 9 bar ("a bit more on a stock Bianca"),
+      // ~4 ml/s (coffeeblog.co.uk) – 3.5 for a stock 10 bar machine.
+      maxFlow: 3.5,
+      // Lowest measured value (paddle half closed).
+      minFlow: 1.6,
+      maxPressure: 10,
+      // a real Bianca shot fully open from the start (visualizer.coffee)
+      // builds pressure at 4.4 s and drips at 6.7 s: ~10 ml before the air
+      // compresses (DecentShotModel)
+      fillVolume: 10,
+      actuationDelay: 1,
+      control_noun: 'paddle',
+      positions: [
+        { label: '½ open', flow: 1.6, at: 0.5 },
+        { label: 'fully open', flow: 3.5, at: 1 },
+      ],
+      positionsSource: 'home-barista.com Bianca V3 review: 1.6 g/s half closed',
+    },
+    source:
+      'home-barista.com Bianca V3 review (Low Flow mode: 3 g/s fully open with the pump at 9 bar, 1.6 g/s half closed) and coffeeblog.co.uk (about 4 g/s)',
+  },
+  {
+    id: 'e61_flow_control',
+    label: 'DECENT_MACHINE.PRESET_E61_FLOW_CONTROL',
+    settings: {
+      control: 'manual',
+      // Rotary E61s measure ~11–13.6 ml/s fully open (home-barista owners,
+      // Whole Latte Love: 11 g/s stock); the gicleur limits it.
+      maxFlow: 12,
+      // An E61 flow control valve closes completely.
+      minFlow: 0,
+      maxPressure: 9,
+      // a real Bianca shot fully open from the start (visualizer.coffee)
+      // builds pressure at 4.4 s and drips at 6.7 s: ~10 ml before the air
+      // compresses (DecentShotModel)
+      fillVolume: 10,
+      actuationDelay: 1,
+      control_noun: 'valve',
+      positions: [
+        { label: '⅛ turn', flow: 1.5, at: 0.125 / 1.5 },
+        { label: '1¼ turns', flow: 11, at: 1.25 / 1.5 },
+        { label: '1½ turns', flow: 12, at: 1 },
+      ],
+      positionsSource:
+        'Whole Latte Love (1.5 g/s at ⅛ turn, 11 g/s ≈ 1¼ turns); home-barista.com owners (Pro 700: 11.9 g/s at 1¼ turns; Synchronika: 9.4 at 1¼, 11.5 at 1½)',
+    },
+    source:
+      'home-barista.com owner measurements (11–13.6 g/s fully open, 0 g/s with the valve shut) and Whole Latte Love (11 g/s stock flow)',
+  },
+  {
+    id: 'e61_flow_control_vibe',
+    label: 'DECENT_MACHINE.PRESET_E61_FLOW_CONTROL_VIBE',
+    settings: {
+      control: 'manual',
+      // Vibration-pump E61s: ~7.5–8 ml/s stock (home-barista), Bezzera Aria
+      // spec 8.2 g/s.
+      maxFlow: 7.5,
+      minFlow: 0,
+      maxPressure: 9,
+      // a real Bianca shot fully open from the start (visualizer.coffee)
+      // builds pressure at 4.4 s and drips at 6.7 s: ~10 ml before the air
+      // compresses (DecentShotModel)
+      fillVolume: 10,
+      actuationDelay: 1,
+      control_noun: 'valve',
+      positions: [
+        { label: '¼ turn', flow: 1.5, at: 0.25 / 1.5 },
+        { label: '½ turn', flow: 4, at: 0.5 / 1.5 },
+        { label: '1¼ turns', flow: 7.5, at: 1.25 / 1.5 },
+        { label: '1½ turns', flow: 7.5, at: 1 },
+      ],
+      positionsSource:
+        'home-barista.com: ECM/Profitec vibration pump with the flow control kit, about 1.5 / 4 / 7.5 ml/s at ¼ / ½ / 1¼ turns',
+    },
+    source:
+      'home-barista.com (7.5–8 g/s stock, 0 g/s with the valve shut) and Bezzera’s specification for the Aria (8.2 g/s)',
+  },
+  {
+    id: 'decent_de1',
+    label: 'DECENT_MACHINE.PRESET_DECENT_DE1',
+    settings: {
+      control: 'automatic',
+      // D-Flow and A-Flow fill at 8 ml/s.
+      maxFlow: 8,
+      minFlow: 0,
+      maxPressure: 12,
+      // real DE1 shots (visualizer.coffee) hold ~1 bar – the shower screen –
+      // for the first ~20 ml before the puck's pressure builds
+      fillVolume: 20,
+      actuationDelay: 0,
+    },
+    source: 'D-Flow / A-Flow fill steps (8 g/s)',
+    previewOnly: true,
+  },
+];
+
+export const DEFAULT_DECENT_MACHINE: IDecentMachineSettings = {
+  preset: 'lelit_bianca',
+  ...DECENT_MACHINE_PRESETS[0].settings,
+};
+
+export function decentMachineFromPreset(_id: string): IDecentMachineSettings {
+  const preset =
+    DECENT_MACHINE_PRESETS.find((p) => p.id === _id) ||
+    DECENT_MACHINE_PRESETS[0];
+  return {
+    preset: preset.id,
+    ...preset.settings,
+    fillModel: DECENT_FILL_MODEL,
+  };
+}
+
+/** Presets a person can pick for their machine. */
+export const DECENT_MACHINE_USER_PRESETS = DECENT_MACHINE_PRESETS.filter(
+  (p) => !p.previewOnly,
+);
+
+/** Preset to start from for a Beanconqueror preparation type. */
+export function defaultDecentMachinePreset(_preparationType?: string): string {
+  return 'lelit_bianca';
+}
+
+export function normaliseDecentMachine(
+  _settings: Partial<IDecentMachineSettings> | undefined,
+  _preparationType?: string,
+): IDecentMachineSettings {
+  const presetId = DECENT_MACHINE_USER_PRESETS.some(
+    (p) => p.id === _settings?.preset,
+  )
+    ? _settings.preset
+    : defaultDecentMachinePreset(_preparationType);
+  const base = decentMachineFromPreset(presetId);
+  const merged = {
+    ...base,
+    ...(_settings || {}),
+    preset: _settings?.preset === 'custom' ? 'custom' : presetId,
+  };
+  const clamp = (v: number, min: number, max: number, fallback: number) =>
+    Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+  merged.maxFlow = clamp(merged.maxFlow, 0.5, 30, base.maxFlow);
+  merged.minFlow = clamp(merged.minFlow, 0, merged.maxFlow, base.minFlow);
+  merged.maxPressure = clamp(merged.maxPressure, 1, 16, base.maxPressure);
+  if (merged.fillModel !== DECENT_FILL_MODEL) {
+    // saved for the earlier shot model: the old default fill is the old
+    // model's, and a learned fill was measured the old way
+    if (merged.fillVolume === FILL_VOLUME_BEFORE_MODEL_2) {
+      merged.fillVolume = base.fillVolume;
+    }
+    delete merged.learnedFillVolume;
+    merged.fillModel = DECENT_FILL_MODEL;
+  }
+  merged.fillVolume = clamp(merged.fillVolume, 0, 200, base.fillVolume);
+  // closed and fully open are the machine's own closed / fully-open flows,
+  // so there is one number for each; the positions in between are edited
+  // on their own
+  if (merged.positions?.length) {
+    merged.positions = merged.positions.map((p) =>
+      p.at <= 0
+        ? { ...p, flow: merged.minFlow }
+        : p.at >= 1
+          ? { ...p, flow: merged.maxFlow }
+          : { ...p, flow: clamp(p.flow, 0, merged.maxFlow, p.flow) },
+    );
+  }
+  merged.actuationDelay = clamp(
+    merged.actuationDelay,
+    0,
+    5,
+    base.actuationDelay,
+  );
+  // Beanconqueror does not drive machines: a person follows the profile.
+  merged.control = 'manual';
+  return merged;
+}
+
+/**
+ * How far to open for a flow: the nearest of the machine's positions.
+ * `kind` "fully" / "little" (just cracked open) / "about" (+ the position's
+ * label, e.g. "¾" or "1¼ turns"); `fraction` draws the dial.
+ */
+export interface IDecentPositionHint {
+  kind: 'fully' | 'little' | 'about';
+  label?: string;
+  fraction: number;
+}
+
+export function describeDecentPosition(
+  _machine: IDecentMachineSettings,
+  _flow: number,
+): IDecentPositionHint {
+  const rows = [...(_machine.positions ?? [])].sort((a, b) => a.flow - b.flow);
+  if (!rows.length) {
+    const f = Math.min(1, _flow / _machine.maxFlow);
+    return f >= 0.9
+      ? { kind: 'fully', fraction: 1 }
+      : { kind: 'about', label: Math.round(f * 4) + '/4', fraction: f };
+  }
+  const top = rows[rows.length - 1];
+  if (_flow >= top.flow * 0.95 || _flow >= _machine.maxFlow) {
+    return { kind: 'fully', fraction: 1 };
+  }
+  let best = rows[0];
+  for (const r of rows) {
+    if (Math.abs(r.flow - _flow) < Math.abs(best.flow - _flow)) {
+      best = r;
+    }
+  }
+  if (best.at === 0) {
+    return { kind: 'little', fraction: 0.05 };
+  }
+  return {
+    kind: 'about',
+    label: best.label.replace(/ open$/, ''),
+    fraction: best.at,
+  };
+}

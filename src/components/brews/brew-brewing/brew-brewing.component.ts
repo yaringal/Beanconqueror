@@ -79,6 +79,7 @@ import { WaterOverlayDirective } from '../../../directive/water-overlay.directiv
 import { AppEventType } from '../../../enums/appEvent/appEvent';
 import { BREW_FUNCTION_PIPE_ENUM } from '../../../enums/brews/brewFunctionPipe';
 import { BREW_QUANTITY_TYPES_ENUM } from '../../../enums/brews/brewQuantityTypes';
+import { REFERENCE_GRAPH_TYPE } from '../../../enums/brews/referenceGraphType';
 import { MILL_FUNCTION_PIPE_ENUM } from '../../../enums/mills/millFunctionPipe';
 import { PREPARATION_STYLE_TYPE } from '../../../enums/preparations/preparationStyleTypes';
 import { IBean } from '../../../interfaces/bean/iBean';
@@ -105,6 +106,7 @@ import { UIBrewHelper } from '../../../services/uiBrewHelper';
 import { UIBrewStorage } from '../../../services/uiBrewStorage';
 import { UIExcel } from '../../../services/uiExcel';
 import { UIFileHelper } from '../../../services/uiFileHelper';
+import { UIGraphStorage } from '../../../services/uiGraphStorage.service';
 import { UIHelper } from '../../../services/uiHelper';
 import { UILog } from '../../../services/uiLog';
 import { UIMillStorage } from '../../../services/uiMillStorage';
@@ -166,6 +168,7 @@ declare var cordova;
   ],
 })
 export class BrewBrewingComponent implements OnInit, AfterViewInit {
+  private readonly uiGraphStorage = inject(UIGraphStorage);
   private readonly platform = inject(Platform);
   private readonly uiSettingsStorage = inject(UISettingsStorage);
   private readonly uiPreparationStorage = inject(UIPreparationStorage);
@@ -1821,7 +1824,25 @@ export class BrewBrewingComponent implements OnInit, AfterViewInit {
     }
 
     this.data.flow_profile = '';
+    // Repeating a brew that followed a Decent profile follows it again.
+    const followedDecent =
+      _template === true &&
+      brew.reference_flow_profile?.type === REFERENCE_GRAPH_TYPE.GRAPH &&
+      !!this.uiGraphStorage.getEntryByUUID(brew.reference_flow_profile.uuid)
+        ?.decent_profile?.steps?.length;
     this.data.reference_flow_profile = new ReferenceGraph();
+    if (followedDecent) {
+      this.data.reference_flow_profile.type = REFERENCE_GRAPH_TYPE.GRAPH;
+      this.data.reference_flow_profile.uuid = brew.reference_flow_profile.uuid;
+      // the shot's times and cup weight are measured again, not repeated
+      this.data.brew_time = 0;
+      this.data.brew_time_milliseconds = 0;
+      this.data.coffee_blooming_time = 0;
+      this.data.coffee_blooming_time_milliseconds = 0;
+      this.data.coffee_first_drip_time = 0;
+      this.data.coffee_first_drip_time_milliseconds = 0;
+      this.data.brew_beverage_quantity = 0;
+    }
 
     if (this.brewBrewingPreparationDeviceEl) {
       await this.brewBrewingPreparationDeviceEl.instancePreparationDevice(brew);

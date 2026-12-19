@@ -1,3 +1,5 @@
-<div #canvaContainer>
+<!-- reserve the chart's height before plotly draws, so virtual-scrolled
+     lists don't jump when cards above come into view -->
+<div #canvaContainer [style.min-height.px]="chartHeight || 150">
   <div  #profileDiv></div>
 </div>

@@ -244,4 +244,12 @@ export class GraphInformationCardComponent implements OnInit {
     }
     await this.uiGraphStorage.removeByObject(this.graph);
   }
+
+  /** "Rao Allongé · Scott Rao · light roasts…": the name on top, the rest below */
+  public nameMain(_name: string): string {
+    return (_name || '').split(' · ')[0];
+  }
+  public nameRest(_name: string): string {
+    return (_name || '').split(' · ').slice(1).join(' · ');
+  }
 }

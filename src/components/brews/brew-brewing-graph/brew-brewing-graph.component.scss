@@ -86,3 +86,37 @@
     text-overflow: ellipsis;
   }
 }
+
+// Following a Decent profile: panel above the chart in portrait, side by
+// side in landscape (numbers and instruction left, the shot right).
+.decent-layout.decent-active {
+  display: flex;
+  flex-direction: column;
+
+  // portrait: the shot first and large, what to do underneath
+  .decent-chart {
+    order: 0;
+  }
+
+  .decent-panel {
+    order: 1;
+  }
+
+  @media (orientation: landscape) and (min-width: 560px) {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 16px;
+
+    .decent-panel {
+      order: 0;
+      flex: 0 0 36%;
+      max-width: 360px;
+    }
+
+    .decent-chart {
+      order: 1;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+  }
+}

@@ -1,0 +1,58 @@
+<ion-item lines="none">
+  <ion-label class="ion-text-wrap">
+    <h2>{{ "DECENT_MACHINE.TITLE" | translate }}</h2>
+    <p>{{ "DECENT_MACHINE.INTRO" | translate }}</p>
+  </ion-label>
+</ion-item>
+<ion-item>
+  <ion-select label-placement="stacked" [label]="'DECENT_MACHINE.PRESET' | translate" name="decentMachinePreset"
+              [ngModel]="value.preset" (ngModelChange)="choosePreset($event)"
+              [cancelText]="'CANCEL' | translate" [okText]="'CHOOSE' | translate">
+    @for (preset of presets; track preset.id) {
+      <ion-select-option [value]="preset.id">{{ preset.label | translate }}</ion-select-option>
+    }
+  </ion-select>
+</ion-item>
+@if (presetSource()) {
+  <ion-item lines="none">
+    <ion-note class="ion-text-wrap">{{ "DECENT_MACHINE.SOURCE" | translate: { source: presetSource() } }}</ion-note>
+  </ion-item>
+}
+@for (field of fields; track field.key) {
+  <ion-item>
+    <ion-input label-placement="stacked" [label]="field.label | translate" type="number" inputmode="decimal"
+               [name]="'decentMachine_' + field.key" [step]="field.step"
+               [ngModel]="value[field.key]" (ionChange)="setNumber(field.key, $event.detail.value)"></ion-input>
+  </ion-item>
+}
+@if (value.positions?.length) {
+  <ion-item lines="none">
+    <ion-label class="ion-text-wrap">
+      <h2>{{ (value.control_noun === 'valve' ? 'DECENT_PROFILE.MACHINE_VALVE_POSITIONS' : 'DECENT_PROFILE.MACHINE_PADDLE_POSITIONS') | translate }}</h2>
+      <p>{{ 'DECENT_PROFILE.MACHINE_POSITIONS_HELP' | translate }}</p>
+    </ion-label>
+  </ion-item>
+  @for (p of value.positions; track $index) {
+    @if (p.at > 0 && p.at < 1) {
+    <ion-item>
+      <ion-input label-placement="start" [label]="p.label" type="number" inputmode="decimal" step="0.1"
+                 [name]="'decentPosition_' + $index" [ngModel]="p.flow" (ionChange)="setPosition($index, $event.detail.value)"
+                 style="text-align:right"></ion-input>
+      <ion-note slot="end">g/s</ion-note>
+    </ion-item>
+    }
+  }
+  @if (value.positionsSource) {
+    <ion-item lines="none">
+      <ion-note class="ion-text-wrap">{{ 'DECENT_PROFILE.MACHINE_POSITIONS_SOURCE' | translate: { source: value.positionsSource } }}</ion-note>
+    </ion-item>
+  }
+}
+@if (value.learnedFillVolume !== undefined) {
+  <ion-item lines="none">
+    <ion-label class="ion-text-wrap">
+      <p>{{ "DECENT_MACHINE.LEARNED_FILL" | translate: { value: value.learnedFillVolume } }}</p>
+    </ion-label>
+    <ion-button slot="end" fill="clear" size="small" (click)="forgetLearnedFill()">{{ "DECENT_MACHINE.FORGET" | translate }}</ion-button>
+  </ion-item>
+}

@@ -1,0 +1,645 @@
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  EventEmitter,
+  inject,
+  Input,
+  OnChanges,
+  OnDestroy,
+  Output,
+  SimpleChanges,
+} from '@angular/core';
+
+import { TranslatePipe, TranslateService } from '@ngx-translate/core';
+import { Observable, Subscription } from 'rxjs';
+
+import { IDecentDialInGuide } from '../../../classes/decent/decentDialIn';
+import {
+  describeDecentPosition,
+  IDecentMachineSettings,
+} from '../../../classes/decent/decentMachine';
+import { IDecentAim, IDecentPhase } from '../../../classes/decent/decentPhases';
+import {
+  decentSoftFlowLimit,
+  IDecentProfile,
+  IDecentStep,
+} from '../../../classes/decent/decentProfile';
+import { IDecentHighlight } from '../../../classes/decent/decentProfileLiveSession';
+import {
+  IDecentConditionState,
+  IDecentTrackerState,
+} from '../../../classes/decent/decentProfileTracker';
+import {
+  describeDecentSoftCurve,
+  describeDecentStepAction,
+  describeDecentStepUntil,
+} from '../../../classes/decent/decentStepText';
+
+/**
+ * "What should happen now" while following a Decent profile, kept minimal:
+ * big live numbers, the one thing to do now and when it ends, what comes
+ * next (highlighted shortly before you need to act), and when to stop.
+ */
+@Component({
+  selector: 'decent-profile-live-panel',
+  templateUrl: './decent-profile-live-panel.component.html',
+  styleUrls: ['./decent-profile-live-panel.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [TranslatePipe, NgTemplateOutlet],
+})
+export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
+  private readonly translate = inject(TranslateService);
+  private readonly changeDetectorRef = inject(ChangeDetectorRef);
+
+  @Input() public profile: IDecentProfile;
+  @Input() public state: IDecentTrackerState;
+  /** Live updates; the panel refreshes itself (throttled) from this stream. */
+  @Input() public stateChanges: Observable<IDecentTrackerState>;
+  /** Sensor values are simulated (no scale / pressure sensor connected). */
+  @Input() public simulated = false;
+  /** Hand phases over the profile's steps (decentPhases.ts) */
+  @Input() public phases: IDecentPhase[] = [];
+  @Input() public aims: IDecentAim[] = [];
+  @Input() public machine: IDecentMachineSettings;
+  @Output() public skipPhase = new EventEmitter<void>();
+  /** How to dial in the profile: a card before the shot, advice after it */
+  @Input() public guide: IDecentDialInGuide | undefined;
+  @Input() public advice = '';
+  public tipsOpen = (() => {
+    try {
+      return localStorage.getItem('beanconqueror_dialin_tips_closed') !== '1';
+    } catch (ex) {
+      return true;
+    }
+  })();
+  public toggleTips() {
+    this.tipsOpen = !this.tipsOpen;
+    try {
+      localStorage.setItem(
+        'beanconqueror_dialin_tips_closed',
+        this.tipsOpen ? '0' : '1',
+      );
+    } catch (ex) {
+      // no storage
+    }
+    this.changeDetectorRef.detectChanges();
+  }
+  public expanded: Record<number, boolean> = {};
+  /** Note shown before the shot (e.g. how the timer starts). */
+  @Input() public startNote = '';
+  /** Seconds before a step change at which the countdown is highlighted. */
+  @Input() public cueLeadSeconds = 0;
+  /** Colours of the chart lines, so numbers and lines match. */
+  @Input() public colors: {
+    pressure?: string;
+    flow?: string;
+    weight?: string;
+  } = {};
+  @Output() public skipStep = new EventEmitter<void>();
+  /** The person tapped an instruction: show its lines on the chart. */
+  @Output() public highlight = new EventEmitter<IDecentHighlight>();
+
+  private subscription: Subscription = undefined;
+  private lastRender = 0;
+  private pendingRender: any = undefined;
+  private static readonly RENDER_INTERVAL_MS = 250;
+
+  public ngOnChanges(_changes: SimpleChanges) {
+    if (_changes.stateChanges) {
+      this.unsubscribe();
+      if (this.stateChanges) {
+        this.subscription = this.stateChanges.subscribe((_state) => {
+          this.state = _state;
+          this.scheduleRender();
+        });
+      }
+    }
+  }
+
+  public ngOnDestroy() {
+    this.unsubscribe();
+    clearTimeout(this.pressTimer);
+    clearTimeout(this.hintTimer);
+    if (this.pendingRender) {
+      clearTimeout(this.pendingRender);
+      this.pendingRender = undefined;
+    }
+  }
+
+  private unsubscribe() {
+    if (this.subscription) {
+      this.subscription.unsubscribe();
+      this.subscription = undefined;
+    }
+  }
+
+  private scheduleRender() {
+    if (this.pendingRender) {
+      return;
+    }
+    const wait = Math.max(
+      0,
+      DecentProfileLivePanelComponent.RENDER_INTERVAL_MS -
+        (Date.now() - this.lastRender),
+    );
+    this.pendingRender = setTimeout(() => {
+      this.pendingRender = undefined;
+      this.lastRender = Date.now();
+      try {
+        this.changeDetectorRef.detectChanges();
+      } catch (ex) {
+        // view destroyed
+      }
+    }, wait);
+  }
+
+  private tr(_key: string, _params?: object): string {
+    return String(this.translate.instant(_key, _params));
+  }
+
+  /** Live value for the big readouts ("–" without one). */
+  public readout(_key: 'pressure' | 'flow' | 'weight'): string {
+    const v = this.state?.measured?.[_key];
+    if (!this.state?.started || typeof v !== 'number' || !Number.isFinite(v)) {
+      return '–';
+    }
+    return fmt(v);
+  }
+
+  /** The current step's setpoint for this quantity, e.g. "→ 3.0". */
+  public targetFor(_key: 'pressure' | 'flow'): string {
+    const target = this.state?.target;
+    if (!this.state?.started || this.state.finished || !target) {
+      return '';
+    }
+    // before the first drops the scale shows no flow: nothing to compare with
+    if (
+      _key === 'flow' &&
+      this.phases?.length &&
+      !((this.state.measured?.weight ?? 0) >= 0.5)
+    ) {
+      return '';
+    }
+    const v = target[_key];
+    return v !== null && v !== undefined && Number.isFinite(v) ? fmt(v) : '';
+  }
+
+  /** Visible conditions: what you can see and act on (no pump volume). */
+  private visibleConditions(): IDecentConditionState[] {
+    return (this.state?.conditions ?? []).filter(
+      (c) => c.kind !== 'volume' && c.kind !== 'target_weight',
+    );
+  }
+
+  /** "1.2 / 4 g · 9 / 60 s" – live progress towards each way the step ends. */
+  public conditionsLine(): string {
+    const parts: string[] = [];
+    for (const c of this.visibleConditions()) {
+      const cur =
+        c.current !== undefined && c.current !== null
+          ? (c.estimated ? '~' : '') + fmt(c.current)
+          : '–';
+      switch (c.kind) {
+        case 'time':
+          parts.push(
+            this.tr('DECENT_PROFILE.LINE_TIME', {
+              current: Math.floor(c.current ?? 0),
+              value: Math.round(c.value),
+            }),
+          );
+          break;
+        case 'weight':
+          parts.push(
+            this.tr('DECENT_PROFILE.LINE_WEIGHT', {
+              current: cur,
+              value: fmt(c.value),
+            }),
+          );
+          break;
+        case 'exit':
+          parts.push(
+            this.tr(
+              'DECENT_PROFILE.LINE_' +
+                c.type.toUpperCase() +
+                '_' +
+                c.condition.toUpperCase(),
+              { current: cur, value: fmt(c.value) },
+            ),
+          );
+          break;
+      }
+    }
+    return parts.join(' · ');
+  }
+
+  /** How close the step is to ending (0…1), by its nearest condition. */
+  public progress(): number {
+    let best = 0;
+    for (const c of this.visibleConditions()) {
+      if (
+        c.current === undefined ||
+        c.current === null ||
+        !(c.value > 0) ||
+        (c.kind === 'exit' && c.condition === 'under')
+      ) {
+        continue;
+      }
+      best = Math.max(best, Math.min(1, Math.max(0, c.current / c.value)));
+    }
+    return best;
+  }
+
+  public isWaiting(): boolean {
+    return this.visibleConditions().some((c) => c.waiting);
+  }
+
+  // "Next" button: tap moves on, long press explains what it does.
+  public showNextHint = false;
+  private pressTimer: ReturnType<typeof setTimeout> = undefined;
+  private hintTimer: ReturnType<typeof setTimeout> = undefined;
+  private longPressed = false;
+
+  public pressStart() {
+    this.longPressed = false;
+    clearTimeout(this.pressTimer);
+    this.pressTimer = setTimeout(() => {
+      this.longPressed = true;
+      this.showNextHint = true;
+      this.changeDetectorRef.detectChanges();
+      clearTimeout(this.hintTimer);
+      this.hintTimer = setTimeout(() => {
+        this.showNextHint = false;
+        this.changeDetectorRef.detectChanges();
+      }, 2500);
+    }, 450);
+  }
+
+  public pressEnd() {
+    clearTimeout(this.pressTimer);
+  }
+
+  public nextClicked() {
+    if (this.longPressed) {
+      this.longPressed = false;
+      return;
+    }
+    if (this.phases?.length) {
+      this.skipPhase.emit();
+    } else {
+      this.skipStep.emit();
+    }
+  }
+
+  // ---- hand phases ---------------------------------------------------------
+  private phaseOf(_step: number): number {
+    return (this.phases ?? []).findIndex((p) => p.steps.includes(_step));
+  }
+  public currentPhase(): number {
+    return this.phaseOf(this.state?.stepIndex ?? -1);
+  }
+  public phaseSteps(_ph: number): IDecentStep[] {
+    return (this.phases[_ph]?.steps ?? []).map((i) => this.profile.steps[i]);
+  }
+  public phaseName(_ph: number): string {
+    const ph = this.phases[_ph];
+    if (!ph) return '';
+    if (ph.kind === 'fill') return this.tr('DECENT_PROFILE.PHASE_FILL');
+    const steps = ph.steps.map((i) => this.profile.steps[i]);
+    // the unit everything else on screen uses
+    return (
+      ph.kind === 'rest' ? steps[0] : steps[steps.length - 1]
+    ).name.replace(/m[lL][/.]s\b/g, 'g/s');
+  }
+  /** "DE1 steps: Prefill · Fill · Compressing" (the current one in bold) */
+  public phaseStepNames(_ph: number): { name: string; current: boolean }[] {
+    return (this.phases[_ph]?.steps ?? []).map((i) => ({
+      name: this.profile.steps[i].name,
+      current: !!this.state?.started && i === this.state.stepIndex,
+    }));
+  }
+  public canExpand(_ph: number): boolean {
+    return (this.phases[_ph]?.steps.length ?? 0) > 1;
+  }
+  public toggleExpand(_ph: number, _ev?: Event) {
+    _ev?.stopPropagation();
+    if (!this.canExpand(_ph)) return;
+    this.expanded[_ph] = !this.expanded[_ph];
+    this.changeDetectorRef.detectChanges();
+  }
+  private noun(): string {
+    return this.tr(
+      this.machine?.control_noun === 'valve'
+        ? 'DECENT_PROFILE.PHASE_VALVE'
+        : 'DECENT_PROFILE.PHASE_PADDLE',
+    );
+  }
+  private fillExit(_ph: number): number | undefined {
+    const ph = this.phases[_ph];
+    const i = ph?.steps.find((k) => this.aims[k]?.exitIsTarget);
+    return i !== undefined ? this.aims[i].pressure : undefined;
+  }
+  private open(_flow: number): string {
+    const d = this.machine
+      ? describeDecentPosition(this.machine, _flow)
+      : { kind: 'fully' as const, fraction: 1 };
+    const how =
+      d.kind === 'fully'
+        ? this.tr('DECENT_PROFILE.PHASE_OPEN_FULLY')
+        : d.kind === 'little'
+          ? this.tr('DECENT_PROFILE.PHASE_OPEN_LITTLE')
+          : this.tr('DECENT_PROFILE.PHASE_OPEN_ABOUT', { position: d.label });
+    return this.tr('DECENT_PROFILE.PHASE_OPEN', { control: this.noun(), how });
+  }
+  public dial(_ph: number): number | undefined {
+    const ph = this.phases[_ph];
+    if (!ph || !this.machine) return undefined;
+    const flow = this.phaseOpenFlow(_ph);
+    if (flow === undefined) return undefined;
+    return describeDecentPosition(this.machine, flow).fraction;
+  }
+  /** flow the phase asks for before the cup can show it (fill / open) */
+  private phaseOpenFlow(_ph: number): number | undefined {
+    const ph = this.phases[_ph];
+    if (!ph || (ph.kind !== 'fill' && ph.kind !== 'open')) return undefined;
+    const steps = ph.steps.map((i) => this.profile.steps[i]);
+    if (steps.some((s) => s.pump === 'pressure')) return Infinity;
+    return Math.max(...steps.map((s) => s.flow));
+  }
+  public phaseAction(_ph: number): string {
+    const ph = this.phases[_ph];
+    if (!ph) return '';
+    const steps = ph.steps.map((i) => this.profile.steps[i]);
+    const cur =
+      this.state?.started && ph.steps.includes(this.state.stepIndex)
+        ? this.profile.steps[this.state.stepIndex]
+        : steps[0];
+    if (ph.kind === 'fill') {
+      return this.open(this.phaseOpenFlow(_ph));
+    }
+    if (ph.kind === 'open') {
+      const f = this.phaseOpenFlow(_ph);
+      const last = steps[steps.length - 1];
+      if (last.pump === 'flow') {
+        return this.tr('DECENT_PROFILE.PHASE_OPEN_THEN_FLOW', {
+          open: this.open(f),
+          flow: fmtT(last.flow),
+        });
+      }
+      const then = this.action(last);
+      return this.tr('DECENT_PROFILE.PHASE_OPEN_THEN', {
+        open: this.open(f),
+        then: then.charAt(0).toLowerCase() + then.slice(1),
+      });
+    }
+    if (ph.kind === 'rest') {
+      return this.tr('DECENT_PROFILE.PHASE_STOP_WATER');
+    }
+    const ci = this.profile.steps.indexOf(cur);
+    const aim = this.aims[ci];
+    if (aim?.exitIsTarget && cur.pump === 'pressure') {
+      return this.tr('DECENT_PROFILE.PHASE_RISE_CAPPED', {
+        pressure: fmtT(aim.pressure),
+        flow: fmtT(cur.limiter.value),
+      });
+    }
+    if (cur.transition === 'smooth') {
+      return this.rampText(ci);
+    }
+    return this.action(cur);
+  }
+
+  /**
+   * A smooth step ramps over its whole time limit on a DE1. Say what happens
+   * within the shot: "towards" when the shot ends (or moves on) first.
+   */
+  private rampText(_i: number): string {
+    const s = this.profile.steps[_i];
+    const isFlow = s.pump === 'flow';
+    const to = isFlow ? s.flow : s.pressure;
+    // where the ramp starts: the previous running step's target of the same kind
+    let from: number | undefined;
+    for (let j = _i - 1; j >= 0; j--) {
+      const p = this.profile.steps[j];
+      if (p.seconds > 0) {
+        from = p.pump === s.pump ? (isFlow ? p.flow : p.pressure) : undefined;
+        break;
+      }
+    }
+    const plan = this.state?.plan ?? [];
+    const k = plan.findIndex((p) => p.step === _i);
+    const now =
+      plan.length && this.state?.started
+        ? plan[0].startsAt + (this.state.stepElapsed ?? 0)
+        : 0;
+    const start = k >= 0 ? plan[k].startsAt : now;
+    const end =
+      k >= 0 && k + 1 < plan.length
+        ? plan[k + 1].startsAt
+        : now + (this.state?.finishEta ?? s.seconds);
+    const lasts = end - start;
+    // a running ramp starts where the shot really was (Adaptive starts from
+    // the measured flow): go by the target now
+    const targetNow =
+      this.state?.started && this.state.stepIndex === _i
+        ? isFlow
+          ? this.state.target?.flow
+          : this.state.target?.pressure
+        : undefined;
+    if (
+      targetNow !== undefined &&
+      targetNow !== null &&
+      Number.isFinite(targetNow)
+    ) {
+      from = targetNow;
+    }
+    const lower = from !== undefined && to < from;
+    const change = this.tr(
+      'DECENT_PROFILE.PHASE_' +
+        (lower ? 'LOWER' : 'RAISE') +
+        (isFlow ? '_FLOW' : '_PRESSURE'),
+    );
+    const value = fmtT(to) + (isFlow ? ' g/s' : ' bar');
+    const limit = decentSoftFlowLimit(s)
+      ? this.tr('DECENT_PROFILE.PHASE_LIMIT_SOFT', {
+          curve: describeDecentSoftCurve(this.translate, s),
+        })
+      : s.limiter?.value > 0
+        ? this.tr(
+            isFlow
+              ? 'DECENT_PROFILE.PHASE_LIMIT_BAR'
+              : 'DECENT_PROFILE.PHASE_LIMIT_FLOW',
+            { limit: fmtT(s.limiter.value) },
+          )
+        : '';
+    if (lasts < s.seconds - 0.5) {
+      return (
+        this.tr('DECENT_PROFILE.PHASE_RAMP_TOWARDS', { change, value }) + limit
+      );
+    }
+    return (
+      this.tr('DECENT_PROFILE.PHASE_RAMP_OVER', {
+        change,
+        value,
+        seconds: Math.round(s.seconds),
+      }) + limit
+    );
+  }
+  public phaseUntil(_ph: number, _live: boolean): string {
+    const ph = this.phases[_ph];
+    if (!ph) return '';
+    const steps = ph.steps.map((i) => this.profile.steps[i]);
+    const p = this.fillExit(_ph);
+    if (p !== undefined) {
+      const live =
+        _live && this.state?.measured?.pressure !== undefined
+          ? ' · ' + fmt(this.state.measured.pressure) + ' / ' + fmtT(p) + ' bar'
+          : '';
+      const cur = this.state?.started
+        ? this.profile.steps[this.state.stepIndex]
+        : undefined;
+      const max =
+        cur && ph.steps.includes(this.state.stepIndex)
+          ? cur.seconds
+          : steps[0].seconds;
+      return (
+        (ph.kind === 'fill'
+          ? this.tr('DECENT_PROFILE.PHASE_UNTIL_GAUGE', { pressure: fmtT(p) })
+          : this.tr('DECENT_PROFILE.PHASE_UNTIL_BAR_OR_TIME', {
+              pressure: fmtT(p),
+              seconds: Math.round(max),
+            })) + live
+      );
+    }
+    if (_live) return this.conditionsLine();
+    return this.until(steps[steps.length - 1]);
+  }
+  public phaseProgress(_ph: number): number {
+    const p = this.fillExit(_ph);
+    const m = this.state?.measured?.pressure;
+    if (p !== undefined && m !== undefined && p > 0)
+      return Math.max(0, Math.min(1, m / p));
+    return this.progress();
+  }
+  public phasePlan(): { ph: number; startsAt: number; current: boolean }[] {
+    const plan = this.state?.plan ?? [];
+    const seen = new Set<number>();
+    const out: { ph: number; startsAt: number; current: boolean }[] = [];
+    for (const p of plan) {
+      const ph = this.phaseOf(p.step);
+      if (ph < 0 || seen.has(ph)) continue;
+      seen.add(ph);
+      out.push({
+        ph,
+        startsAt: Math.round(p.startsAt),
+        current: !!this.state?.started && ph === this.currentPhase(),
+      });
+    }
+    return out;
+  }
+  public nextPhase(): { ph: number; eta?: number } | undefined {
+    const plan = this.state?.plan ?? [];
+    if (!plan.length) return undefined;
+    const cur = this.currentPhase();
+    const now = plan[0].startsAt + (this.state.stepElapsed ?? 0);
+    const n = plan.find(
+      (p) => this.phaseOf(p.step) !== cur && this.phaseOf(p.step) >= 0,
+    );
+    return n ? { ph: this.phaseOf(n.step), eta: n.startsAt - now } : undefined;
+  }
+  public isPhaseCueing(): boolean {
+    const n = this.nextPhase();
+    return (
+      this.cueLeadSeconds > 0 &&
+      n?.eta !== undefined &&
+      n.eta <= this.cueLeadSeconds
+    );
+  }
+  public dialPath(_f: number): { x: number; y: number } {
+    const a = Math.PI * (1 - Math.max(0, Math.min(1, _f)));
+    return { x: 17 + 13 * Math.cos(a), y: 18 - 13 * Math.sin(a) };
+  }
+
+  /** Highlight the countdown shortly before a step change (manual machines). */
+  public isCueing(): boolean {
+    const eta = this.state?.nextStepEta;
+    return (
+      this.cueLeadSeconds > 0 &&
+      eta !== undefined &&
+      eta !== null &&
+      eta <= this.cueLeadSeconds
+    );
+  }
+
+  public showPlan = false;
+
+  public togglePlan() {
+    this.showPlan = !this.showPlan;
+    this.changeDetectorRef.detectChanges();
+  }
+
+  /** What to do now / in a step, in plain words. */
+  public action(_step: IDecentStep): string {
+    return _step ? describeDecentStepAction(this.translate, _step) : '';
+  }
+
+  /** What ends the step: "until 4 g in the cup or 60 s at most". */
+  public until(_step: IDecentStep): string {
+    if (!_step) {
+      return '';
+    }
+    const steps = this.profile?.steps ?? [];
+    const lastRunnable = [...steps].reverse().find((s) => s.seconds > 0);
+    return describeDecentStepUntil(this.translate, _step, {
+      isLast: _step === lastRunnable,
+      stopWeight: this.profile?.target_weight,
+    });
+  }
+
+  public tap(_step: number, _what: IDecentHighlight['what']) {
+    if (_step !== undefined && _step >= 0) {
+      this.highlight.emit({ step: _step, what: _what });
+    }
+  }
+
+  public tapStop() {
+    this.highlight.emit({ what: 'stop' });
+  }
+
+  public nextStepIndex(): number {
+    return this.state?.plan?.[1]?.step ?? -1;
+  }
+
+  public planSteps(): {
+    step: IDecentStep;
+    index: number;
+    startsAt: number;
+    current: boolean;
+  }[] {
+    const plan = this.state?.plan ?? [];
+    return plan.map((p, i) => ({
+      index: p.step,
+      step: this.profile.steps[p.step],
+      startsAt: Math.round(p.startsAt),
+      current: i === 0 && !!this.state?.started,
+    }));
+  }
+
+  public roundEta(_seconds: number): number {
+    return Math.max(0, Math.round(_seconds));
+  }
+}
+
+function fmt(_n: number): string {
+  if (typeof _n !== 'number' || !Number.isFinite(_n)) {
+    return '–';
+  }
+  return (Math.round(_n * 10) / 10).toFixed(1);
+}
+
+/** Numbers in sentences: "3 bar", "8.6 bar" (no trailing ".0"). */
+function fmtT(_n: number): string {
+  const t = fmt(_n);
+  return t.endsWith('.0') ? t.slice(0, -2) : t;
+}
