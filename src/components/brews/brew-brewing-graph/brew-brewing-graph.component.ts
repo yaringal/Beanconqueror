@@ -5250,12 +5250,16 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Cues for following a profile by hand: a soft ding a few seconds before
-   * the next step (time to react), two lower dings when it is time to stop.
-   * The step panel shows what to do.
+   * Cues for following a profile by hand: a soft ding your reaction time
+   * (machine settings) before the next step – act on the ding and the change
+   * lands on time – or when a step comes sooner than predicted; two lower
+   * dings when it is time to stop. The step panel shows what to do.
    */
   private decentOnCue(_cue: IDecentCue) {
-    if (_cue.kind === 'upcoming') {
+    if (
+      _cue.kind === 'upcoming' ||
+      (_cue.kind === 'now' && _cue.unannounced === true)
+    ) {
       playDecentDing();
     } else if (_cue.kind === 'finished') {
       playDecentDoneDing();

@@ -20,6 +20,8 @@ export interface IDecentCue {
   /** index of the step the cue is about */
   stepIndex?: number;
   seconds?: number;
+  /** 'now' only: the step came without an 'upcoming' cue (it came early) */
+  unannounced?: boolean;
 }
 
 export interface IDecentLiveSessionOptions {
@@ -163,6 +165,8 @@ export class DecentProfileLiveSession {
   private latest: IDecentSample = {};
   private lastTraceRefresh = -1;
   private lastStepIndex = -1;
+  /** step the shot started in (no ding for it: the person pressed start) */
+  private firstStepIndex = -1;
   private lastFinished = false;
   private lastTickT: number = undefined;
   private cuedStep = -1;
@@ -322,11 +326,22 @@ export class DecentProfileLiveSession {
     return this.tracker.machine.control === 'manual';
   }
 
-  /** Seconds before a step change at which a person gets a cue. */
+  /**
+   * Seconds before a step change at which the panel shows the countdown –
+   * time to read what comes next and get ready.
+   */
   public get cueLeadSeconds(): number {
     return this.isManual
       ? Math.max(3, Math.ceil(this.tracker.machine.actuationDelay + 2))
       : 0;
+  }
+
+  /**
+   * Seconds before a step change at which the ding sounds: the person's
+   * reaction time (incl. valve), so acting on the ding lands on time.
+   */
+  public get dingLeadSeconds(): number {
+    return this.isManual ? Math.max(0, this.tracker.machine.actuationDelay) : 0;
   }
 
   public setColors(
@@ -466,6 +481,7 @@ export class DecentProfileLiveSession {
   public start() {
     this.tracker.start(0);
     this.lastStepIndex = -1;
+    this.firstStepIndex = -1;
     this.lastFinished = false;
     this.lastTickT = 0;
     this.cuedStep = -1;
@@ -517,6 +533,7 @@ export class DecentProfileLiveSession {
     this.tracker.reset();
     this.latest = {};
     this.lastStepIndex = -1;
+    this.firstStepIndex = -1;
     this.lastFinished = false;
     this.lastTickT = undefined;
     this.cuedStep = -1;
@@ -532,6 +549,8 @@ export class DecentProfileLiveSession {
   public skipStep() {
     const t = this.elapsed();
     this.publish(this.tracker.skipStep(t));
+    // the person moved on themselves: no ding for this step
+    this.cuedStep = this.state.stepIndex;
     this.afterStateChange(t, true);
   }
 
@@ -1080,6 +1099,9 @@ export class DecentProfileLiveSession {
       this.lastStepIndex = state.stepIndex;
       this.lastFinished = state.finished;
       this.options.onStepChange?.(state);
+      if (state.started && this.firstStepIndex < 0) {
+        this.firstStepIndex = state.stepIndex;
+      }
       if (state.started && this.isManual) {
         this.options.onCue?.(
           state.finished
@@ -1088,6 +1110,9 @@ export class DecentProfileLiveSession {
                 kind: 'now',
                 stepName: state.step?.name,
                 stepIndex: state.stepIndex,
+                unannounced:
+                  state.stepIndex !== this.firstStepIndex &&
+                  this.cuedStep !== state.stepIndex,
               },
         );
       }
@@ -1106,8 +1131,8 @@ export class DecentProfileLiveSession {
     const next = _state.stepIndex + 1;
     if (
       eta !== undefined &&
-      eta <= this.cueLeadSeconds &&
-      eta > 0.5 &&
+      eta <= this.dingLeadSeconds + 0.05 &&
+      eta > 0 &&
       this.cuedStep !== next &&
       _state.nextStep
     ) {

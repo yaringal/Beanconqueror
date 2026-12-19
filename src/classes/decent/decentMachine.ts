@@ -53,47 +53,70 @@ export const DECENT_MACHINE_PRESETS: IDecentMachinePreset[] = [
     label: 'DECENT_MACHINE.PRESET_LELIT_BIANCA',
     settings: {
       control: 'manual',
-      // Owners measure ~5.2–6.5 ml/s fully open (stock pump 10 bar ≈ 6.5,
-      // pump set to 9 bar ≈ 5.2); Lelit: 100–110 ml in 20 s at 10 bar.
+      // Fully open: ~6.5 ml/s at the stock 10 bar, ~5.2 with the pump at
+      // 9 bar (home-barista), 5.8 (175 ml in 30 s, home-barista), 6–7
+      // (Whole Latte Love); Lelit: 100–110 ml in 20 s at 10 bar.
       maxFlow: 6,
-      // As shipped the paddle closes to ~1.5 ml/s.
+      // As shipped the paddle closes to ~1.5 ml/s; 1/8 open measured 1.6.
       minFlow: 1.5,
+      // Lelit's factory pump setting (some dealers ship 11 bar).
       maxPressure: 10,
       fillVolume: 40,
       actuationDelay: 1,
     },
     source:
-      'home-barista.com owner measurements (5.2–6.5 ml/s fully open, ~1.5 ml/s closed) and Lelit’s statement of 100–110 ml in 20 s at 10 bar',
+      'home-barista.com owner measurements (5.2–6.5 g/s fully open, ~1.5 g/s closed), Whole Latte Love (6–7 g/s fully open), Lelit (100–110 ml in 20 s at 10 bar; pump set to 10 bar)',
   },
   {
     id: 'lelit_bianca_low_flow',
     label: 'DECENT_MACHINE.PRESET_LELIT_BIANCA_LOW_FLOW',
     settings: {
       control: 'manual',
-      // Bianca V3 Low Flow mode: 3 ml/s fully open, 1.6 ml/s half closed.
-      maxFlow: 3,
+      // Low Flow mode, paddle fully open: 3 ml/s measured on a Bianca with
+      // the pump turned down to 9 bar ("a bit more on a stock Bianca"),
+      // ~4 ml/s (coffeeblog.co.uk) – 3.5 for a stock 10 bar machine.
+      maxFlow: 3.5,
+      // Lowest measured value (paddle half closed).
       minFlow: 1.6,
       maxPressure: 10,
       fillVolume: 40,
       actuationDelay: 1,
     },
     source:
-      'home-barista.com Bianca V3 review: Low Flow mode 3 ml/s with the paddle fully open, 1.6 ml/s half closed',
+      'home-barista.com Bianca V3 review (Low Flow mode: 3 g/s fully open with the pump at 9 bar, 1.6 g/s half closed) and coffeeblog.co.uk (about 4 g/s)',
   },
   {
     id: 'e61_flow_control',
     label: 'DECENT_MACHINE.PRESET_E61_FLOW_CONTROL',
     settings: {
       control: 'manual',
-      // Most E61s restrict a rotary pump to ~12 ml/s with the gicleur.
+      // Rotary E61s measure ~11–13.6 ml/s fully open (home-barista owners,
+      // Whole Latte Love: 11 g/s stock); the gicleur limits it.
       maxFlow: 12,
-      minFlow: 1.5,
+      // An E61 flow control valve closes completely.
+      minFlow: 0,
       maxPressure: 9,
       fillVolume: 40,
       actuationDelay: 1,
     },
     source:
-      'home-barista.com: most E61 machines restrict the rotary pump to around 12 ml/s',
+      'home-barista.com owner measurements (11–13.6 g/s fully open, 0 g/s with the valve shut) and Whole Latte Love (11 g/s stock flow)',
+  },
+  {
+    id: 'e61_flow_control_vibe',
+    label: 'DECENT_MACHINE.PRESET_E61_FLOW_CONTROL_VIBE',
+    settings: {
+      control: 'manual',
+      // Vibration-pump E61s: ~7.5–8 ml/s stock (home-barista), Bezzera Aria
+      // spec 8.2 g/s.
+      maxFlow: 7.5,
+      minFlow: 0,
+      maxPressure: 9,
+      fillVolume: 40,
+      actuationDelay: 1,
+    },
+    source:
+      'home-barista.com (7.5–8 g/s stock, 0 g/s with the valve shut) and Bezzera’s specification for the Aria (8.2 g/s)',
   },
   {
     id: 'decent_de1',
@@ -107,7 +130,7 @@ export const DECENT_MACHINE_PRESETS: IDecentMachinePreset[] = [
       fillVolume: 40,
       actuationDelay: 0,
     },
-    source: 'D-Flow / A-Flow fill steps (8 ml/s)',
+    source: 'D-Flow / A-Flow fill steps (8 g/s)',
     previewOnly: true,
   },
 ];

@@ -2031,6 +2031,7 @@
         "PRESET_LELIT_BIANCA": "Lelit Bianca (paddle)",
         "PRESET_LELIT_BIANCA_LOW_FLOW": "Lelit Bianca V3 – Low Flow mode",
         "PRESET_E61_FLOW_CONTROL": "E61 with flow control (rotary pump)",
+        "PRESET_E61_FLOW_CONTROL_VIBE": "E61 with flow control (vibration pump)",
         "PRESET_DECENT_DE1": "Decent DE1"
     },
     "DFLOW_GUIDE": {

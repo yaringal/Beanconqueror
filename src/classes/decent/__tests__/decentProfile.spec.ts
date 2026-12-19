@@ -716,6 +716,43 @@ describe('DecentProfileLiveSession', () => {
     }
   });
 
+  it('dings the reaction time before a step change', () => {
+    for (const delay of [1, 2.5]) {
+      jasmine.clock().install();
+      try {
+        const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
+        let now = 0;
+        const etas: number[] = [];
+        const session: DecentProfileLiveSession = new DecentProfileLiveSession(
+          profile,
+          {
+            machine: { ...BIANCA.machine, actuationDelay: delay },
+            simulate: true,
+            getElapsedSeconds: () => now,
+            onCue: (_cue) => {
+              if (_cue.kind === 'upcoming') {
+                etas.push(session.state.nextStepEta ?? -1);
+              }
+            },
+          },
+        );
+        session.start();
+        for (let i = 0; i < 300; i++) {
+          now += 0.1;
+          jasmine.clock().tick(100);
+        }
+        expect(etas.length).toBeGreaterThan(0);
+        for (const eta of etas) {
+          expect(eta).toBeLessThanOrEqual(delay + 0.05);
+          expect(eta).toBeGreaterThan(delay - 0.35);
+        }
+        session.destroy();
+      } finally {
+        jasmine.clock().uninstall();
+      }
+    }
+  });
+
   it('highlights the lines behind a tapped instruction, briefly', () => {
     jasmine.clock().install();
     try {

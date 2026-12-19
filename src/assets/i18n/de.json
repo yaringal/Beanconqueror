@@ -2031,6 +2031,7 @@
         "PRESET_LELIT_BIANCA": "Lelit Bianca (Paddel)",
         "PRESET_LELIT_BIANCA_LOW_FLOW": "Lelit Bianca V3 – Low-Flow-Modus",
         "PRESET_E61_FLOW_CONTROL": "E61 mit Flow-Control (Rotationspumpe)",
+        "PRESET_E61_FLOW_CONTROL_VIBE": "E61 mit Flow-Control (Vibrationspumpe)",
         "PRESET_DECENT_DE1": "Decent DE1"
     },
     "DFLOW_GUIDE": {

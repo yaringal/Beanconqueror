@@ -20,8 +20,10 @@ using Beanconqueror with a smart scale and/or a pressure sensor:
 - **During the shot** your measured lines draw over the idealised shot from
   left to right. A panel tells you what to do now (“Hold 3 bar”), how the
   step ends (“0.5 / 4 g in the cup”), what comes next and when (“In 6 s:
-  Pouring – Keep 1.7 g/s”), and when to stop. A soft ding sounds a few
-  seconds before you need to act, allowing for your reaction time.
+  Pouring – Keep 1.7 g/s”), and when to stop. The "In n s" line lights
+  up a few seconds ahead so you can get ready, and a soft ding sounds your
+  reaction time before the change: act on the ding and the change lands on
+  time.
 - **The prediction adapts**: a simple hydraulic model of your machine and the
   puck predicts when each step will end; when the shot runs differently, the
   grey lines ahead bend smoothly towards the new expectation.
@@ -52,7 +54,7 @@ machine – you do.
 | <img src="images/decent-profiles/6-choose-profile.png" alt="Choose the profile" width="260"> | **5. Choose it.** Select the profile and tap **Choose**. |
 | <img src="images/decent-profiles/7-before-shot.png" alt="Before the shot" width="260"> | **6. Read the plan.** The chart shows the idealised shot; below it, every step with its expected start time. Tap a step to highlight its lines. |
 | <img src="images/decent-profiles/8-infusing.png" alt="During the shot" width="260"> | **7. Pull the shot.** Tap ▶ next to *Time* together with opening the valve. Follow the panel; the measured lines replace the grey ones. |
-| <img src="images/decent-profiles/9-pouring.png" alt="Pouring" width="260"> | **8. Act on the cue.** When the “In n s” line lights up (and the ding sounds), make the change; tap **Next** only if you want to move on early. Stop at the stop weight. |
+| <img src="images/decent-profiles/9-pouring.png" alt="Pouring" width="260"> | **8. Act on the cue.** The “In n s” line lights up a few seconds ahead – get ready; make the change on the ding; tap **Next** only if you want to move on early. Stop at the stop weight. |
 | <img src="images/decent-profiles/10-saved-brew.png" alt="Saved brew" width="260"> | **9. Save.** The brew keeps the profile: it is shown in the brew's details and when you edit it. Pre-infusion and first-drip times are filled in for you. |
 
 **Your machine** (once): Methods → your espresso machine → ⋮ → **Edit** →
@@ -93,9 +95,11 @@ measures it. Weight is what lands in the cup.
   de1app / visualizer.coffee, or a legacy `.tcl`) or tap **Create D-Flow
   profile**. Profiles also appear in the Graphs section (Settings → show
   graph section).
-- **Preparation (machine) → edit → "Following Decent profiles"**: machine
-  preset (Lelit Bianca, Bianca V3 Low Flow, E61 with flow control) and
-  values used to estimate what no sensor measures. Beanconqueror does not
+- **Methods (bottom bar) → your machine → ⋮ → Edit → "Following Decent profiles"**
+  (espresso methods only): machine preset (Lelit Bianca, Bianca V3 Low
+  Flow, E61 with flow control – rotary or vibration pump), your reaction
+  time and the values used to estimate what no sensor measures – see
+  [Machine settings](#machine-settings-reaction-time-flow-pressure). Beanconqueror does not
   drive a machine: a person always follows the profile by hand. (A DE1
   preset is used internally only.)
 
@@ -150,10 +154,11 @@ on the shot model's estimate otherwise:
 5. **Reaction time.** A
    step's measured pressure/flow exit waits `actuationDelay` seconds after
    the step starts (the person has not reacted yet), and the model assumes
-   the new target is applied after that delay. Cues are given
-   `max(3, delay + 2)` seconds before a predicted step change: a soft ding
-   and the "In n s: …" line in the panel lights up. Two lower dings mean
-   stop.
+   the new target is applied after that delay. The "In n s: …" line in the
+   panel lights up `max(3, delay + 2)` seconds before a predicted step
+   change (time to get ready); a soft ding sounds `delay` seconds before it
+   (act now), or when a step comes sooner than predicted. Two lower dings
+   mean stop.
 6. **No exits at the very instant a step starts** (pressure/flow), since
    nothing has moved yet. Consecutive exits still cascade one per tick
    (0.1 s), which Gagné's adaptive scan relies on.
@@ -254,16 +259,52 @@ measures it; it only backs up the other exits. Pre-infusion time (when the
 pour starts) and first drip time (first drops on the scale) are filled in
 automatically.
 
-## Machine presets
+## Machine settings (reaction time, flow, pressure)
 
-| Preset | Max flow | Min flow | Max pressure | Source |
+Beanconqueror uses a few facts about your machine to predict when each step
+starts and to estimate what no sensor measures. They are stored on the
+machine (the preparation method), so they apply to every brew made with it.
+
+**Where to find them**
+
+1. Tap **Methods** in the bottom bar.
+2. On your machine, tap **⋮ → Edit**. (The settings appear when editing,
+   not when first adding a method.)
+3. Scroll down to **Following Decent profiles**, just above Notes.
+4. Pick the **Machine** preset closest to yours, then adjust any value and
+   save.
+
+If the section is missing, set the method's **Style** (near the top of the
+same screen) to **Espresso** – the settings only apply to espresso methods.
+
+![Machine settings](images/decent-profiles/machine-settings.png)
+
+| Setting | What it means | How to measure it |
+| --- | --- | --- |
+| Machine | Preset that fills in the values below (see the table). | – |
+| Flow, flow control fully open (g/s) | Water flow with nothing in the group and the paddle / valve fully open ("water debit"). | Run the group into a cup on a scale for 20 s, paddle fully open; divide grams by 20. |
+| Flow, flow control closed (g/s) | Flow with the paddle / valve as far closed as it goes. For information. | Same, paddle closed. |
+| Maximum pump pressure / OPV (bar) | The highest pressure your pump delivers. | Gauge reading with a blind basket. |
+| Water before pressure builds (ml) | Headspace above the puck plus the group's dead volume: water that goes in before the gauge starts to rise. | Learned automatically from shots with a pressure sensor ("Measured with your pressure sensor: … ml"; tap **Forget** to reset it). |
+| Your reaction time incl. valve (s) | Time from a cue (the ding, "In 1 s: …") to the machine actually changing: you hearing it and moving the paddle, plus the valve and puck responding. The ding sounds this much before each step change, so acting on it lands on time. | Start with 1 s. If steps keep starting late, raise it; if you're early, lower it. |
+
+**Presets and where the numbers come from** (water: 1 ml ≈ 1 g)
+
+| Preset | Fully open | Closed | Max pressure | Sources |
 | --- | --- | --- | --- | --- |
-| Lelit Bianca (paddle) | 6 ml/s | 1.5 ml/s | 10 bar | home-barista.com owners: 5.2–6.5 ml/s fully open, ~1.5 ml/s closed; Lelit: 100–110 ml in 20 s at 10 bar |
-| Bianca V3 Low Flow | 3 ml/s | 1.6 ml/s | 10 bar | home-barista.com V3 review |
-| E61 with flow control | 12 ml/s | 1.5 ml/s | 9 bar | home-barista.com: E61 gicleur ≈ 12 ml/s |
-| Decent DE1 (preview only) | 8 ml/s | 0 | 12 bar | D-Flow / A-Flow fill flow |
+| Lelit Bianca (paddle) | 6 g/s | 1.5 g/s | 10 bar | Owners on home-barista.com: ~6.5 g/s fully open at the stock 10 bar, ~5.2 with the pump turned down to 9 bar, 5.8 (175 g in 30 s), ~1.5 closed as shipped; Whole Latte Love: 6–7 g/s; Lelit: 100–110 ml in 20 s at 10 bar, pump set to 10 bar at the factory (some dealers ship 11). |
+| Lelit Bianca V3 – Low Flow mode | 3.5 g/s | 1.6 g/s | 10 bar | home-barista.com Bianca V3 review: 3 g/s fully open with the pump at 9 bar ("a bit more on a stock Bianca"), 1.6 g/s half closed; coffeeblog.co.uk: about 4 g/s. |
+| E61 with flow control (rotary pump) | 12 g/s | 0 | 9 bar | Owners on home-barista.com: 11–13.6 g/s fully open; the valve shuts to 0. Whole Latte Love: 11 g/s stock. |
+| E61 with flow control (vibration pump) | 7.5 g/s | 0 | 9 bar | home-barista.com: 7.5–8 g/s stock; Bezzera's specification for the Aria: 8.2 g/s. |
+| Decent DE1 (previews only) | 8 g/s | 0 | 12 bar | D-Flow / A-Flow fill flow. Not offered for your machines. |
 
-Fill volume (40 ml) and actuation delay (1 s by hand) are defaults to adjust.
+Water before pressure builds (40 ml) and reaction time (1 s) are the same
+starting values for every preset. Measurements of either vary too much from
+machine to machine and person to person to quote one figure: lab studies put
+the time to react to a sound at about 0.15–0.2 s, but moving a paddle and the
+valve and puck responding take longer, so 1 s is a starting point to adjust.
+Machines differ (pump setting, gicleur, paddle calibration), so measuring
+your own fully-open flow is worth the 20 seconds.
 
 ## D-Flow guidance
 
