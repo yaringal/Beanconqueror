@@ -192,7 +192,7 @@
   @if (decentSession && isDetail === false && brewComponent?.maximizeFlowGraphIsShown !== true) {
     <decent-profile-live-panel class="decent-panel" [profile]="decentSession.profile" [state]="decentState"
                                [stateChanges]="decentSession.stateChanged" [colors]="decentColors"
-                               [simulated]="decentSession.simulate" [cueLeadSeconds]="decentSession.cueLeadSeconds"
+                               [simulated]="decentSession.simulate" [cueLeadSeconds]="decentSession.cueLeadSeconds" [startNote]="decentStartNote()"
                                (skipStep)="decentSkipStep()" (highlight)="decentHighlight($event)"></decent-profile-live-panel>
   }
   <div class="decent-chart" style="width:100%;height:100%;" #canvaContainer>

@@ -2013,6 +2013,8 @@
         "BUILTIN_FOR_EXTRACTAMUNDO": "light roasts, fast low-pressure shot",
         "BUILTIN_FOR_ALLONGE": "light roasts, long and fruity",
         "BUILTIN_FOR_LONDINIUM": "medium to dark roasts, lever style",
+        "AUTO_START_ON": "The timer starts by itself when pressure reaches {{bar}} bar (Settings → Pressure device). Pressure only rises once water has filled the space above the puck, so the timer starts a few seconds after you open the valve and the Filling step will be short.",
+        "AUTO_START_TIP": "Tip: the timer can start by itself when pressure passes a threshold – Settings → Pressure device → “Start timer with predefined pressure”. It then starts after the fill (pressure only rises once the space above the puck is full), so the Filling step will be short.",
         "SIM_STOPPED_SENSOR_CONNECTED": "Scale or pressure sensor connected – the simulated shot was cleared. Press start for a real shot.",
         "CONTINUE_WHEN_ANY": "whichever comes first"
     },

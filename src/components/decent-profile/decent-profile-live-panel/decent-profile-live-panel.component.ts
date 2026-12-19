@@ -51,6 +51,8 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
   @Input() public stateChanges: Observable<IDecentTrackerState>;
   /** Sensor values are simulated (no scale / pressure sensor connected). */
   @Input() public simulated = false;
+  /** Note shown before the shot (e.g. how the timer starts). */
+  @Input() public startNote = '';
   /** Seconds before a step change at which the countdown is highlighted. */
   @Input() public cueLeadSeconds = 0;
   /** Colours of the chart lines, so numbers and lines match. */

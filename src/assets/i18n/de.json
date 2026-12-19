@@ -2013,6 +2013,8 @@
         "BUILTIN_FOR_EXTRACTAMUNDO": "helle Röstungen, schneller Shot mit wenig Druck",
         "BUILTIN_FOR_ALLONGE": "helle Röstungen, lang und fruchtig",
         "BUILTIN_FOR_LONDINIUM": "mittlere bis dunkle Röstungen, Hebel-Stil",
+        "AUTO_START_ON": "Die Zeit startet von selbst, sobald der Druck {{bar}} bar erreicht (Einstellungen → Druck Geräte). Der Druck steigt erst, wenn der Raum über dem Puck mit Wasser gefüllt ist – die Zeit startet also einige Sekunden nach dem Öffnen und der Füll-Schritt ist kurz.",
+        "AUTO_START_TIP": "Tipp: Die Zeit kann von selbst starten, wenn der Druck einen Schwellenwert überschreitet – Einstellungen → Druck Geräte → „Zeit starten ab bestimmten Druck?“. Sie startet dann nach dem Füllen (der Druck steigt erst, wenn der Raum über dem Puck voll ist), der Füll-Schritt ist also kurz.",
         "SIM_STOPPED_SENSOR_CONNECTED": "Waage oder Drucksensor verbunden – der simulierte Bezug wurde verworfen. Drücke Start für einen echten Bezug.",
         "CONTINUE_WHEN_ANY": "was zuerst eintritt"
     },

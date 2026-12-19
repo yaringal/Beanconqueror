@@ -5250,6 +5250,28 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   }
 
   /**
+   * Before the shot: how the timer will start. With "Start timer with
+   * predefined pressure" on, it starts at the threshold – after the fill,
+   * because pressure only rises once the space above the puck is full, so the
+   * profile's Filling step will be short. Without it, a pressure sensor user
+   * gets a pointer to the setting. Nothing without a pressure sensor.
+   */
+  public decentStartNote(): string {
+    if (!this.pressureDeviceConnected()) {
+      // without a pressure sensor the timer can only be started by hand
+      return '';
+    }
+    if (this.settings?.pressure_threshold_active) {
+      return String(
+        this.translate.instant('DECENT_PROFILE.AUTO_START_ON', {
+          bar: Number(this.settings.pressure_threshold_bar || 0).toFixed(1),
+        }),
+      );
+    }
+    return String(this.translate.instant('DECENT_PROFILE.AUTO_START_TIP'));
+  }
+
+  /**
    * Cues for following a profile by hand: a soft ding your reaction time
    * (machine settings) before the next step – act on the ding and the change
    * lands on time – or when a step comes sooner than predicted; two lower

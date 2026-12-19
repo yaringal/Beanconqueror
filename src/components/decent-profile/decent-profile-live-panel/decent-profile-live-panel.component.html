@@ -30,6 +30,9 @@
           }
         </div>
         <ng-container *ngTemplateOutlet="planList"></ng-container>
+        @if (startNote) {
+          <div class="start-note">{{ startNote }}</div>
+        }
       } @else if (state.finished) {
         <div class="head">
           <span class="name">

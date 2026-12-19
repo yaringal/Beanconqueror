@@ -54,7 +54,7 @@ machine – you do.
 | <img src="images/decent-profiles/5-dflow-editor.png?v=2" alt="D-Flow editor with preview" width="260"> | **Optional: tune D-Flow.** Slide between *chocolate & body* and *fruit & clarity*, pick a preset, or set the dials. The preview is the profile's simulated shot. Each step lists what to do and when to go on (“Go to the next step when …”). |
 | <img src="images/decent-profiles/6-choose-profile.png?v=2" alt="Choose the profile" width="260"> | **5. Choose it.** Select the profile and tap **Choose**. |
 | <img src="images/decent-profiles/7-before-shot.png?v=2" alt="Before the shot" width="260"> | **6. Read the plan.** The chart shows the idealised shot; the first step's target is bold. Below it, every step with its expected start time. Tap a step to highlight its lines. |
-| <img src="images/decent-profiles/8-infusing.png?v=2" alt="During the shot" width="260"> | **7. Pull the shot.** Tap ▶ next to *Time* together with opening the valve. Follow the panel and steer so your line runs through the **ring** on the bold target; the readout repeats it (“○ target 3.0”). The measured lines replace the grey ones. |
+| <img src="images/decent-profiles/8-infusing.png?v=2" alt="During the shot" width="260"> | **7. Pull the shot.** Tap ▶ next to *Time* together with opening the valve (or let a pressure sensor start it – see [Starting the timer automatically](#starting-the-timer-automatically-pressure-sensor)). Follow the panel and steer so your line runs through the **ring** on the bold target; the readout repeats it (“○ target 3.0”). The measured lines replace the grey ones. |
 | <img src="images/decent-profiles/9-pouring.png?v=2" alt="Pouring" width="260"> | **8. Act on the cue.** The “In n s” line lights up a few seconds ahead – get ready; make the change on the ding; tap **Next** only if you want to move on early. Stop at the stop weight. |
 | <img src="images/decent-profiles/10-saved-brew.png?v=2" alt="Saved brew" width="260"> | **9. Save.** The brew keeps the profile: it is shown in the brew's details and when you edit it, and **Repeat** follows it again. Pre-infusion, first-drip time and the beverage quantity (“out”) are filled in for you. |
 
@@ -67,6 +67,27 @@ reaction time – see [Machine settings](#machine-settings-reaction-time-flow-pr
 Turn the phone or tablet sideways for a side-by-side layout:
 
 <img src="images/decent-profiles/12-landscape.png?v=2" alt="Landscape layout" width="520">
+
+## Starting the timer automatically (pressure sensor)
+
+With a pressure sensor you don't have to tap ▶: **☰ → Settings → Pressure
+device → "Start timer with predefined pressure"**, then set **Threshold
+pressure** (default 0.5 bar). The timer – and the profile with it – starts
+by itself when the sensor reads that pressure.
+
+Pressure only rises once water has filled the space above the puck, so the
+timer starts a few seconds after you open the valve (about 6 s for D-Flow's
+fill). The profile's **Filling** step is then short – often it moves on to
+the next step almost at once, because the pressure is already near its "next
+at" value – and the chart and brew time start from that moment rather than
+from opening the valve. Everything after it is followed as usual. A low
+threshold (0.1–0.5 bar) keeps the gap smallest.
+
+With a pressure sensor connected, the panel says this before the shot: when
+the setting is on it shows the threshold; when it is off it points to the
+setting.
+
+<img src="images/decent-profiles/13-auto-start.png?v=2" alt="Before the shot: the timer starts at 0.5 bar" width="260">
 
 ## Reading the chart
 
