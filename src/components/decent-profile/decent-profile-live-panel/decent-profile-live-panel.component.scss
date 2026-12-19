@@ -308,3 +308,14 @@
 }
 
 .advice-taste { margin-top: 4px; font-size: 12px; color: #6f6f6f; }
+
+/* tells the person the steps line expands; turns down when open */
+.de1-steps .chevron {
+  display: inline-block;
+  margin-left: 4px;
+  font-weight: bold;
+  transition: transform 0.15s;
+  &.open {
+    transform: rotate(90deg);
+  }
+}

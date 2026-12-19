@@ -285,9 +285,14 @@ export class DecentProfileTracker {
    * – LRv3: about 32 s (30–35); Gentle and sweet: about 35 s (the mellower,
    *   sweeter of its two styles).
    */
-  private static dialTarget(
-    _profile: IDecentProfile,
-  ): { metric: 'peak' | 'endFlow' | 'finish'; value: number } | undefined {
+  private static dialTarget(_profile: IDecentProfile):
+    | {
+        metric: 'peak' | 'endFlow' | 'finish';
+        value: number;
+        /** a peak counts from this step on (the pour, not the fill) */
+        fromStep?: number;
+      }
+    | undefined {
     const id = decentDialInId(_profile);
     const limitOf = () =>
       Math.max(
@@ -297,16 +302,28 @@ export class DecentProfileTracker {
     switch (id) {
       case 'dflow':
         return _profile.steps[2]?.limiter?.value > 0
-          ? { metric: 'peak', value: 0.98 * _profile.steps[2].limiter.value }
+          ? {
+              metric: 'peak',
+              value: 0.98 * _profile.steps[2].limiter.value,
+              fromStep: 2,
+            }
           : undefined;
       case 'allonge':
         return { metric: 'peak', value: 0.98 * (limitOf() || 8.6) };
-      case 'adaptive':
+      case 'adaptive': {
+        // the pour's peak: from Pressurize (the first high-pressure step)
+        const pour = (_profile.steps || []).findIndex(
+          (st) => st.pump === 'pressure' && st.pressure >= 6,
+        );
         return {
           metric: 'peak',
           value: Math.min(8.5, 0.98 * (limitOf() || 9)),
+          fromStep: pour >= 0 ? pour : undefined,
         };
+      }
       case 'milky':
+        // the guide's 6–9 bar peak is the end of the fast fill: a real
+        // Milky shot peaks at 7 bar there, then pours at ~2 bar
         return { metric: 'peak', value: 7.5 };
       case 'extractamundo':
         // the bottom of the guide's 2.5–4 g/s: with a puck that barely
@@ -363,10 +380,18 @@ export class DecentProfileTracker {
           ? tail.reduce((a, c) => a + c.flow, 0) / tail.length
           : 0;
       }
-      // the peak once the first drops are in the cup (not the fill's jump)
+      // the peak once the first drops are in the cup (not the fill's jump),
+      // and from the pour step on where the target names one
+      const from =
+        target.fromStep !== undefined
+          ? (pred.events.find((e) => e.toStep >= target.fromStep)?.t ??
+            Infinity)
+          : 0;
       return Math.max(
         0,
-        ...curve.filter((c) => c.weight >= 0.5).map((c) => c.pressure),
+        ...curve
+          .filter((c) => c.weight >= 0.5 && c.t >= from)
+          .map((c) => c.pressure),
       );
     };
     // a finer grind (higher resistance) raises the peak and the shot time
@@ -496,7 +521,11 @@ export class DecentProfileTracker {
       while (!this.finished && guard < MAX_STEP_ADVANCES_PER_UPDATE) {
         guard++;
         const reason = this.checkStepEnd(_t);
-        if (!reason) {
+        if (
+          !reason ||
+          (reason === 'time' &&
+            DecentProfileTracker.holdsForWeight(this.profile, this.stepIndex))
+        ) {
           break;
         }
         this.advance(_t, reason);
@@ -818,8 +847,29 @@ export class DecentProfileTracker {
       m.control === 'manual' &&
       m.actuationDelay > 0 &&
       this.started &&
-      _t - this.stepStart < m.actuationDelay
+      _t - this.stepStart < m.actuationDelay &&
+      DecentProfileTracker.asksNewAction(this.steps, this.stepIndex)
     );
+  }
+
+  /**
+   * The step asks the person for something else than the step before it –
+   * only then do its measured exits wait while they react. A step doing the
+   * same (Adaptive's Prefill → Fill, both 8 ml/s) needs no reaction.
+   */
+  private static asksNewAction(_steps: IDecentStep[], _index: number) {
+    const step = _steps[_index];
+    let k = _index - 1;
+    while (k >= 0 && !(_steps[k].seconds > 0)) {
+      k--;
+    }
+    const prev = k >= 0 ? _steps[k] : undefined;
+    if (!prev || !step || prev.pump !== step.pump) {
+      return true;
+    }
+    const target = (st: IDecentStep) =>
+      st.pump === 'pressure' ? st.pressure : st.flow;
+    return Math.abs(target(prev) - target(step)) > 0.3;
   }
 
   private checkStepEnd(_t: number): DecentStepEndReason | undefined {
@@ -835,7 +885,8 @@ export class DecentProfileTracker {
     const holdExit =
       !!step.exit &&
       (_t - this.stepStart <= 0 ||
-        (this.inActuationGrace(_t) && !exitValue.estimated));
+        (this.inActuationGrace(_t) && !exitValue.estimated) ||
+        DecentProfileTracker.spinningUpUnder(step, this.model, exitValue));
     const reason = DecentProfileTracker.evaluateStepEnd(
       step,
       _t - this.stepStart,
@@ -1092,6 +1143,51 @@ export class DecentProfileTracker {
     return next >= 0 ? this.steps[next] : undefined;
   }
 
+  /**
+   * A shot with a stop weight ends at that weight, not when the time of its
+   * last step runs out: that step carries on (at its final target) until
+   * the cup reaches the stop weight – measured, or estimated without a
+   * scale. On a DE1 with a scale that is how these shots end in practice:
+   * "Flow profile for milky drinks" holds 1.2 ml/s for 30 s, and shots
+   * shared on visualizer.coffee reach its 36 g in 21–31 s, well before the
+   * hold runs out. Only the time gives way: the step's exits still end the
+   * shot, a last step that pours nothing (Blooming's 1 s "reset
+   * temperature" at 0 ml/s) ends it as on the machine, and tapping "Next"
+   * ends it too.
+   */
+  private static holdsForWeight(
+    _profile: IDecentProfile,
+    _index: number,
+  ): boolean {
+    const steps = _profile.steps || [];
+    const step = steps[_index];
+    const pours =
+      step?.pump === 'pressure' ? step.pressure > 0 : step?.flow > 0;
+    return (
+      _profile.target_weight > 0 &&
+      step?.seconds > 0 &&
+      pours &&
+      DecentProfileTracker.firstRunnable(steps, _index + 1) < 0
+    );
+  }
+
+  /**
+   * An estimated "flow under" exit while the pump is still speeding up: the
+   * flow is rising, not falling below the value – it can't fire yet.
+   */
+  private static spinningUpUnder(
+    _step: IDecentStep,
+    _model: DecentShotModel,
+    _flow: { estimated: boolean } | undefined,
+  ): boolean {
+    return (
+      _step.exit?.type === 'flow' &&
+      _step.exit.condition === 'under' &&
+      !!_flow?.estimated &&
+      _model.isSpinningUp()
+    );
+  }
+
   private static firstRunnable(_steps: IDecentStep[], _from: number): number {
     for (let i = _from; i < (_steps?.length || 0); i++) {
       if (_steps[i].seconds > 0) {
@@ -1169,14 +1265,26 @@ export class DecentProfileTracker {
         push({ ...target }, i);
       }
       const grace =
-        t - start <= 0 || (manual && t - start < m.machine.actuationDelay);
-      const flow = m.machineFlow().value;
-      const reason = DecentProfileTracker.evaluateStepEnd(step, t - start, {
+        t - start <= 0 ||
+        (manual &&
+          t - start < m.machine.actuationDelay &&
+          DecentProfileTracker.asksNewAction(steps, i));
+      const machineFlow = m.machineFlow();
+      const flow = DecentProfileTracker.spinningUpUnder(step, m, machineFlow)
+        ? undefined
+        : machineFlow.value;
+      let reason = DecentProfileTracker.evaluateStepEnd(step, t - start, {
         pressure: grace ? undefined : m.state.pressure,
         flow: grace ? undefined : flow,
         weight: m.state.weight,
         stepVolume: m.state.stepPumped,
       });
+      if (
+        reason === 'time' &&
+        DecentProfileTracker.holdsForWeight(_profile, i)
+      ) {
+        reason = undefined;
+      }
       if (reason) {
         if (target) {
           push({ ...target }, i);

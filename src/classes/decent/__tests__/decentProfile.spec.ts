@@ -332,9 +332,10 @@ describe('DecentProfileTracker', () => {
     let state = feed(tracker, 0, 9, () => ({ weight: 0, flow: 0 }));
     expect(state.step.name).toBe('Infusing');
     expect(tracker.transitions[0].reason).toBe('estimated');
-    // 40 ml headspace at 8 ml/s, then pressure builds
-    expect(tracker.transitions[0].t).toBeGreaterThan(4.5);
-    expect(tracker.transitions[0].t).toBeLessThan(8);
+    // the headspace fills, then the pressure builds to 1.5 bar – a real
+    // DE1 passes 1.5 bar after ~4.5 s filling at 8 ml/s
+    expect(tracker.transitions[0].t).toBeGreaterThan(3.5);
+    expect(tracker.transitions[0].t).toBeLessThan(6);
     state = feed(tracker, 9.1, 22, (t) => ({
       weight: Math.max(0, (t - 10) * 0.6),
       flow: t > 10 ? 0.6 : 0,
@@ -409,8 +410,8 @@ describe('DecentProfileTracker', () => {
     tracker.start(0);
     feed(tracker, 0, 5, () => ({}));
     expect(tracker.transitions[0].reason).toBe('estimated');
-    // 24 ml at the DE1's 8 ml/s fill flow
-    expect(tracker.transitions[0].t).toBeCloseTo(3, 0);
+    // 24 ml at the DE1's 8 ml/s fill flow, the pump spinning up over ~1.3 s
+    expect(tracker.transitions[0].t).toBeCloseTo(4.3, 0);
   });
 
   it('gives a person time to react on manual machines', () => {
@@ -438,8 +439,10 @@ describe('DecentProfileTracker', () => {
     });
     tracker.start(0);
     feed(tracker, 0, 7, (t) => ({ pressure: t < 4 ? 0 : 2 }));
-    // pressure appeared after 4 s at 8 ml/s
-    expect(tracker.getObservedFillVolume()).toBeCloseTo(32, -1);
+    // pressure appeared after 4 s: ~22 ml pumped (8 ml/s, spinning up over
+    // ~1.3 s), less the ~6.7 ml the air above the puck takes at 2 bar
+    expect(tracker.getObservedFillVolume()).toBeGreaterThan(13);
+    expect(tracker.getObservedFillVolume()).toBeLessThan(18);
   });
 
   it('ramps smooth transitions over the step time', () => {
@@ -513,9 +516,12 @@ describe('DecentProfileTracker', () => {
     const last = de1.points[de1.points.length - 1];
     expect(last.pressureLimit).toBe(8.5);
     expect(last.estWeight).toBeGreaterThanOrEqual(49.9);
-    // a Bianca fills slower (6 ml/s): everything comes later
+    // a Bianca pumps slower (6 ml/s) into a smaller headspace: its fill ends
+    // about as soon (a real Bianca opened fully builds 0.5 bar after 4.4 s)
     const bianca = DecentProfileTracker.buildPrediction(profile, BIANCA);
-    expect(bianca.events[0].t).toBeGreaterThan(de1.events[0].t + 1);
+    expect(bianca.events[0].t).toBeGreaterThan(4);
+    expect(bianca.events[0].t).toBeLessThan(7);
+    expect(Math.abs(bianca.events[0].t - de1.events[0].t)).toBeLessThan(1.5);
   });
 
   it('keeps the predicted pour start stable while the shot runs', () => {
@@ -549,6 +555,106 @@ describe('DecentProfileTracker', () => {
 });
 
 describe('DecentProfileLiveSession', () => {
+  const builtIn = (_id: string) => {
+    const e = BUILT_IN_DECENT_PROFILES.find((x) => x.id === _id);
+    const p = DecentProfileParser.parseText(e.tcl);
+    p.builtin_id = e.id;
+    return p;
+  };
+  const seconds = (_x: Date) =>
+    (_x.getTime() - DecentProfileLiveSession.dayStart()) / 1000;
+
+  it('keeps the time axis from shrinking during a shot, and resets it', () => {
+    let now = 0;
+    const session = new DecentProfileLiveSession(builtIn('rao-allonge'), {
+      ...BIANCA,
+      simulate: true,
+      getElapsedSeconds: () => now,
+    });
+    const internal = session as unknown as { tick: () => void };
+    session.refresh();
+    const idle = session.xEnd;
+    session.tracker.start(0);
+    let last = 0;
+    for (; now <= 40; now = Math.round((now + 0.25) * 100) / 100) {
+      internal.tick();
+      expect(session.xEnd).toBeGreaterThanOrEqual(last);
+      last = session.xEnd;
+    }
+    session.reset();
+    session.refresh();
+    expect(session.xEnd).toBeCloseTo(idle, 6);
+    session.destroy();
+  });
+
+  it('never joins two targets with a vertical line', () => {
+    for (const e of BUILT_IN_DECENT_PROFILES) {
+      const session = new DecentProfileLiveSession(builtIn(e.id), {
+        ...BIANCA,
+        getElapsedSeconds: () => 0,
+      });
+      session.refresh();
+      for (const key of ['pressureTarget', 'flowTarget'] as const) {
+        const { x, y } = session.traces[key];
+        for (let i = 1; i < x.length; i++) {
+          if (y[i] !== null && y[i - 1] !== null && +x[i] === +x[i - 1]) {
+            expect(y[i])
+              .withContext(e.id + ' ' + key)
+              .toBe(y[i - 1]);
+          }
+        }
+      }
+      session.destroy();
+    }
+  });
+
+  it("shows the next phase's exit while a short first step runs", () => {
+    let now = 0;
+    const session = new DecentProfileLiveSession(
+      builtIn('joe-d-extractamundo-dos'),
+      { ...BIANCA, simulate: true, getElapsedSeconds: () => now },
+    );
+    const internal = session as unknown as { tick: () => void };
+    session.tracker.start(0);
+    for (; now <= 1; now = Math.round((now + 0.25) * 100) / 100) {
+      internal.tick();
+    }
+    // still in the 2 s "preinfusion start"; the bloom ends under 2.2 bar
+    expect(session.tracker.getState().stepIndex).toBe(0);
+    expect(session.traces.pressureExit.y).toContain(2.2);
+    session.destroy();
+  });
+
+  it('places labels on the axis as drawn, in pixels', () => {
+    const session = new DecentProfileLiveSession(
+      builtIn('decent-gentle-sweet'),
+      { ...BIANCA, getElapsedSeconds: () => 0 },
+    );
+    session.refresh();
+    const end = Math.ceil(session.xEnd);
+    const labels = () => session.traces.labelPressure.x.map(seconds);
+    // where the points are: on a huge plot the gap is nothing
+    session.setDrawnAxis(end, 1e7);
+    session.refresh();
+    const points = labels();
+    expect(points.length).toBeGreaterThan(0);
+    // a tablet-wide plot: each label sits right of its point
+    session.setDrawnAxis(end, 1000);
+    session.refresh();
+    labels().forEach((x, i) => {
+      expect(x).toBeGreaterThan(points[i]);
+      expect(x).toBeLessThanOrEqual(end);
+    });
+    // a narrow plot: the same text takes more seconds, still on the axis
+    session.setDrawnAxis(end, 200);
+    session.refresh();
+    labels().forEach((x) => {
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThanOrEqual(end);
+    });
+    session.destroy();
+  });
+
   it('moves the drawn prediction gently when the prediction changes', () => {
     const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
     let now = 0;

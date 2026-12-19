@@ -313,35 +313,79 @@ drops below 0" (Extractamundo Dos's last step) never ends that way – flow
 and pressure don't go below zero – so it is read as having no such exit and
 runs until its time or weight is up, as on a DE1.
 
+**A shot ends at its stop weight.** When the last step that pours runs out
+of time before the cup reaches the stop weight, it carries on at its final
+target until it does – the double ding is about the weight. That is how
+these shots end on a DE1 with a scale: "Flow profile for milky drinks"
+holds 1.2 ml/s for 30 s, and shots shared on visualizer.coffee reach its
+36 g in 21–31 s, before the hold runs out. Only the time gives way: the
+step's exits still end the shot, a last step that pours nothing (Blooming
+espresso's 1 s "reset temperature") ends it as on the machine, and **Next**
+ends it too.
+
+An estimated "flow under" exit waits while the pump is still speeding up:
+a rising flow hasn't dropped below anything.
+
 A lumped hydraulic model, used for prediction and for anything no sensor
-measures:
+measures, fitted to real shots shared on visualizer.coffee (four DE1 shots
+with pump flow, pressure and weight, and Lelit Bianca shots):
 
-1. **Fill:** the pump fills `fillVolume` (headspace + group) at the commanded
-   flow, limited by the pump (`maxFlow`). Pressure stays ~0.
-2. **Wetting:** the dry puck absorbs `0.7 ml/g × dose`; resistance rises from
-   1 to 5 bar per ml/s as it saturates. No drops yet.
-3. **Extraction:** flow through the puck = pressure / resistance (Darcy).
-   Pressure follows the setpoint (or the pressure needed for the flow
-   setpoint), capped by limiters and the pump curve (full flow up to 1 bar
-   below `maxPressure`, then falling to zero) with a 0.8 s lag. The puck
-   erodes 0.6 %/s, down to 40 %.
+1. **Fill:** the pump fills `fillVolume` – the headspace above the puck,
+   without pressure (10 ml on the E61 presets, 20 ml on the DE1, whose
+   sensor reads the shower screen's ~1 bar meanwhile).
+2. **Trapped air:** after that the water compresses ~10 ml of air above the
+   puck, so pressure builds slowly at first and quickly later
+   (P = x / (10 − x) for x ml beyond the fill).
+3. **Soaking:** the puck takes water up until it has absorbed
+   `0.8 ml/g × dose`; its resistance rises from almost nothing to the
+   puck's as it saturates (to the third power: the pressure builds as it
+   nears saturation, and the drops come at ~3–4 bar, as in real shots).
+4. **Pouring:** flow through the puck = pressure / resistance (Darcy) goes
+   to the cup. The puck erodes 0.6 %/s, down to 40 %.
 
-**Is it hydraulically plausible?** As a first-order model, yes: fill by
-volume, Darcy flow through the puck, a pump curve and erosion are the
-standard ingredients, and simulated shots look like real ones (D-Flow on a
-DE1: fill ~6 s, pour ~20 s, ~48 s total). Known simplifications:
+The pump follows the step: a flow step pumps its flow (stopping short of a
+pressure limit), a pressure step whatever moves the pressure to its target
+(0.8 s lag), its flow limited by a limiter; both capped by the pump curve.
+It gets there with a lag: a real DE1 takes ~1.3 s to spin up and to slow
+down on a flow step, but cuts the pump within ~0.3 s to hold a pressure.
+On a machine you follow by hand, the model assumes you act on the ding –
+it sounds your reaction time ahead, so the change lands on time; only the
+simulated shot's person reacts to the change itself, a little late. A step
+that asks for the same as the one before (Adaptive's Prefill → Fill) needs
+no reaction, so its exit counts at once.
+So the cup gets what the puck lets through, not what the pump pushes: after
+a fast fill into a slow hold (Milky: 8 → 1.2 ml/s) the compressed headspace
+keeps pouring while the pressure falls – 8 g by 8 s in the real shot.
 
-- Real pucks are not linear: flow rises less than proportionally at high
-  pressure because the puck compacts. The model is linear.
-- Wetting volume (0.7 ml/g), dry resistance and the default puck resistance
-  are assumptions chosen to give plausible timings, not measurements.
-- Headspace compliance (trapped air) is folded into `fillVolume`.
+**How close is it?** Against the real shots, at the resistance each shot
+shows while pouring (pressure ÷ the scale's flow, 1.4–2):
+
+| Shot | 2 g in the cup, real / model | Later weight, real / model |
+| --- | --- | --- |
+| TurboBloom, DE1 | 7.2 / 7.2 s | 29.9 g at 16.7 / 16.2 s |
+| Milky, DE1 | 6.8 / 7.2 s | 33.2 g at 26.7 / 26.6 s |
+| Lelit Bianca opened fully | 0.5 bar at 4.4 / 4.4 s, drops at 6.7 / 6.9 s | – |
+
+The tests in `decentRealShots.spec.ts` keep it there. Known simplifications:
+
+- Real pucks are not linear (they compact at high pressure; their
+  resistance rises for the first seconds of the pour). The model is.
+- A DE1's own flow reading is ~10–20 % low (the scale saw 4.2 g/s where
+  it showed 3.4 ml/s); the model follows the scale.
+- The default puck resistance (1.8) is the middle of the real shots; a
+  built-in profile's ideal grind is set from its guide's target instead.
+
+With a pressure sensor, the pump flow follows from the measured pressure
+(what the puck let through plus what compressed the air), not from what
+the step asks – a pressure that doesn't rise means the pump isn't pushing.
 
 **What is learned, and where:**
 
 - *Machine* properties (fill volume) don't change shot to shot. The fill
-  volume is measured whenever a pressure sensor sees pressure build, and
-  stored on the preparation.
+  volume is measured whenever a pressure sensor sees pressure build (what
+  was pumped, less what the air took up at that pressure), and stored on
+  the preparation. Fill volumes saved for the earlier model (40 ml by
+  default, or learned the old way) are replaced by the preset's.
 - *Puck* properties (resistance, wetting) depend on grind, dose, beans and
   humidity – and D-Flow is designed to be robust to them. They are **not**
   carried between shots; each shot starts from the defaults and corrects
@@ -452,8 +496,8 @@ whatever the machine's control uses.
 | E61 with flow control (vibration pump) | 7.5 g/s | 0 | 9 bar | home-barista.com: 7.5–8 g/s stock; Bezzera's specification for the Aria: 8.2 g/s. |
 | Decent DE1 (previews only) | 8 g/s | 0 | 12 bar | D-Flow / A-Flow fill flow. Not offered for your machines. |
 
-Water before pressure builds (40 ml) and reaction time (1 s) are the same
-starting values for every preset. Measurements of either vary too much from
+Water before pressure builds (10 ml on the E61 presets, 20 ml on the DE1 –
+see the shot model) and reaction time (1 s) are starting values. Measurements of either vary too much from
 machine to machine and person to person to quote one figure: lab studies put
 the time to react to a sound at about 0.15–0.2 s, but moving a paddle and the
 valve and puck responding take longer, so 1 s is a starting point to adjust.
@@ -540,7 +584,7 @@ and each profile's own notes; each card names its sources.
 | Extractamundo Dos | 2.5–4 g/s at the end, then the ratio to taste (1:2.2–1:4) | the flow over the last seconds |
 | Rao Allongé | a peak of 8–9 bar, 1:5, 30–40 s; once close, change the dose by 0.5 g | peak pressure, or the time without a pressure sensor |
 | Damian's LRv3 | a peak around 9 bar with a slow decline, 30–35 s for 1:2 | whether the flow ran past 2.8 g/s (the profile's switch to its flow limit = too coarse), peak pressure, time |
-| Flow profile for milky drinks | a peak of 6–9 bar (the flow is fixed, so time follows the stop weight) | peak pressure once the pour has settled; at the cap with the flow short = too fine. Without a pressure sensor it says it can't judge. |
+| Flow profile for milky drinks | a peak of 6–9 bar (the flow is fixed, so time follows the stop weight) | peak pressure once it drips – the end of the fast fill (a real shot peaks at 7 bar there, then pours at ~2 bar); at the cap with the flow short = too fine. Without a pressure sensor it says it can't judge. |
 | Gentle and sweet | brighter: coarser, under 20 s; mellower and sweeter: finer, about 35 s | the shot time and which style it matched |
 
 The cards and advice are in English only.

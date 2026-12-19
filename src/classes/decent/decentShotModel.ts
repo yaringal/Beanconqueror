@@ -14,14 +14,15 @@ export interface IDecentPuckParams {
   dose: number;
   /**
    * Water a dry puck takes up before the first drops reach the cup, per gram
-   * of coffee (ml/g). An assumption, not a measurement: with the other
-   * defaults it puts D-Flow's default pour at ~20 s on a DE1 (D-Flow's own
-   * preview chart draws it at ~16 s).
+   * of coffee (ml/g). Fitted to real DE1 shots (see DecentShotModel).
    */
   wettingVolumePerGram: number;
-  /** Resistance while the wetting front moves through the dry puck (bar per ml/s). */
+  /** Resistance of the dry puck, which takes water up freely (bar per ml/s). */
   dryResistance: number;
-  /** Resistance of the saturated puck at the start of the pour (bar per ml/s). */
+  /**
+   * Resistance of the saturated puck at the start of the pour (bar per
+   * ml/s). Real shots pour at about 1.4–2: 6 bar pushes 3–4.5 g/s.
+   */
   resistance: number;
   /** Fraction of resistance lost per second once the puck is saturated. */
   erosionPerSecond: number;
@@ -31,9 +32,9 @@ export interface IDecentPuckParams {
 
 export const DEFAULT_PUCK: IDecentPuckParams = {
   dose: 18,
-  wettingVolumePerGram: 0.7,
-  dryResistance: 1,
-  resistance: 5,
+  wettingVolumePerGram: 0.8,
+  dryResistance: 0.05,
+  resistance: 1.8,
   erosionPerSecond: 0.006,
   minResistanceFactor: 0.4,
 };
@@ -49,6 +50,8 @@ export interface IDecentModelTarget {
 
 export interface IDecentShotModelState {
   t: number;
+  /** water in the group above the puck (ml): headspace, then trapped air */
+  volume: number;
   /** total water pumped into the group (ml) */
   pumped: number;
   /** water pumped since the current step started (ml) – for volume exits */
@@ -69,24 +72,33 @@ export interface IDecentShotModelState {
 }
 
 /**
- * Simple lumped hydraulic model of an espresso shot:
+ * Lumped hydraulic model of an espresso shot, fitted to real shots (DE1 and
+ * Lelit Bianca, from visualizer.coffee – see __tests__/decentRealShots):
  *
- *  1. Fill: the pump fills the headspace + group dead volume
- *     (`machine.fillVolume`) at the commanded flow, limited by the pump.
- *     Pressure stays ~0.
- *  2. Wetting: water soaks into the dry puck. Resistance rises from
- *     `dryResistance` to `resistance` as the puck saturates. No drops yet.
- *  3. Extraction: once `wettingVolumePerGram × dose` has been absorbed the
- *     cup receives the puck flow. Flow through the puck = pressure /
- *     resistance (Darcy), and the puck slowly erodes.
+ *  - The pump adds water to the group. The first `machine.fillVolume` ml
+ *    fill the headspace without pressure; after that the water compresses
+ *    the air trapped above the puck (`AIR_VOLUME` ml at 1 bar), so pressure
+ *    builds slowly at first and quickly later: P = x / (AIR_VOLUME − x) for
+ *    x ml beyond the fill (Boyle).
+ *  - The puck lets water through at pressure / resistance (Darcy). Until it
+ *    has taken up `wettingVolumePerGram × dose` the water soaks in and its
+ *    resistance rises from `dryResistance` to `resistance`; then the drops
+ *    come and the flow goes to the cup. The puck slowly erodes.
+ *  - So the cup gets what the puck lets through, not what the pump pushes:
+ *    when the pump slows (a fast fill into a slow hold), the compressed
+ *    headspace keeps pouring while the pressure falls.
  *
- * Pressure follows its target with a first-order lag. The target is the
- * pressure setpoint (pressure steps) or the pressure needed for the flow
- * setpoint (flow steps), capped by limiters and by the pump curve (full flow
+ * The pump follows the step: a flow step pumps its flow (stopping short of
+ * a pressure limit), a pressure step pumps whatever moves the pressure
+ * towards its target with a first-order lag (`pressureTau`), its flow
+ * limited by a flow limiter. Both are capped by the pump curve (full flow
  * up to 1 bar below the pump's maximum pressure, then falling to zero).
  *
- * Manual machines: the person reacts `machine.actuationDelay` seconds after
- * a step change, so the previous step's target is held that long.
+ * Manual machines: the app cues each change `machine.actuationDelay`
+ * seconds ahead (the ding), so a person acting on it changes the machine on
+ * time – that is what the model assumes. Only a model of the person
+ * (`personReacts`, the simulated shot) reacts to the change itself, holding
+ * the previous step's target that long.
  *
  * Live measurements overwrite the state (`observe`), so the model only fills
  * in what no sensor reports and predicts what has not happened yet.
@@ -102,6 +114,11 @@ export class DecentShotModel {
   public observedFillVolume: number = undefined;
 
   private stepChangeAt = 0;
+  /** the flow the step asks of the pump (before the pump's lag) */
+  private commandedFlow = 0;
+  /** the last pressure reading: time, water in the group, water pumped */
+  private lastReading: { t: number; volume: number; pumped: number } =
+    undefined;
   private heldTarget: IDecentModelTarget = undefined;
   private lastTarget: IDecentModelTarget = undefined;
   private lastStepPump: 'pressure' | 'flow' = undefined;
@@ -120,6 +137,40 @@ export class DecentShotModel {
     return this.machine.learnedFillVolume ?? this.machine.fillVolume;
   }
 
+  /** Air trapped in the group above the puck at 1 bar (ml). */
+  public static readonly AIR_VOLUME = 10;
+  /** How sharply a soaking puck's resistance rises as it saturates. */
+  private static readonly SATURATION_EXPONENT = 3;
+  /**
+   * The pump follows a flow command with a lag: a real DE1 reaches 1.9 /
+   * 4.1 / 6.7 / 7.1 of its 8 ml/s after 0.5 / 1 / 2.3 / 3 s, and slows from
+   * 8 to 4.1 / 2.6 / 1.7 ml/s 0.8 / 1.5 / 2.5 s after a step asks for 1.2 –
+   * a time constant of about 1.3 s both ways.
+   */
+  private static readonly FLOW_LAG = 1.3;
+  /**
+   * Holding a pressure cuts the pump much faster: real fills that end on a
+   * pressure step overshoot by under a bar (TurboBloom 4 → 4.7 bar, Easy
+   * blooming 4 → 5.2). Speeding up always takes FLOW_LAG: a real Bianca
+   * opened fully builds 0.5 bar after 4.4 s.
+   */
+  private static readonly PRESSURE_CUT_LAG = 0.3;
+  /** Largest integration step (s): the compressed air is a stiff spring. */
+  private static readonly MAX_DT = 0.02;
+
+  /** Water the group holds above the fill at pressure `_p` (ml). */
+  public static airTakenUp(_p: number): number {
+    const p = Math.max(0, _p);
+    return (DecentShotModel.AIR_VOLUME * p) / (1 + p);
+  }
+
+  /** Pressure with `_extra` ml beyond the fill (bar). */
+  private static pressureFor(_extra: number): number {
+    const air = DecentShotModel.AIR_VOLUME;
+    const x = Math.min(Math.max(0, _extra), air * 0.995);
+    return x / (air - x);
+  }
+
   public get wettingVolume(): number {
     return Math.max(0, this.puck.wettingVolumePerGram * this.puck.dose);
   }
@@ -127,6 +178,7 @@ export class DecentShotModel {
   public reset(_t: number) {
     this.state = {
       t: _t,
+      volume: 0,
       pumped: 0,
       stepPumped: 0,
       absorbed: 0,
@@ -140,6 +192,8 @@ export class DecentShotModel {
     this.pressureObserved = false;
     this.observedFillVolume = undefined;
     this.stepChangeAt = _t;
+    this.commandedFlow = 0;
+    this.lastReading = undefined;
     this.heldTarget = undefined;
     this.lastTarget = undefined;
     this.lastStepPump = undefined;
@@ -153,6 +207,9 @@ export class DecentShotModel {
     copy.pressureObserved = this.pressureObserved;
     copy.observedFillVolume = this.observedFillVolume;
     copy.stepChangeAt = this.stepChangeAt;
+    copy.personReacts = this.personReacts;
+    copy.lastReading = this.lastReading;
+    copy.commandedFlow = this.commandedFlow;
     copy.heldTarget = this.heldTarget;
     copy.lastTarget = this.lastTarget;
     copy.lastStepPump = this.lastStepPump;
@@ -174,6 +231,14 @@ export class DecentShotModel {
       copy.state.absorbed = copy.wettingVolume * 0.97;
     }
     return copy;
+  }
+
+  /**
+   * The pump is still speeding up towards what the step asks: its flow
+   * rises, so a "flow under" exit can't be met by it yet.
+   */
+  public isSpinningUp(): boolean {
+    return this.commandedFlow > this.state.pumpFlow + 0.05;
   }
 
   public isFilled(): boolean {
@@ -226,7 +291,8 @@ export class DecentShotModel {
     }
     return (
       this.puck.dryResistance +
-      (eroded - this.puck.dryResistance) * sat * sat * sat
+      (eroded - this.puck.dryResistance) *
+        Math.pow(sat, DecentShotModel.SATURATION_EXPONENT)
     );
   }
 
@@ -239,6 +305,12 @@ export class DecentShotModel {
     }
     return Math.max(0, m.maxFlow * (1 - (_p - knee) / (m.maxPressure - knee)));
   }
+
+  /**
+   * Models a person who reacts to a step change after `actuationDelay`
+   * seconds instead of acting on the ding (the simulated shot's person).
+   */
+  public personReacts = false;
 
   /** A step started: a person needs `actuationDelay` s to follow it. */
   public onStepChange(_t: number, _pump?: 'pressure' | 'flow') {
@@ -259,9 +331,14 @@ export class DecentShotModel {
     if (_dt <= 0) {
       return;
     }
-    s.t += _dt;
     if (!_step) {
+      // the machine stopped: the group vents, the pressure falls away
+      s.t += _dt;
       s.pressure = Math.max(0, s.pressure * Math.exp(-_dt / 0.5));
+      s.volume = Math.min(
+        s.volume,
+        this.fillVolume + DecentShotModel.airTakenUp(s.pressure),
+      );
       s.pumpFlow = 0;
       s.cupFlow = 0;
       return;
@@ -271,6 +348,7 @@ export class DecentShotModel {
     let target = _target;
     let pump = _step.pump;
     if (
+      this.personReacts &&
       this.machine.actuationDelay > 0 &&
       this.heldTarget &&
       s.t - this.stepChangeAt < this.machine.actuationDelay
@@ -279,65 +357,82 @@ export class DecentShotModel {
       pump = this.heldStepPump ?? pump;
     }
 
-    if (!this.isFilled()) {
-      let demand: number;
-      if (pump === 'flow') {
-        demand = Math.max(0, target.flow ?? 0);
-      } else {
-        demand =
-          (target.pressure ?? 0) > 0
-            ? target.flowLimit !== null && target.flowLimit > 0
-              ? target.flowLimit
-              : Infinity
-            : 0;
-      }
-      s.pumpFlow = Math.min(demand, this.pumpCapacity(0));
-      s.pressure = Math.max(0, s.pressure * Math.exp(-_dt / 0.5));
-      s.pumped += s.pumpFlow * _dt;
-      s.stepPumped += s.pumpFlow * _dt;
-      if (!this.pressureObserved && s.pumped >= this.fillVolume) {
-        s.filledAt = s.t;
+    const steps = Math.max(1, Math.ceil(_dt / DecentShotModel.MAX_DT));
+    const h = _dt / steps;
+    for (let i = 0; i < steps; i++) {
+      this.integrate(h, pump, target);
+    }
+  }
+
+  /** One small step of the hydraulics (see the class comment). */
+  private integrate(
+    _h: number,
+    _pump: 'pressure' | 'flow',
+    _target: IDecentModelTarget,
+  ) {
+    const s = this.state;
+    s.t += _h;
+    const r = this.resistance();
+    const puckFlow = r > 0 ? s.pressure / r : 0;
+    // water per bar the group takes at this pressure (the air's give)
+    const give = DecentShotModel.AIR_VOLUME / Math.pow(1 + s.pressure, 2);
+    // pump flow that moves the pressure to `_p` with the usual lag
+    const towards = (_p: number) =>
+      puckFlow + ((_p - s.pressure) * give) / this.pressureTau;
+    let flow: number;
+    if (_pump === 'flow') {
+      flow = Math.max(0, _target.flow ?? 0);
+      if (_target.pressureLimit !== null && _target.pressureLimit > 0) {
+        // a cap: you aim for the flow and stop pushing at it
+        flow = Math.min(flow, towards(_target.pressureLimit));
       }
     } else {
-      const r = this.resistance();
-      let pressureTarget: number;
-      if (pump === 'pressure') {
-        pressureTarget = Math.max(0, target.pressure ?? 0);
-        if (target.flowLimit !== null && target.flowLimit > 0 && r > 0) {
-          // the flow this pressure would push, limited, back to a pressure
-          pressureTarget =
-            DecentShotModel.applyLimiter(
-              pressureTarget / r,
-              target.flowLimit,
-              target.flowLimitRange ?? 0,
-            ) * r;
-        }
-      } else {
-        pressureTarget = Math.max(0, (target.flow ?? 0) * r);
-        if (target.pressureLimit !== null && target.pressureLimit > 0) {
-          // a cap: you aim for the flow and stop pushing at it
-          pressureTarget = Math.min(pressureTarget, target.pressureLimit);
-        }
-      }
-      pressureTarget = Math.min(pressureTarget, this.maxAchievablePressure(r));
-      const alpha = 1 - Math.exp(-_dt / this.pressureTau);
-      s.pressure += (pressureTarget - s.pressure) * alpha;
-      s.pumpFlow = r > 0 ? s.pressure / r : 0;
-      s.pumped += s.pumpFlow * _dt;
-      s.stepPumped += s.pumpFlow * _dt;
-      if (!this.isDripping()) {
-        s.absorbed += s.pumpFlow * _dt;
-        const wet = this.wettingVolume;
-        if (this.scaleObserved) {
-          // the scale decides when the drops come – the model waits
-          s.absorbed = Math.min(s.absorbed, wet * 0.999);
-        } else if (s.absorbed >= wet) {
-          s.dripStartAt = s.t;
-        }
+      flow = towards(Math.max(0, _target.pressure ?? 0));
+      if (_target.flowLimit !== null && _target.flowLimit > 0) {
+        flow = DecentShotModel.applyLimiter(
+          flow,
+          _target.flowLimit,
+          _target.flowLimitRange ?? 0,
+        );
       }
     }
-    s.cupFlow = this.isDripping() ? s.pumpFlow : 0;
-    s.weight += s.cupFlow * _dt;
+    flow = Math.min(Math.max(0, flow), this.pumpCapacity(s.pressure));
+    this.commandedFlow = flow;
+    // the pump gets there with a lag
+    const lag =
+      _pump === 'pressure' && flow < s.pumpFlow
+        ? DecentShotModel.PRESSURE_CUT_LAG
+        : DecentShotModel.FLOW_LAG;
+    flow = s.pumpFlow + (flow - s.pumpFlow) * (1 - Math.exp(-_h / lag));
+    // however it is slowing, a pump can't push past its own curve
+    flow = Math.min(flow, this.pumpCapacity(s.pressure));
+    s.pumpFlow = flow;
+    s.pumped += flow * _h;
+    s.stepPumped += flow * _h;
+    s.volume = Math.max(0, s.volume + (flow - puckFlow) * _h);
+    s.pressure = DecentShotModel.pressureFor(s.volume - this.fillVolume);
+    if (
+      !this.pressureObserved &&
+      !this.isFilled() &&
+      s.volume >= this.fillVolume
+    ) {
+      // with a pressure sensor, the sensor says when the fill is done
+      s.filledAt = s.t;
+    }
+    if (!this.isDripping()) {
+      s.absorbed += puckFlow * _h;
+      const wet = this.wettingVolume;
+      if (this.scaleObserved) {
+        // the scale decides when the drops come – the model waits
+        s.absorbed = Math.min(s.absorbed, wet * 0.999);
+      } else if (s.absorbed >= wet) {
+        s.dripStartAt = s.t;
+      }
+      s.cupFlow = 0;
+    } else {
+      s.cupFlow = puckFlow;
+      s.weight += puckFlow * _h;
+    }
   }
 
   /** Overwrite the model with what the sensors measured. */
@@ -346,8 +441,20 @@ export class DecentShotModel {
     if (isNum(_m.pressure)) {
       this.pressureObserved = true;
       s.pressure = Math.max(0, _m.pressure);
+      // the water in the group that this pressure means
+      if (s.pressure > 0.05) {
+        s.volume = this.fillVolume + DecentShotModel.airTakenUp(s.pressure);
+        this.pumpFromReading();
+      } else {
+        s.volume = Math.min(s.volume, this.fillVolume);
+        this.lastReading = undefined;
+      }
       if (!this.isFilled() && _m.pressure >= 0.8) {
-        this.observedFillVolume = s.pumped;
+        // the fill is what was pumped before the air began to compress
+        this.observedFillVolume = Math.max(
+          0,
+          s.pumped - DecentShotModel.airTakenUp(_m.pressure),
+        );
         s.filledAt = s.t;
       }
     }
@@ -378,6 +485,36 @@ export class DecentShotModel {
   }
 
   /**
+   * With the pressure measured, the pump's flow follows from the water
+   * balance since the last reading: what the puck let through plus what
+   * went into the compressed air. (The model alone would assume the pump
+   * pushes as hard as the step asks – a pressure that doesn't rise means it
+   * doesn't.) Only once the air compresses: before that the gauge says
+   * nothing about the water.
+   */
+  private pumpFromReading() {
+    const s = this.state;
+    const last = this.lastReading;
+    if (last && s.t - last.t > 0.05) {
+      const dt = s.t - last.t;
+      const r = this.resistance();
+      const through = r > 0 ? s.pressure / r : 0;
+      const flow = Math.min(
+        this.pumpCapacity(s.pressure),
+        Math.max(0, through + (s.volume - last.volume) / dt),
+      );
+      // what was pumped since the reading, as measured
+      const pumped = last.pumped + flow * dt;
+      s.stepPumped = Math.max(0, s.stepPumped + pumped - s.pumped);
+      s.pumped = pumped;
+      s.pumpFlow = flow;
+    }
+    if (!last || s.t - last.t > 0.05) {
+      this.lastReading = { t: s.t, volume: s.volume, pumped: s.pumped };
+    }
+  }
+
+  /**
    * The flow a DE1 would measure (water pumped into the group). Uses the
    * scale's cup flow once the drops come (puck saturated, so pump flow ≈ cup
    * flow), the model's pump flow before that.
@@ -390,21 +527,6 @@ export class DecentShotModel {
       return { value: _measuredCupFlow, estimated: false };
     }
     return { value: round2(this.state.pumpFlow), estimated: true };
-  }
-
-  /** Highest pressure the pump can hold against resistance `_r`. */
-  private maxAchievablePressure(_r: number): number {
-    let lo = 0;
-    let hi = this.machine.maxPressure;
-    for (let i = 0; i < 20; i++) {
-      const mid = (lo + hi) / 2;
-      if (this.pumpCapacity(mid) >= mid / Math.max(_r, 1e-6)) {
-        lo = mid;
-      } else {
-        hi = mid;
-      }
-    }
-    return lo;
   }
 }
 

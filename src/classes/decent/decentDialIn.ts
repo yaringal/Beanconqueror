@@ -561,16 +561,14 @@ function milkyAdvice(s: ShotFacts): string {
     // the flow is fixed, so the shot time says little about the grind
     return 'Without a pressure sensor this shot can’t be judged: the 6–9 bar peak is the check for this profile.';
   }
-  // the peak of the 1.2 g/s pour, not the jump while the puck fills
+  // the guide's 6–9 bar peak is the end of the fast fill, once the drops
+  // come: a real Milky shot peaks at 7 bar there, then pours at ~2 bar
+  // (without a scale: from the hold on)
   const hold = s.stepIndex('hold', 2);
-  const start = s.samples.find((x) => x.step >= hold)?.t ?? 0;
-  // skip the first seconds: the pressure left from the fill is still settling
-  const peak = Math.max(
-    0,
-    ...s.samples
-      .filter((x) => x.step >= hold && x.t >= start + 3)
-      .map((x) => x.pressure ?? 0),
-  );
+  const dripping = s.hasW
+    ? s.samples.filter((x) => (x.weight ?? 0) >= 0.5)
+    : s.samples.filter((x) => x.step >= hold);
+  const peak = Math.max(0, ...dripping.map((x) => x.pressure ?? 0));
   // what the pour reached: the 90th percentile once the drops came
   const pour = s.samples
     .filter((x) => x.step >= hold && (x.flow ?? 0) > 0.1)

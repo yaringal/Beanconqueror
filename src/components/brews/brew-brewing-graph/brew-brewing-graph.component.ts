@@ -1511,7 +1511,10 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
               newLayoutIsNeeded = true;
             }
 
-            if (this.traces.weightTrace.y.length > 0) {
+            // A Decent profile chart has fixed axes (the stop weight is its
+            // top edge, pressure and flow share one scale): don't grow them
+            const ownAxes = !this.decentSession;
+            if (ownAxes && this.traces.weightTrace.y.length > 0) {
               const lastWeightData: number =
                 this.traces.weightTrace.y[this.traces.weightTrace.y.length - 1];
               // add some tolerance
@@ -1533,7 +1536,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
                 newLayoutIsNeeded = true;
               }
             }
-            if (this.traces.realtimeFlowTrace.y.length > 0) {
+            if (ownAxes && this.traces.realtimeFlowTrace.y.length > 0) {
               const lastRealtimeFlowVal: number =
                 this.traces.realtimeFlowTrace.y[
                   this.traces.realtimeFlowTrace.y.length - 1
@@ -1559,7 +1562,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
                 newLayoutIsNeeded = true;
               }
             }
-            if (this.traces.pressureTrace?.y?.length > 0) {
+            if (ownAxes && this.traces.pressureTrace?.y?.length > 0) {
               // #783
               const lastPressureData: number =
                 this.traces.pressureTrace.y[
@@ -1672,7 +1675,17 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     this.machineStopScriptWasTriggered = false;
     if (this.decentSession) {
       this.decentSession.reset();
+      this.decentPausedAtSeconds = undefined;
       this.clearDecentAutoFilled();
+      // the shot's x range (it only grows during a shot) starts afresh
+      if (
+        this.lastChartLayout &&
+        this.profileDiv?.nativeElement &&
+        this.canWePlot() &&
+        applyDecentXRange(this.lastChartLayout, this.decentSession, 0)
+      ) {
+        Plotly.relayout(this.profileDiv.nativeElement, this.lastChartLayout);
+      }
     }
     const scale: BluetoothScale = this.bleManager.getScale();
     const pressureDevice: PressureDevice = this.bleManager.getPressureDevice();
@@ -1914,14 +1927,24 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   public async timerResumed(_event) {
     this.machineStopScriptWasTriggered = false;
     if (this.decentSession) {
+      // The profile follows the time the timer shows: after a pause it goes
+      // on from there (the pause is not part of the shot), and a profile
+      // chosen while the timer was paused starts at that time, not at the
+      // start of an earlier shot.
+      // A paused shot resumes at the very time it was paused (brew_time is
+      // whole seconds unless milliseconds are shown: anchoring on it would
+      // set the shot back by up to a second and draw a line back in time).
+      const pausedAt = this.decentSession.isStarted()
+        ? this.decentPausedAtSeconds
+        : undefined;
+      this.startingFlowTime =
+        pausedAt !== undefined
+          ? Date.now() - pausedAt * 1000
+          : Date.now() -
+            (Number(this.data.brew_time) || 0) * 1000 -
+            ((Number(this.data.brew_time_milliseconds) || 0) % 1000);
+      this.decentPausedAtSeconds = undefined;
       if (!this.decentSession.isStarted()) {
-        // The profile was chosen (or the session rebuilt) while the timer was
-        // paused: start the profile at the time the timer shows, not at the
-        // start of an earlier shot.
-        this.startingFlowTime =
-          Date.now() -
-          (Number(this.data.brew_time) || 0) * 1000 -
-          ((Number(this.data.brew_time_milliseconds) || 0) % 1000);
         this.updateDecentSensorAvailability();
         unlockDecentAudio();
       }
@@ -4904,12 +4927,16 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     ) {
       setTimeout(() => {
         try {
-          this.lastChartLayout.height =
-            this.decentSession && this.isDetail === false
-              ? this.decentChartHeight()
-              : 150;
+          this.lastChartLayout.height = this.decentSession
+            ? this.decentChartHeight()
+            : 150;
           this.lastChartLayout.width =
             this.canvaContainer.nativeElement.offsetWidth;
+          if (this.decentSession) {
+            // the labels are placed in pixels: give them the new width
+            this.applyDecentXRange();
+            this.decentSession.refresh();
+          }
           if (this.canWePlot()) {
             Plotly.relayout(
               this.profileDiv.nativeElement,
@@ -5131,7 +5158,8 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     return applyDecentXRange(
       this.lastChartLayout,
       this.decentSession,
-      this.decentShotSeconds(),
+      // a saved brew's axis fits its recorded time
+      this.isDetail ? this.data?.brew_time || 0 : this.decentShotSeconds(),
     );
   }
 
@@ -5163,10 +5191,11 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       colors,
       this.decentChartTexts(),
       {
-        height:
-          this.isDetail || this.brewComponent?.maximizeFlowGraphIsShown
-            ? undefined
-            : this.decentChartHeight(),
+        // the saved brew's chart is as tall as while brewing (150 px, the
+        // base layout's, squashed it into the bottom of its box)
+        height: this.brewComponent?.maximizeFlowGraphIsShown
+          ? undefined
+          : this.decentChartHeight(),
         elapsed: this.isDetail ? 0 : elapsed,
       },
     );
@@ -5229,9 +5258,31 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       }
       if (_state.finished) {
         this.decentFillBeverageQuantity();
+        this.decentStopFinishedSimulation();
       }
       this.checkChanges();
     });
+  }
+
+  /**
+   * A simulated shot that has finished (stop weight or end of the profile,
+   * the double ding) stops the timer by itself. There is nothing to resume:
+   * the play button stays hidden until the timer is reset (or a sensor
+   * connects, which clears the simulated shot).
+   */
+  private decentStopFinishedSimulation() {
+    const timer = this.brewComponent?.timer;
+    if (!timer || !this.decentSession?.simulate || this.isDetail) {
+      return;
+    }
+    timer.resumeHidden = true;
+    // after the session's tick that reported the finish (pausing runs a
+    // tick of its own)
+    setTimeout(() => {
+      if (timer.isTimerRunning() && this.decentSession?.state.finished) {
+        timer.pauseTimer('decent-finished');
+      }
+    }, 0);
   }
 
   /** First drops in the cup: that is the first drip time. */
@@ -5397,10 +5448,17 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Shot time (s) at which a started Decent shot was paused. */
+  private decentPausedAtSeconds: number | undefined = undefined;
+
   private decentOnTimerPaused() {
     if (!this.decentSession) {
       return;
     }
+    this.decentPausedAtSeconds =
+      this.decentSession.isStarted() && this.startingFlowTime
+        ? (Date.now() - this.startingFlowTime) / 1000
+        : undefined;
     const learned = this.decentSession.pause();
     this.decentState = this.decentSession.state;
     this.decentFillBeverageQuantity();
@@ -5486,14 +5544,17 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
           rData.data.graph
         : undefined;
       if (this.isDecentProfileGraph(chosenGraph)) {
-        // A new profile means a new shot: clear a paused timer so the next
-        // start begins at 0 s with the new profile.
+        // A new profile means a new shot: clear a paused timer – or a
+        // running simulated shot – so the next start begins at 0 s with the
+        // new profile. (A real shot that is running is left alone.)
         const timer = this.brewComponent?.timer;
+        const running = timer?.isTimerRunning() === true;
         if (
           timer &&
-          !timer.isTimerRunning() &&
-          (Number(this.data.brew_time) > 0 ||
-            Number(this.data.brew_time_milliseconds) > 0)
+          (running
+            ? this.decentSession?.simulate === true
+            : Number(this.data.brew_time) > 0 ||
+              Number(this.data.brew_time_milliseconds) > 0)
         ) {
           timer.reset();
         }

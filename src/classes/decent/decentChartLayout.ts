@@ -156,10 +156,16 @@ export function applyDecentXRange(
   _session: DecentProfileLiveSession,
   _elapsed: number,
 ): boolean {
-  // the axis ends where the expected shot has come back down to zero
-  const end = Math.max(
-    20,
-    Math.ceil(Math.max(_session.displayEnd ?? 0, _elapsed)),
+  // the axis ends where the expected shot has come back down to zero (and
+  // only grows during a shot: DecentProfileLiveSession.xEnd)
+  const end = Math.max(20, Math.ceil(Math.max(_session.xEnd, _elapsed)));
+  // the labels are placed on the axis as drawn (in pixels)
+  const margin = _layout.margin || {};
+  _session.setDrawnAxis(
+    end,
+    _layout.width
+      ? _layout.width - (margin.l ?? 0) - (margin.r ?? 0)
+      : undefined,
   );
   const start = decentChartDayStart();
   const range = _layout.xaxis?.range;

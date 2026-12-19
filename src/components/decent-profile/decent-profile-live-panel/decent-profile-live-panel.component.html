@@ -173,6 +173,7 @@
       @if (s.current) { <b>{{ s.name }}</b> } @else { {{ s.name }} }
       @if (!last) { · }
     }
+    @if (canExpand(ph)) { <span class="chevron" [class.open]="expanded[ph]" aria-hidden="true">›</span> }
   </div>
   @if (expanded[ph]) {
     <ul class="de1-list">

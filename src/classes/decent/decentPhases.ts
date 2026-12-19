@@ -91,6 +91,17 @@ export function decentPhases(
       if (pressureOver(s) && !split) break;
     }
     if (fill.length) {
+      // a step that does the same as the fill's last (no exit of its own
+      // between them) is part of the fill – whether it starts before the
+      // pressure builds or just after
+      while (
+        k < live.length &&
+        !effExit(steps[fill[fill.length - 1]]) &&
+        sameAction(steps[fill[fill.length - 1]], steps[live[k]])
+      ) {
+        fill.push(live[k]);
+        k++;
+      }
       const last = steps[fill[fill.length - 1]];
       const reached =
         last.pump === 'pressure'
@@ -111,14 +122,6 @@ export function decentPhases(
           fill.push(i);
           k++;
         } else break;
-      }
-      while (
-        k < live.length &&
-        !effExit(steps[fill[fill.length - 1]]) &&
-        sameAction(steps[fill[fill.length - 1]], steps[live[k]])
-      ) {
-        fill.push(live[k]);
-        k++;
       }
       out.push({
         steps: fill,

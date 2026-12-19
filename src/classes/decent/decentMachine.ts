@@ -22,8 +22,9 @@ export interface IDecentMachineSettings {
   maxPressure: number;
   /**
    * Water needed before pressure starts to build: headspace above the puck
-   * plus the group's dead volume (ml). Learned from shots with a pressure
-   * sensor (`learnedFillVolume`).
+   * plus the group's dead volume (ml); beyond it the trapped air compresses
+   * (DecentShotModel). Learned from shots with a pressure sensor
+   * (`learnedFillVolume`).
    */
   fillVolume: number;
   /** Seconds between a cue and the machine actually changing (human + valve). */
@@ -38,7 +39,22 @@ export interface IDecentMachineSettings {
   positionsSource?: string;
   /** Fill volume observed with a pressure sensor (ml), overrides fillVolume. */
   learnedFillVolume?: number;
+  /**
+   * Which shot model the fill volumes were set for (DECENT_FILL_MODEL).
+   * Missing: saved before the model learned from real shots.
+   */
+  fillModel?: number;
 }
+
+/**
+ * The shot model the fill volumes belong to. 2: the headspace holds water
+ * until the trapped air compresses (DecentShotModel) – a fill is the water
+ * before that, 10–20 ml. Before (1) it was everything pumped before the
+ * pressure showed, 40 ml by default.
+ */
+export const DECENT_FILL_MODEL = 2;
+/** The fill volume every preset had before DECENT_FILL_MODEL 2. */
+const FILL_VOLUME_BEFORE_MODEL_2 = 40;
 
 export interface IDecentPosition {
   label: string;
@@ -76,7 +92,10 @@ export const DECENT_MACHINE_PRESETS: IDecentMachinePreset[] = [
       minFlow: 1.5,
       // Lelit's factory pump setting (some dealers ship 11 bar).
       maxPressure: 10,
-      fillVolume: 40,
+      // a real Bianca shot fully open from the start (visualizer.coffee)
+      // builds pressure at 4.4 s and drips at 6.7 s: ~10 ml before the air
+      // compresses (DecentShotModel)
+      fillVolume: 10,
       actuationDelay: 1,
       control_noun: 'paddle',
       // One owner's measurement, 30 s per position (home-barista.com,
@@ -110,7 +129,10 @@ export const DECENT_MACHINE_PRESETS: IDecentMachinePreset[] = [
       // Lowest measured value (paddle half closed).
       minFlow: 1.6,
       maxPressure: 10,
-      fillVolume: 40,
+      // a real Bianca shot fully open from the start (visualizer.coffee)
+      // builds pressure at 4.4 s and drips at 6.7 s: ~10 ml before the air
+      // compresses (DecentShotModel)
+      fillVolume: 10,
       actuationDelay: 1,
       control_noun: 'paddle',
       positions: [
@@ -133,7 +155,10 @@ export const DECENT_MACHINE_PRESETS: IDecentMachinePreset[] = [
       // An E61 flow control valve closes completely.
       minFlow: 0,
       maxPressure: 9,
-      fillVolume: 40,
+      // a real Bianca shot fully open from the start (visualizer.coffee)
+      // builds pressure at 4.4 s and drips at 6.7 s: ~10 ml before the air
+      // compresses (DecentShotModel)
+      fillVolume: 10,
       actuationDelay: 1,
       control_noun: 'valve',
       positions: [
@@ -157,7 +182,10 @@ export const DECENT_MACHINE_PRESETS: IDecentMachinePreset[] = [
       maxFlow: 7.5,
       minFlow: 0,
       maxPressure: 9,
-      fillVolume: 40,
+      // a real Bianca shot fully open from the start (visualizer.coffee)
+      // builds pressure at 4.4 s and drips at 6.7 s: ~10 ml before the air
+      // compresses (DecentShotModel)
+      fillVolume: 10,
       actuationDelay: 1,
       control_noun: 'valve',
       positions: [
@@ -181,7 +209,9 @@ export const DECENT_MACHINE_PRESETS: IDecentMachinePreset[] = [
       maxFlow: 8,
       minFlow: 0,
       maxPressure: 12,
-      fillVolume: 40,
+      // real DE1 shots (visualizer.coffee) hold ~1 bar – the shower screen –
+      // for the first ~20 ml before the puck's pressure builds
+      fillVolume: 20,
       actuationDelay: 0,
     },
     source: 'D-Flow / A-Flow fill steps (8 g/s)',
@@ -198,7 +228,11 @@ export function decentMachineFromPreset(_id: string): IDecentMachineSettings {
   const preset =
     DECENT_MACHINE_PRESETS.find((p) => p.id === _id) ||
     DECENT_MACHINE_PRESETS[0];
-  return { preset: preset.id, ...preset.settings };
+  return {
+    preset: preset.id,
+    ...preset.settings,
+    fillModel: DECENT_FILL_MODEL,
+  };
 }
 
 /** Presets a person can pick for their machine. */
@@ -231,6 +265,15 @@ export function normaliseDecentMachine(
   merged.maxFlow = clamp(merged.maxFlow, 0.5, 30, base.maxFlow);
   merged.minFlow = clamp(merged.minFlow, 0, merged.maxFlow, base.minFlow);
   merged.maxPressure = clamp(merged.maxPressure, 1, 16, base.maxPressure);
+  if (merged.fillModel !== DECENT_FILL_MODEL) {
+    // saved for the earlier shot model: the old default fill is the old
+    // model's, and a learned fill was measured the old way
+    if (merged.fillVolume === FILL_VOLUME_BEFORE_MODEL_2) {
+      merged.fillVolume = base.fillVolume;
+    }
+    delete merged.learnedFillVolume;
+    merged.fillModel = DECENT_FILL_MODEL;
+  }
   merged.fillVolume = clamp(merged.fillVolume, 0, 200, base.fillVolume);
   // closed and fully open are the machine's own closed / fully-open flows,
   // so there is one number for each; the positions in between are edited

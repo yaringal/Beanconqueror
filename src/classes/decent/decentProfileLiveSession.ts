@@ -177,6 +177,22 @@ export class DecentProfileLiveSession {
   public readonly traces: Record<TraceKey, IPlotTrace>;
   /** Smoothed predicted end of the shot (s) – for the x axis. */
   public displayEnd: number = undefined;
+  private chartEnd: number | undefined = undefined;
+  /** Where the chart's time axis ends (s): see refreshTraces. */
+  public get xEnd(): number {
+    return this.chartEnd ?? this.displayEnd ?? 0;
+  }
+  /**
+   * The time axis as drawn: where it ends (s) and how wide the plot is (px),
+   * from applyDecentXRange – the labels are placed with these.
+   */
+  private drawnAxis: { end: number; plotPx?: number } | undefined = undefined;
+  public setDrawnAxis(_end: number, _plotPx?: number) {
+    this.drawnAxis = {
+      end: _end,
+      plotPx: _plotPx > 0 ? _plotPx : undefined,
+    };
+  }
 
   private readonly options: IDecentLiveSessionOptions;
   private interval: ReturnType<typeof setInterval> = undefined;
@@ -525,6 +541,7 @@ export class DecentProfileLiveSession {
     this.firstDropsAt = undefined;
     this.samples = [];
     this.advice = '';
+    this.chartEnd = undefined;
     this.latest = {};
     this.displayBoundaries.clear();
     this.clearLive();
@@ -754,6 +771,7 @@ export class DecentProfileLiveSession {
     this.firstDropsAt = undefined;
     this.samples = [];
     this.advice = '';
+    this.chartEnd = undefined;
     this.displayBoundaries.clear();
     this.clearLive();
     this.ideal = [];
@@ -826,6 +844,13 @@ export class DecentProfileLiveSession {
         ? smoothed.curve[smoothed.curve.length - 1].t
         : (smoothed.finishAt ?? now);
     this.displayEnd = Math.max(end, now);
+    // the chart's time axis: during a shot it only grows – the prediction
+    // wobbles from tick to tick, and the axis should not – and at the
+    // finish it stays, so the end of the shot isn't cut off. A new shot or
+    // a reset starts it afresh.
+    this.chartEnd = started
+      ? Math.max(this.chartEnd ?? 0, this.displayEnd)
+      : this.displayEnd;
     this.drawLabels(aimed, dayStart, now);
     const tw = this.targetWeight;
     assign(
@@ -868,8 +893,16 @@ export class DecentProfileLiveSession {
   }
 
   private redrawNow() {
-    this.refreshTraces(this.tracker.isStarted() ? this.elapsed() : 0);
+    this.refresh();
     this.options.onTracesUpdated?.();
+  }
+
+  /**
+   * Rebuild the traces for now, without telling the chart (for a caller
+   * that redraws it itself, e.g. after resizing it).
+   */
+  public refresh() {
+    this.refreshTraces(this.tracker.isStarted() ? this.elapsed() : 0);
   }
 
   private drawHighlight(_points: IDecentTargetPoint[], _dayStart: number) {
@@ -1084,15 +1117,17 @@ export class DecentProfileLiveSession {
       text: string,
       strong = false,
     ) => {
-      // Labels sit right of their point, a fixed share of the chart width
-      // away – the same distance on screen for a 30 s or a 60 s shot (the
-      // current target's clears the ring at "now"). One that would run
-      // past the right edge is moved left by just the overflow: roughly
-      // 2.3 % of the chart width per character at 13 px, 1.8 % at 10 px,
-      // on a phone.
-      const end = this.displayEnd ?? 0;
-      const width = text.length * (strong ? 0.023 : 0.018) * end;
-      const gap = (strong ? 0.02 : 0.005) * end;
+      // Labels sit right of their point, a fixed number of pixels away –
+      // the same distance on screen for a 30 s or a 60 s shot, on a phone
+      // or a tablet (the current target's clears the ring at "now"). One
+      // that would run past the right edge of the axis is moved left by
+      // just the overflow: about 7.6 px per character at 13 px bold, 5.9 px
+      // at 10 px. Without a drawn axis (previews) the plot is taken to be
+      // a phone's, 330 px wide, ending at the shot's end.
+      const end = this.drawnAxis?.end ?? this.displayEnd ?? 0;
+      const secondsPerPx = end / (this.drawnAxis?.plotPx ?? 330);
+      const width = text.length * (strong ? 7.6 : 5.9) * secondsPerPx;
+      const gap = (strong ? 6.6 : 1.65) * secondsPerPx;
       const x = Math.max(0, Math.min(t + gap, end - width));
       out[axis].x.push(new Date(_dayStart + x * 1000));
       // the current target's bold label is lifted (4 % of the axis) so it
@@ -1640,7 +1675,15 @@ export class DecentProfileLiveSession {
       into.x.push(new Date(_dayStart + to * 1000));
       into.y.push(null);
     };
-    for (const s of spans.slice(0, 2)) {
+    // the exits of the current phase and the next one – by phase, not by
+    // step: a short first step (Extractamundo's 2 s "preinfusion start")
+    // must not hide the next phase's exit
+    const lastPhase =
+      spans.length > 0 ? this.phaseOfStep[spans[0].step] + 1 : -1;
+    for (const s of spans) {
+      if (this.phaseOfStep[s.step] > lastPhase) {
+        break;
+      }
       const step = steps[s.step];
       if (step.exit?.type === 'pressure' && !this.aims[s.step]?.exitIsTarget) {
         seg(pressure, s.from, s.to, step.exit.value);
@@ -1692,6 +1735,8 @@ export class DecentProfileLiveSession {
     }
     puck.wettingVolumePerGram *= 0.85 + 0.35 * r();
     const truth = new DecentShotModel(machine, puck);
+    // the simulated person reacts to each change (not to the ding)
+    truth.personReacts = true;
     truth.reset(0);
     return truth;
   }
@@ -1781,7 +1826,7 @@ export class DecentProfileLiveSession {
     }
   }
 
-  private static dayStart(): number {
+  public static dayStart(): number {
     const d = new Date();
     d.setHours(0, 0, 0, 0);
     return d.getTime();
@@ -1806,13 +1851,15 @@ function splitByPhase(
   for (let i = 0; i < _points.length; i++) {
     const p = _points[i];
     const prev = _points[i - 1];
+    // a new phase, or a target that jumps from one step to the next (LRv3's
+    // decline ending early, 9 → 5.5 bar): break the line rather than draw
+    // a vertical dash between the two
     const jump =
       prev &&
+      prev.step !== p.step &&
       (_phaseOf[prev.step] !== _phaseOf[p.step] ||
         prev.pressure !== p.pressure ||
-        prev.flow !== p.flow) &&
-      prev.step !== p.step &&
-      _phaseOf[prev.step] !== _phaseOf[p.step];
+        prev.flow !== p.flow);
     if (jump) {
       out.push({
         t: p.t,

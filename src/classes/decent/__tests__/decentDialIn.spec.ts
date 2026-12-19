@@ -64,12 +64,23 @@ describe('Decent dial-in notes', () => {
     expect(decentDialInAdvice(p, low, { byWeight: true })).toContain(
       'grind finer',
     );
-    // the jump while the puck fills doesn't count
-    const fillSpike = shot(28, (t) => ({
+    // the peak is the end of the fast fill once it drips (a real Milky shot:
+    // 7 bar there, then ~2 bar while it pours at 1.2 g/s)
+    const fillPeak = shot(28, (t) => ({
       step: t < 8 ? 1 : 2,
-      pressure: t < 10 ? 7.5 : 4.5,
+      pressure: t < 10 ? 7.5 : 2,
+      weight: Math.max(0, (t - 6) * 1.6),
     }));
-    expect(decentDialInAdvice(p, fillSpike, { byWeight: true })).toContain(
+    expect(decentDialInAdvice(p, fillPeak, { byWeight: true })).not.toContain(
+      'grind',
+    );
+    // a jump before the drops come doesn't count
+    const dryJump = shot(28, (t) => ({
+      step: t < 8 ? 1 : 2,
+      pressure: t < 6 ? 7.5 : 4.5,
+      weight: Math.max(0, (t - 7) * 1.6),
+    }));
+    expect(decentDialInAdvice(p, dryJump, { byWeight: true })).toContain(
       'grind finer',
     );
     // at the 8.6 bar cap with the flow held back: too fine
