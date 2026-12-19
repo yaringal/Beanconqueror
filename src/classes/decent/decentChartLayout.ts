@@ -50,7 +50,7 @@ export function applyDecentChartLayout(
     color: color,
   });
 
-  _layout.margin = { l: 22, r: 26, b: 22, t: 8, pad: 2 };
+  _layout.margin = { l: 22, r: 26, b: 22, t: 20, pad: 2 };
   if (_options.height) {
     _layout.height = _options.height;
   }
@@ -128,10 +128,10 @@ export function applyDecentChartLayout(
     _layout.annotations.push({
       text: _texts.stopWeight(tw),
       xref: 'paper',
-      yref: 'y',
-      x: 0.01,
-      y: tw,
-      xanchor: 'left',
+      yref: 'paper',
+      x: 0.5,
+      y: 1,
+      xanchor: 'center',
       yanchor: 'bottom',
       showarrow: false,
       font: { size: 10, color: _colors.weight },
@@ -152,9 +152,10 @@ export function applyDecentXRange(
   _session: DecentProfileLiveSession,
   _elapsed: number,
 ): boolean {
+  // the axis ends where the expected shot has come back down to zero
   const end = Math.max(
-    30,
-    Math.ceil((Math.max(_session.displayEnd ?? 0, _elapsed) + 3) / 5) * 5,
+    20,
+    Math.ceil(Math.max(_session.displayEnd ?? 0, _elapsed)),
   );
   const start = decentChartDayStart();
   const range = _layout.xaxis?.range;

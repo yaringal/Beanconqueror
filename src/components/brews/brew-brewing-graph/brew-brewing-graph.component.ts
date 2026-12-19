@@ -5437,6 +5437,14 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     this.decentSession?.skipStep();
   }
 
+  /** Move on to the next hand phase (all the DE1 steps of the current one). */
+  public decentSkipPhase() {
+    if (this.brewComponent?.timer?.isTimerRunning() !== true) {
+      return;
+    }
+    this.decentSession?.skipPhase();
+  }
+
   /** A tapped instruction lights up its lines on the chart. */
   public decentHighlight(_highlight: IDecentHighlight) {
     this.ngZone.runOutsideAngular(() =>

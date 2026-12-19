@@ -28,8 +28,23 @@ export interface IDecentMachineSettings {
   fillVolume: number;
   /** Seconds between a cue and the machine actually changing (human + valve). */
   actuationDelay: number;
+  /**
+   * Flow with no puck at named paddle / valve positions (g/s),
+   * used to say how far to open before the first drops.
+   */
+  positions?: IDecentPosition[];
+  /** 'paddle' (Lelit) or 'valve' (E61 flow control) – for the wording */
+  control_noun?: 'paddle' | 'valve';
+  positionsSource?: string;
   /** Fill volume observed with a pressure sensor (ml), overrides fillVolume. */
   learnedFillVolume?: number;
+}
+
+export interface IDecentPosition {
+  label: string;
+  flow: number;
+  /** how far along the control's travel (0 = closed … 1 = fully open) */
+  at: number;
 }
 
 export interface IDecentMachinePreset {
@@ -63,6 +78,22 @@ export const DECENT_MACHINE_PRESETS: IDecentMachinePreset[] = [
       maxPressure: 10,
       fillVolume: 40,
       actuationDelay: 1,
+      control_noun: 'paddle',
+      // One owner's measurement, 30 s per position (home-barista.com,
+      // Graham J). Paddles are calibrated differently: others measure e.g.
+      // 0 / 3.8 / 5 / 5.5 / 6 g/s at the same positions.
+      // One owner's measurement over the paddle's ~210° travel (home-barista
+      // .com, Graham J, 30 s per position): hard left 0.6, 90° 3.6, hard
+      // right 6.4 g/s; ¼ and ¾ interpolated between his 45° positions.
+      positions: [
+        { label: 'closed', flow: 1.5, at: 0 },
+        { label: '¼ open', flow: 2.2, at: 0.25 },
+        { label: '½ open', flow: 3.6, at: 0.5 },
+        { label: '¾ open', flow: 4.9, at: 0.75 },
+        { label: 'fully open', flow: 6, at: 1 },
+      ],
+      positionsSource:
+        'one owner’s measurement on home-barista.com (Graham J; ½ open measured, ¼ and ¾ between his measured positions). Paddles are calibrated differently',
     },
     source:
       'home-barista.com owner measurements (5.2–6.5 g/s fully open, ~1.5 g/s closed), Whole Latte Love (6–7 g/s fully open), Lelit (100–110 ml in 20 s at 10 bar; pump set to 10 bar)',
@@ -81,6 +112,12 @@ export const DECENT_MACHINE_PRESETS: IDecentMachinePreset[] = [
       maxPressure: 10,
       fillVolume: 40,
       actuationDelay: 1,
+      control_noun: 'paddle',
+      positions: [
+        { label: '½ open', flow: 1.6, at: 0.5 },
+        { label: 'fully open', flow: 3.5, at: 1 },
+      ],
+      positionsSource: 'home-barista.com Bianca V3 review: 1.6 g/s half closed',
     },
     source:
       'home-barista.com Bianca V3 review (Low Flow mode: 3 g/s fully open with the pump at 9 bar, 1.6 g/s half closed) and coffeeblog.co.uk (about 4 g/s)',
@@ -98,6 +135,14 @@ export const DECENT_MACHINE_PRESETS: IDecentMachinePreset[] = [
       maxPressure: 9,
       fillVolume: 40,
       actuationDelay: 1,
+      control_noun: 'valve',
+      positions: [
+        { label: '⅛ turn', flow: 1.5, at: 0.125 / 1.5 },
+        { label: '1¼ turns', flow: 11, at: 1.25 / 1.5 },
+        { label: '1½ turns', flow: 12, at: 1 },
+      ],
+      positionsSource:
+        'Whole Latte Love (1.5 g/s at ⅛ turn, 11 g/s ≈ 1¼ turns); home-barista.com owners (Pro 700: 11.9 g/s at 1¼ turns; Synchronika: 9.4 at 1¼, 11.5 at 1½)',
     },
     source:
       'home-barista.com owner measurements (11–13.6 g/s fully open, 0 g/s with the valve shut) and Whole Latte Love (11 g/s stock flow)',
@@ -114,6 +159,15 @@ export const DECENT_MACHINE_PRESETS: IDecentMachinePreset[] = [
       maxPressure: 9,
       fillVolume: 40,
       actuationDelay: 1,
+      control_noun: 'valve',
+      positions: [
+        { label: '¼ turn', flow: 1.5, at: 0.25 / 1.5 },
+        { label: '½ turn', flow: 4, at: 0.5 / 1.5 },
+        { label: '1¼ turns', flow: 7.5, at: 1.25 / 1.5 },
+        { label: '1½ turns', flow: 7.5, at: 1 },
+      ],
+      positionsSource:
+        'home-barista.com: ECM/Profitec vibration pump with the flow control kit, about 1.5 / 4 / 7.5 ml/s at ¼ / ½ / 1¼ turns',
     },
     source:
       'home-barista.com (7.5–8 g/s stock, 0 g/s with the valve shut) and Bezzera’s specification for the Aria (8.2 g/s)',
@@ -178,6 +232,18 @@ export function normaliseDecentMachine(
   merged.minFlow = clamp(merged.minFlow, 0, merged.maxFlow, base.minFlow);
   merged.maxPressure = clamp(merged.maxPressure, 1, 16, base.maxPressure);
   merged.fillVolume = clamp(merged.fillVolume, 0, 200, base.fillVolume);
+  // closed and fully open are the machine's own closed / fully-open flows,
+  // so there is one number for each; the positions in between are edited
+  // on their own
+  if (merged.positions?.length) {
+    merged.positions = merged.positions.map((p) =>
+      p.at <= 0
+        ? { ...p, flow: merged.minFlow }
+        : p.at >= 1
+          ? { ...p, flow: merged.maxFlow }
+          : { ...p, flow: clamp(p.flow, 0, merged.maxFlow, p.flow) },
+    );
+  }
   merged.actuationDelay = clamp(
     merged.actuationDelay,
     0,
@@ -187,4 +253,46 @@ export function normaliseDecentMachine(
   // Beanconqueror does not drive machines: a person follows the profile.
   merged.control = 'manual';
   return merged;
+}
+
+/**
+ * How far to open for a flow: the nearest of the machine's positions.
+ * `kind` "fully" / "little" (just cracked open) / "about" (+ the position's
+ * label, e.g. "¾" or "1¼ turns"); `fraction` draws the dial.
+ */
+export interface IDecentPositionHint {
+  kind: 'fully' | 'little' | 'about';
+  label?: string;
+  fraction: number;
+}
+
+export function describeDecentPosition(
+  _machine: IDecentMachineSettings,
+  _flow: number,
+): IDecentPositionHint {
+  const rows = [...(_machine.positions ?? [])].sort((a, b) => a.flow - b.flow);
+  if (!rows.length) {
+    const f = Math.min(1, _flow / _machine.maxFlow);
+    return f >= 0.9
+      ? { kind: 'fully', fraction: 1 }
+      : { kind: 'about', label: Math.round(f * 4) + '/4', fraction: f };
+  }
+  const top = rows[rows.length - 1];
+  if (_flow >= top.flow * 0.95 || _flow >= _machine.maxFlow) {
+    return { kind: 'fully', fraction: 1 };
+  }
+  let best = rows[0];
+  for (const r of rows) {
+    if (Math.abs(r.flow - _flow) < Math.abs(best.flow - _flow)) {
+      best = r;
+    }
+  }
+  if (best.at === 0) {
+    return { kind: 'little', fraction: 0.05 };
+  }
+  return {
+    kind: 'about',
+    label: best.label.replace(/ open$/, ''),
+    fraction: best.at,
+  };
 }

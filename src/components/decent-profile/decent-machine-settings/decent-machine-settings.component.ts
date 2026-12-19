@@ -103,6 +103,19 @@ export class DecentMachineSettingsComponent implements OnChanges {
     this.emit();
   }
 
+  /** Edit the flow at one paddle / valve position */
+  public setPosition(_i: number, _raw: string | number | null | undefined) {
+    const n = parseFloat(String(_raw).replace(',', '.'));
+    if (!Number.isFinite(n) || !this.value.positions?.[_i]) {
+      return;
+    }
+    const positions = this.value.positions.map((p, i) =>
+      i === _i ? { ...p, flow: n } : p,
+    );
+    this.value = { ...this.value, positions: positions };
+    this.emit();
+  }
+
   public forgetLearnedFill() {
     const next = { ...this.value };
     delete next.learnedFillVolume;

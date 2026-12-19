@@ -693,6 +693,8 @@ Adaptive v3 – Decent (uniting Brakel's Londinium, Rao's Blooming and Gagné's 
 Extractamundo Dos! – by Joe D (based on Luca and Stéphane's Easy Blooming)
 Rao Allongé – by Scott Rao
 Damian's LRv3 – by Damian Brakel
+Flow profile for milky drinks – Decent (John Buckman)
+Gentle and sweet – Decent
 
 https://github.com/decentespresso/de1app
 

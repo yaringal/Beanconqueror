@@ -21,6 +21,10 @@ import { UISettingsStorage } from './uiSettingsStorage';
 
 const SEEDED_KEY = 'beanconqueror_decent_builtin_profiles_seeded';
 const DFLOW_ID = 'dflow-default';
+/** built-in ids that replace a retired id of the same profile */
+const SUPERSEDES: Record<string, string[]> = {
+  'decent-milky-flow': ['buckman-milky'],
+};
 
 interface ICandidate {
   id: string;
@@ -177,7 +181,18 @@ export class DecentBuiltInProfilesService {
         seeded.add(c.id);
         continue;
       }
-      if (seeded.has(c.id) || (c.id === DFLOW_ID && hasOwnDFlowDefault)) {
+      // an earlier version's copy of the same profile that was kept (changed
+      // or used by a brew) stands in for it
+      const keptOld = (SUPERSEDES[c.id] || []).some((old) =>
+        this.uiGraphStorage
+          .getAllEntries()
+          .some((g) => g.decent_profile?.builtin_id === old),
+      );
+      if (
+        seeded.has(c.id) ||
+        keptOld ||
+        (c.id === DFLOW_ID && hasOwnDFlowDefault)
+      ) {
         continue;
       }
       try {

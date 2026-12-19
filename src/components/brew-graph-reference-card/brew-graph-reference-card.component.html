@@ -186,7 +186,10 @@
       }
       @if (isGraph===true) {
         <ion-grid class="no-ion-col-vertical-padding limit-grid-overflow" >
-          <h2>{{graph?.name}}</h2>
+          <h2 class="graph-name">{{ nameMain(graph?.name) }}</h2>
+          @if (nameRest(graph?.name)) {
+            <p class="graph-sub">{{ nameRest(graph?.name) }}</p>
+          }
         </ion-grid>
       }
       @if (isGraph && (graph?.flow_profile || graph?.decent_profile)) {

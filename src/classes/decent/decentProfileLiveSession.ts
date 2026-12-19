@@ -1,6 +1,18 @@
 import { Subject } from 'rxjs';
 
+import {
+  decentDialInAdvice,
+  decentDialInGuide,
+  IDecentDialInGuide,
+} from './decentDialIn';
 import { IDecentMachineSettings } from './decentMachine';
+import {
+  decentAims,
+  decentAxes,
+  decentPhases,
+  IDecentAim,
+  IDecentPhase,
+} from './decentPhases';
 import { IDecentProfile } from './decentProfile';
 import { DecentProfileGraph } from './decentProfileGraph';
 import {
@@ -12,6 +24,7 @@ import {
   IDecentTrackerState,
 } from './decentProfileTracker';
 import { DecentShotModel, IDecentPuckParams } from './decentShotModel';
+import { DFlow } from './dFlow';
 
 export interface IDecentCue {
   /** 'upcoming': the next step starts soon; 'now': a step just started */
@@ -61,7 +74,7 @@ interface IPlotTrace {
   type: 'scatter';
   mode: 'lines' | 'text' | 'markers';
   text?: string[];
-  textposition?: string;
+  textposition?: string | string[];
   textfont?: { size: number | number[]; color: string };
   marker?: {
     size: number;
@@ -165,6 +178,18 @@ export class DecentProfileLiveSession {
   private latest: IDecentSample = {};
   private lastTraceRefresh = -1;
   private lastStepIndex = -1;
+  private lastPhaseStep: number | undefined = undefined;
+  private rawTarget: IDecentTargetPoint | undefined = undefined;
+  /** measured values during the shot, for the advice afterwards */
+  private samples: {
+    t: number;
+    step: number;
+    pressure?: number;
+    flow?: number;
+    weight?: number;
+  }[] = [];
+  /** One line of dial-in advice once the shot is done (decentDialIn.ts) */
+  public advice = '';
   /** step the shot started in (no ding for it: the person pressed start) */
   private firstStepIndex = -1;
   private lastFinished = false;
@@ -410,14 +435,16 @@ export class DecentProfileLiveSession {
   /** Top of each chart axis (the axes start at 0). */
   public axisRanges(): { pressure: number; flow: number; weight: number } {
     const max = this.axisMaxima();
+    const axes = this.aims ? this.axes : undefined;
     return {
-      pressure: Math.max(10, Math.ceil(max.pressure + 1)),
-      flow: Math.max(4, Math.ceil(max.flow * 1.3)),
-      // the stop weight sits at ~70 % height, clear of pressure limits (~85 %)
-      weight: Math.max(
-        10,
-        Math.ceil(Math.max(this.targetWeight / 0.7, max.weight / 0.9)),
-      ),
+      pressure: axes?.pressure ?? Math.max(10, Math.ceil(max.pressure + 1)),
+      flow: axes?.flow ?? Math.max(4, Math.ceil(max.flow * 1.3)),
+      // the stop weight is the top edge of the chart, out of the way of
+      // the targets and labels below it
+      weight:
+        this.targetWeight > 0
+          ? this.targetWeight
+          : Math.max(10, Math.ceil(max.weight / 0.9)),
     };
   }
 
@@ -486,6 +513,9 @@ export class DecentProfileLiveSession {
     this.lastTickT = 0;
     this.cuedStep = -1;
     this.firstDropsSeen = false;
+    this.firstDropsAt = undefined;
+    this.samples = [];
+    this.advice = '';
     this.latest = {};
     this.displayBoundaries.clear();
     this.clearLive();
@@ -496,6 +526,125 @@ export class DecentProfileLiveSession {
     this.tick();
     this.startLoop();
   }
+
+  private _aims: IDecentAim[] | undefined;
+  public phases: IDecentPhase[] = [];
+  private axes: { pressure: number; flow: number } | undefined;
+  /** when the first drops reached the cup (s), or the expected time */
+  private firstDropsAt: number | undefined;
+  private expectedDropsAt: number | undefined;
+  public get aims(): IDecentAim[] {
+    if (!this._aims) {
+      const pred = DecentProfileTracker.buildPrediction(this.profile, {
+        machine: this.tracker.machine,
+      });
+      this.phases = decentPhases(this.profile, pred, this.tracker.machine);
+      this._aims = decentAims(this.profile, this.phases);
+      this.axes = decentAxes(this.profile, pred, this._aims);
+    }
+    return this._aims;
+  }
+  /** phase index of every step (-1 for skipped steps) */
+  public get phaseOfStep(): number[] {
+    const aims = this.aims;
+    const out = this.profile.steps.map(() => -1);
+    this.phases.forEach((ph, i) => ph.steps.forEach((s) => (out[s] = i)));
+    return aims ? out : out;
+  }
+  public get phaseList(): IDecentPhase[] {
+    return this.aims ? this.phases : [];
+  }
+  public get machine() {
+    return this.tracker.machine;
+  }
+  /** Move on to the next phase (all steps of the current one). */
+  public skipPhase() {
+    const of = this.phaseOfStep;
+    const start = of[this.state.stepIndex];
+    for (let n = 0; n < 50; n++) {
+      if (this.tracker.isFinished()) break;
+      this.skipStep();
+      if (of[this.state.stepIndex] !== start || this.state.finished) break;
+    }
+  }
+  /** Seconds until the next phase starts, from the tracker's plan. */
+  public nextPhaseEta(
+    _state: IDecentTrackerState,
+  ): { phase: number; eta: number } | undefined {
+    const of = this.phaseOfStep;
+    const plan = _state.plan ?? [];
+    if (!plan.length) return undefined;
+    const now = _state.started ? plan[0].startsAt + _state.stepElapsed : 0;
+    const cur = of[_state.stepIndex];
+    const next = plan.find((p) => of[p.step] !== cur && of[p.step] >= 0);
+    return next
+      ? { phase: of[next.step], eta: next.startsAt - now }
+      : undefined;
+  }
+
+  /** the hand aim replaces the step's own target (fill, rest, capped rise) */
+  private aimReplaces(_step: number): boolean {
+    const a = this.aims[_step];
+    const s = this.profile.steps[_step];
+    if (!a || !s) return false;
+    return (
+      a.exitIsTarget ||
+      a.pressure !== (s.pump === 'pressure' ? s.pressure : null) ||
+      a.flow !== (s.pump === 'flow' ? s.flow : null)
+    );
+  }
+
+  private aimPoints<T extends IDecentTargetPoint>(_pts: T[]): T[] {
+    const aims = this.aims;
+    // before the first drops the scale shows no flow: no flow target to follow
+    const drops = this.firstDropsAt ?? this.expectedDropsAt ?? 0;
+    const out: T[] = [];
+    for (let i = 0; i < _pts.length; i++) {
+      const p = _pts[i];
+      const a = aims[p.step];
+      if (!a) {
+        out.push(p);
+        continue;
+      }
+      // keep the step's own (possibly ramped) target unless the hand aim differs
+      const own = !this.aimReplaces(p.step);
+      const pres = own ? p.pressure : a.pressure;
+      const flow = own ? p.flow : a.flow;
+      const prev = _pts[i - 1];
+      // the target points are sparse: start the flow line exactly at the drops
+      if (
+        prev &&
+        prev.step === p.step &&
+        prev.t < drops - 1e-6 &&
+        p.t > drops + 1e-6 &&
+        flow !== null
+      ) {
+        const k = (drops - prev.t) / (p.t - prev.t);
+        const pf =
+          own && prev.flow !== null && flow !== null
+            ? prev.flow + (flow - prev.flow) * k
+            : flow;
+        out.push({ ...p, t: drops, pressure: pres, flow: pf });
+      }
+      out.push({
+        ...p,
+        pressure: pres,
+        flow: p.t < drops - 1e-6 ? null : flow,
+      });
+    }
+    return out;
+  }
+
+  /** How to dial in this profile (built-in profiles only). */
+  public get dialInGuide(): IDecentDialInGuide | undefined {
+    if (this.guideFor !== this.profile) {
+      this.guideFor = this.profile;
+      this.guide = decentDialInGuide(this.profile);
+    }
+    return this.guide;
+  }
+  private guideFor: IDecentProfile | undefined;
+  private guide: IDecentDialInGuide | undefined;
 
   /** True once the shot has started (until reset). */
   public isStarted(): boolean {
@@ -538,6 +687,9 @@ export class DecentProfileLiveSession {
     this.lastTickT = undefined;
     this.cuedStep = -1;
     this.firstDropsSeen = false;
+    this.firstDropsAt = undefined;
+    this.samples = [];
+    this.advice = '';
     this.displayBoundaries.clear();
     this.clearLive();
     this.ideal = [];
@@ -588,7 +740,11 @@ export class DecentProfileLiveSession {
     );
     // one segment per step: a target that jumps between steps is not joined
     // by a vertical line
-    const byStep = splitByStep(all);
+    if (this.firstDropsAt === undefined) {
+      const curve = smoothed.curve || [];
+      this.expectedDropsAt = curve.find((c) => c.weight >= 0.5)?.t;
+    }
+    const byStep = splitByPhase(this.aimPoints(all), this.phaseOfStep);
     assign(
       this.traces.pressureTarget,
       DecentProfileGraph.toXY(byStep, 'pressure', dayStart),
@@ -600,13 +756,12 @@ export class DecentProfileLiveSession {
     this.drawAim(byStep, dayStart, now, started && !finished);
     this.drawExitMarks(smoothed, _t, dayStart);
     this.drawHighlight(all, dayStart);
-    this.drawLabels(all, dayStart, now);
-
     const end =
       smoothed.curve?.length > 0
         ? smoothed.curve[smoothed.curve.length - 1].t
         : (smoothed.finishAt ?? now);
     this.displayEnd = Math.max(end, now);
+    this.drawLabels(this.aimPoints(all), dayStart, now);
     const tw = this.targetWeight;
     assign(
       this.traces.targetWeight,
@@ -741,6 +896,13 @@ export class DecentProfileLiveSession {
       ? this.state.stepIndex
       : this.profile.steps.findIndex((s) => s.seconds > 0);
   }
+  /** Steps of the phase the person should aim for now. */
+  private aimSteps(): Set<number> {
+    const i = this.aimStep();
+    if (i < 0) return new Set();
+    const ph = this.phases[this.phaseOfStep[i]];
+    return new Set(ph ? ph.steps : [i]);
+  }
 
   /** The current step's target, drawn strong, with a ring at "now". */
   private drawAim(
@@ -749,8 +911,8 @@ export class DecentProfileLiveSession {
     _now: number,
     _running: boolean,
   ) {
-    const index = this.aimStep();
-    const pts = _points.filter((p) => p.step === index);
+    const set = this.aimSteps();
+    const pts = _points.filter((p) => set.has(p.step));
     assign(
       this.traces.aimPressure,
       DecentProfileGraph.toXY(pts, 'pressure', _dayStart),
@@ -764,12 +926,19 @@ export class DecentProfileLiveSession {
         return { x: [], y: [] };
       }
       let best: IDecentTargetPoint | undefined;
+      let seen = false;
       for (const p of pts) {
-        if (p[key] !== null && p[key] !== undefined && p.t <= _now + 0.05) {
-          best = p;
+        if (p.t <= _now + 0.05) {
+          seen = true;
+          best = p[key] !== null && p[key] !== undefined ? p : undefined;
         }
       }
-      best = best ?? pts.find((p) => p[key] !== null && p[key] !== undefined);
+      // nothing to aim at yet (e.g. flow before the first drops): no ring
+      best =
+        best ??
+        (seen
+          ? undefined
+          : pts.find((p) => p[key] !== null && p[key] !== undefined));
       return best
         ? { x: [new Date(_dayStart + _now * 1000)], y: [best[key]] }
         : { x: [], y: [] };
@@ -795,13 +964,30 @@ export class DecentProfileLiveSession {
   ) {
     const out: Record<
       'pressure' | 'flow' | 'weight',
-      { x: Date[]; y: (number | null)[]; text: string[]; size: number[] }
+      {
+        x: Date[];
+        y: (number | null)[];
+        text: string[];
+        size: number[];
+        pos: string[];
+        t: number[];
+        strong: boolean[];
+      }
     > = {
-      pressure: { x: [], y: [], text: [], size: [] },
-      flow: { x: [], y: [], text: [], size: [] },
-      weight: { x: [], y: [], text: [], size: [] },
+      pressure: {
+        x: [],
+        y: [],
+        text: [],
+        size: [],
+        pos: [],
+        t: [],
+        strong: [],
+      },
+      flow: { x: [], y: [], text: [], size: [], pos: [], t: [], strong: [] },
+      weight: { x: [], y: [], text: [], size: [], pos: [], t: [], strong: [] },
     };
-    const aim = this.aimStep();
+    const edge = (this.displayEnd ?? 0) * 0.72;
+    const aimSet = this.aimSteps();
     const ranges = this.axisRanges();
     const label =
       this.options.labelText ??
@@ -836,6 +1022,9 @@ export class DecentProfileLiveSession {
       out[axis].y.push(strong ? value + ranges[axis] * 0.025 : value);
       out[axis].text.push(strong ? '<b>' + text + '</b>' : text);
       out[axis].size.push(strong ? 13 : 10);
+      out[axis].pos.push(t > edge ? 'top left' : 'top right');
+      out[axis].t.push(t);
+      out[axis].strong.push(strong);
     };
     const lastOf = (
       pts: IDecentTargetPoint[],
@@ -860,17 +1049,28 @@ export class DecentProfileLiveSession {
       const end = Math.max(pts[0].t, _now) + 0.3;
       const p = lastOf(pts, 'pressure');
       const f = lastOf(pts, 'flow');
+      // the flow line may start later (at the first drops): label it there
+      const flowFrom = pts.find(
+        (q) => q.flow !== null && q.flow !== undefined,
+      )?.t;
+      const fEnd = flowFrom !== undefined ? Math.max(end, flowFrom + 0.3) : end;
       if (p !== undefined) {
         put(
           'pressure',
           end,
           p,
           label('target', fmt1(p) + ' bar'),
-          index === aim,
+          aimSet.has(index),
         );
       }
       if (f !== undefined && f <= 6) {
-        put('flow', end, f, label('target', fmt1(f) + ' g/s'), index === aim);
+        put(
+          'flow',
+          fEnd,
+          f,
+          label('target', fmt1(f) + ' g/s'),
+          aimSet.has(index),
+        );
       }
       const pl = lastOf(pts, 'pressureLimit');
       const fl = lastOf(pts, 'flowLimit');
@@ -881,7 +1081,7 @@ export class DecentProfileLiveSession {
         put('flow', end, fl, label('limit', fmt1(fl) + ' g/s'));
       }
       const exitAt = end;
-      if (step.exit?.type === 'pressure') {
+      if (step.exit?.type === 'pressure' && !this.aims[index]?.exitIsTarget) {
         put(
           'pressure',
           exitAt,
@@ -910,11 +1110,33 @@ export class DecentProfileLiveSession {
       ['flow', 'labelFlow'],
       ['weight', 'labelWeight'],
     ] as const) {
+      // a faint label that would sit on the bold target label goes under its line
+      const span = Math.max(10, this.displayEnd ?? 30);
+      out[axis].pos = out[axis].pos.map((pos, i) => {
+        if (out[axis].strong[i]) return pos;
+        const fy = (out[axis].y[i] ?? 0) / ranges[axis];
+        for (const other of ['pressure', 'flow', 'weight'] as const) {
+          for (let j = 0; j < out[other].y.length; j++) {
+            if (!out[other].strong[j]) continue;
+            const gy = (out[other].y[j] ?? 0) / ranges[other];
+            if (
+              Math.abs(fy - gy) < 0.1 &&
+              Math.abs(out[axis].t[i] - out[other].t[j]) < span * 0.35
+            ) {
+              out[axis].text[i] = '';
+              return pos;
+            }
+          }
+        }
+        return pos;
+      });
       const tr = this.traces[key];
       assign(tr, out[axis]);
       tr.text.length = 0;
       tr.text.push(...out[axis].text);
       tr.textfont = { ...tr.textfont, size: out[axis].size.slice() };
+      // labels near the right edge grow to the left, so they are not cut off
+      tr.textposition = out[axis].pos.slice();
     }
   }
 
@@ -1037,6 +1259,7 @@ export class DecentProfileLiveSession {
   /** Append the smoothed measurements to the live lines. */
   private recordLive(_t: number) {
     const m = { ...this.state.measured };
+    this.samples.push({ t: _t, step: this.state.stepIndex, ...m });
     // a touch more smoothing for drawing (the step rules use the raw-er value)
     if (Number.isFinite(m.pressure)) {
       const dt =
@@ -1082,6 +1305,7 @@ export class DecentProfileLiveSession {
       this.recordLive(t);
       if (!this.firstDropsSeen && (state.measured.weight ?? 0) >= 0.5) {
         this.firstDropsSeen = true;
+        this.firstDropsAt = t;
         this.options.onFirstDrops?.();
       }
     }
@@ -1098,11 +1322,19 @@ export class DecentProfileLiveSession {
     if (_stepChanged) {
       this.lastStepIndex = state.stepIndex;
       this.lastFinished = state.finished;
+      if (state.finished && state.started) {
+        this.advice = decentDialInAdvice(this.profile, this.samples, {
+          byWeight: this.state.finishReason === 'target_weight',
+        });
+      }
       this.options.onStepChange?.(state);
       if (state.started && this.firstStepIndex < 0) {
         this.firstStepIndex = state.stepIndex;
       }
-      if (state.started && this.isManual) {
+      const of = this.phaseOfStep;
+      const phaseChanged = of[state.stepIndex] !== of[this.lastPhaseStep ?? -1];
+      this.lastPhaseStep = state.stepIndex;
+      if (state.started && this.isManual && (phaseChanged || state.finished)) {
         this.options.onCue?.(
           state.finished
             ? { kind: 'finished' }
@@ -1111,8 +1343,8 @@ export class DecentProfileLiveSession {
                 stepName: state.step?.name,
                 stepIndex: state.stepIndex,
                 unannounced:
-                  state.stepIndex !== this.firstStepIndex &&
-                  this.cuedStep !== state.stepIndex,
+                  of[state.stepIndex] !== of[this.firstStepIndex] &&
+                  this.cuedStep !== this.phases[of[state.stepIndex]]?.steps[0],
               },
         );
       }
@@ -1127,10 +1359,11 @@ export class DecentProfileLiveSession {
     if (!this.isManual || !_state.started || _state.finished) {
       return;
     }
-    const eta = _state.nextStepEta;
-    const next = _state.stepIndex + 1;
+    const np = this.nextPhaseEta(_state);
+    const eta = np?.eta;
+    const next = np ? this.phases[np.phase].steps[0] : -1;
     if (
-      eta !== undefined &&
+      np &&
       eta <= this.dingLeadSeconds + 0.05 &&
       eta > 0 &&
       this.cuedStep !== next &&
@@ -1276,7 +1509,7 @@ export class DecentProfileLiveSession {
     };
     for (const s of spans.slice(0, 2)) {
       const step = steps[s.step];
-      if (step.exit?.type === 'pressure') {
+      if (step.exit?.type === 'pressure' && !this.aims[s.step]?.exitIsTarget) {
         seg(pressure, s.from, s.to, step.exit.value);
       } else if (step.exit?.type === 'flow') {
         seg(flow, s.from, s.to, step.exit.value);
@@ -1311,6 +1544,19 @@ export class DecentProfileLiveSession {
     const base = new DecentShotModel(machine, this.tracker.puck);
     const puck = { ...base.puck };
     puck.resistance *= 0.75 + 0.55 * r();
+    // testing aid (docs screenshots, trying the dial-in advice): setting
+    // localStorage "decentSimGrind" to "fine" or "coarse" simulates a grind
+    // well off the profile's target
+    try {
+      const g = globalThis.localStorage?.getItem('decentSimGrind');
+      if (g === 'fine') {
+        puck.resistance *= 2.2;
+      } else if (g === 'coarse') {
+        puck.resistance *= 0.45;
+      }
+    } catch (ex) {
+      // no storage
+    }
     puck.wettingVolumePerGram *= 0.85 + 0.35 * r();
     const truth = new DecentShotModel(machine, puck);
     truth.reset(0);
@@ -1332,7 +1578,7 @@ export class DecentProfileLiveSession {
     }
     const dt = _t - truth.state.t;
     if (dt > 0) {
-      truth.advance(dt, step, state.target);
+      truth.advance(dt, step, this.rawTarget ?? state.target);
     }
     const noise = (sd: number) => {
       // Box-Muller
@@ -1348,6 +1594,15 @@ export class DecentProfileLiveSession {
   }
 
   private publish(_state: IDecentTrackerState) {
+    // the simulated person follows the profile's own targets, not the hand aims
+    this.rawTarget = _state.target;
+    const a = this.aims[_state.stepIndex];
+    if (a && _state.target && this.aimReplaces(_state.stepIndex)) {
+      _state = {
+        ..._state,
+        target: { ..._state.target, pressure: a.pressure, flow: a.flow },
+      };
+    }
     this.state = _state;
     this.stateChanged.next(_state);
   }
@@ -1392,6 +1647,36 @@ function assign(_trace: IPlotTrace, _xy: { x: Date[]; y: (number | null)[] }) {
 }
 
 /** Insert a gap (null target) wherever the step changes. */
+function splitByPhase(
+  _points: IDecentTargetPoint[],
+  _phaseOf: number[],
+): IDecentTargetPoint[] {
+  const out: IDecentTargetPoint[] = [];
+  for (let i = 0; i < _points.length; i++) {
+    const p = _points[i];
+    const prev = _points[i - 1];
+    const jump =
+      prev &&
+      (_phaseOf[prev.step] !== _phaseOf[p.step] ||
+        prev.pressure !== p.pressure ||
+        prev.flow !== p.flow) &&
+      prev.step !== p.step &&
+      _phaseOf[prev.step] !== _phaseOf[p.step];
+    if (jump) {
+      out.push({
+        t: p.t,
+        pressure: null,
+        flow: null,
+        pressureLimit: null,
+        flowLimit: null,
+        step: p.step,
+      });
+    }
+    out.push(p);
+  }
+  return out;
+}
+
 function splitByStep(_points: IDecentTargetPoint[]): IDecentTargetPoint[] {
   const out: IDecentTargetPoint[] = [];
   for (let i = 0; i < _points.length; i++) {

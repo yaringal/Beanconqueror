@@ -35,3 +35,17 @@
     top: -5px;
   }
 }
+
+.graph-name {
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  margin-bottom: 2px;
+}
+.graph-sub {
+  white-space: normal !important;
+  font-size: 13px;
+  color: #8a8a8a;
+  margin: 0 0 4px 0;
+  line-height: 1.35;
+}

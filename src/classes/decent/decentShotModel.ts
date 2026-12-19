@@ -43,6 +43,8 @@ export interface IDecentModelTarget {
   flow: number | null;
   pressureLimit: number | null;
   flowLimit: number | null;
+  /** soft band above the flow limit (see IDecentTargetPoint) */
+  flowLimitRange?: number;
 }
 
 export interface IDecentShotModelState {
@@ -182,6 +184,30 @@ export class DecentShotModel {
     return this.state.dripStartAt !== undefined;
   }
 
+  /**
+   * A pressure step's flow limiter. The DE1 treats the limit as soft: it
+   * starts lowering the pressure when the flow passes the limit and holds
+   * the flow firmly only around limit + range (Decent's example: a 2 ml/s
+   * limit with a 4 ml/s range lets the flow reach about 6 ml/s). Modelled
+   * as a pressure that falls linearly over that band; at equilibrium
+   * (flow = pressure / r) that gives the closed form below. Range 0 is a
+   * hard limit.
+   */
+  public static flowLimitedPressure(
+    _pressure: number,
+    _r: number,
+    _limit: number,
+    _range: number,
+  ): number {
+    if (!(_r > 0) || _pressure / _r <= _limit) {
+      return _pressure;
+    }
+    if (!(_range > 0)) {
+      return _limit * _r;
+    }
+    return (_pressure * (_range + _limit) * _r) / (_r * _range + _pressure);
+  }
+
   /** Current resistance of the puck (bar per ml/s). */
   public resistance(): number {
     const s = this.state;
@@ -278,7 +304,12 @@ export class DecentShotModel {
       if (pump === 'pressure') {
         pressureTarget = Math.max(0, target.pressure ?? 0);
         if (target.flowLimit !== null && target.flowLimit > 0) {
-          pressureTarget = Math.min(pressureTarget, target.flowLimit * r);
+          pressureTarget = DecentShotModel.flowLimitedPressure(
+            pressureTarget,
+            r,
+            target.flowLimit,
+            target.flowLimitRange ?? 0,
+          );
         }
       } else {
         pressureTarget = Math.max(0, (target.flow ?? 0) * r);

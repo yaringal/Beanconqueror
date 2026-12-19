@@ -627,9 +627,11 @@ describe('DecentProfileLiveSession', () => {
     expect(Math.max(...p)).toBeGreaterThan(5);
     expect(Math.max(...f)).toBeGreaterThan(1);
     expect(Math.max(...w)).toBeGreaterThanOrEqual(profile.target_weight - 1);
-    // smooth: no jumps between neighbouring points (0.2 s apart)
+    // smooth: no jumps between neighbouring points (0.2 s apart); the
+    // release when the water stops drops fastest (the dialled-in D-Flow
+    // shot ends near its 8.5 bar limit)
     for (let i = 1; i < p.length; i++) {
-      expect(Math.abs(p[i] - p[i - 1])).toBeLessThan(1.2);
+      expect(Math.abs(p[i] - p[i - 1])).toBeLessThan(1.3);
       expect(Math.abs(f[i] - f[i - 1])).toBeLessThan(0.6);
     }
     // weight never goes down
@@ -796,9 +798,11 @@ describe('DecentProfileLiveSession', () => {
         DecentProfileTracker.buildPrediction(profile, BIANCA).curve || [];
       const peakFlow = Math.max(...curve.map((p) => p.flow));
       const peakPressure = Math.max(...curve.map((p) => p.pressure));
-      // dialled in: the target flow is reached, below the pressure limit
+      // dialled in: the target flow is reached and the pressure just
+      // touches the limit (Decent's "How to dial in D-Flow")
       expect(peakFlow).toBeGreaterThan(params.pourFlow * 0.95);
       expect(peakPressure).toBeLessThanOrEqual(params.pourPressure + 0.05);
+      expect(peakPressure).toBeGreaterThan(params.pourPressure * 0.96);
     }
   });
 
@@ -820,7 +824,7 @@ describe('DecentProfileLiveSession', () => {
       expect(prediction.finishAt).toBeDefined();
       expect(prediction.finishAt).toBeLessThan(120);
     }
-    expect(ids.size).toBe(4);
+    expect(ids.size).toBe(6);
     for (const id of RETIRED_BUILT_IN_DECENT_PROFILE_IDS) {
       expect(ids.has(id) && id !== 'rao-allonge').toBeFalse();
     }

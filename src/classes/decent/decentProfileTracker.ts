@@ -1,3 +1,4 @@
+import { decentDialInId } from './decentDialIn';
 import { IDecentMachineSettings } from './decentMachine';
 import { IDecentProfile, IDecentStep } from './decentProfile';
 import { DecentShotModel, IDecentPuckParams } from './decentShotModel';
@@ -23,6 +24,11 @@ export interface IDecentTargetPoint {
   pressureLimit: number | null;
   /** flow ceiling (ml/s) on pressure steps with a limiter, else null */
   flowLimit: number | null;
+  /**
+   * the limiter's range (ml/s): the flow limit is soft – it starts acting at
+   * `flowLimit` and holds the flow firmly only around flowLimit + range
+   */
+  flowLimitRange?: number;
   /** predicted cup weight (g) – only set on projected points */
   estWeight?: number;
   /** index of the step this point belongs to */
@@ -256,6 +262,122 @@ export class DecentProfileTracker {
     return Math.min(12, Math.max(1.5, Math.round(r * 100) / 100));
   }
 
+  private static dialCache = new Map<string, number>();
+
+  /**
+   * The grind each built-in profile's guide aims for, as a target on the
+   * idealised shot (see decentDialIn.ts for the sources):
+   * – D-Flow and Rao Allongé: the pressure just touches the limit (D-Flow's
+   *   "right" shot; Allongé's 8–9 bar peak under its 8.6 bar cap),
+   * – Adaptive v3: a peak around 8.5 bar, under its 8.6 bar limit,
+   * – the milk-drink flow profile: a peak in the middle of 6–9 bar,
+   * – Extractamundo Dos: about 3 g/s at the end (2.5–4),
+   * – LRv3: about 32 s (30–35); Gentle and sweet: about 35 s (the mellower,
+   *   sweeter of its two styles).
+   */
+  private static dialTarget(
+    _profile: IDecentProfile,
+  ): { metric: 'peak' | 'endFlow' | 'finish'; value: number } | undefined {
+    const id = decentDialInId(_profile);
+    const limitOf = () =>
+      Math.max(
+        0,
+        ...(_profile.steps || []).map((st) => st.limiter?.value || 0),
+      );
+    switch (id) {
+      case 'dflow':
+        return _profile.steps[2]?.limiter?.value > 0
+          ? { metric: 'peak', value: 0.98 * _profile.steps[2].limiter.value }
+          : undefined;
+      case 'allonge':
+        return { metric: 'peak', value: 0.98 * (limitOf() || 8.6) };
+      case 'adaptive':
+        return {
+          metric: 'peak',
+          value: Math.min(8.5, 0.98 * (limitOf() || 9)),
+        };
+      case 'milky':
+        return { metric: 'peak', value: 7.5 };
+      case 'extractamundo':
+        return { metric: 'endFlow', value: 3 };
+      case 'lrv3':
+        return { metric: 'finish', value: 32 };
+      case 'gentle':
+        return { metric: 'finish', value: 35 };
+    }
+    return undefined;
+  }
+
+  /** Puck resistance that gives the guide's target (undefined: no target). */
+  private static guideResistance(
+    _profile: IDecentProfile,
+    _options: Required<IDecentTrackerOptions>,
+  ): number | undefined {
+    const target = DecentProfileTracker.dialTarget(_profile);
+    if (!target) {
+      return undefined;
+    }
+    const key = JSON.stringify([
+      _profile.steps,
+      _profile.target_weight,
+      _options.machine,
+      _options.puck,
+    ]);
+    const cached = DecentProfileTracker.dialCache.get(key);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const measure = (_r: number): number => {
+      const opts = {
+        ..._options,
+        puck: { ...(_options.puck || {}), resistance: _r },
+      };
+      const model = new DecentShotModel(opts.machine, opts.puck);
+      model.reset(0);
+      model.onStepChange(0, _profile.steps[0]?.pump);
+      const pred = DecentProfileTracker.simulate(_profile, opts, model, 0, 0, {
+        pressure: 0,
+        flow: 0,
+      });
+      const curve = pred.curve || [];
+      if (target.metric === 'finish') {
+        return pred.finishAt ?? Infinity;
+      }
+      if (target.metric === 'endFlow') {
+        const end = pred.finishAt ?? curve[curve.length - 1]?.t ?? 0;
+        const tail = curve.filter((c) => c.t >= end - 4 && c.t <= end - 0.5);
+        return tail.length
+          ? tail.reduce((a, c) => a + c.flow, 0) / tail.length
+          : 0;
+      }
+      // the peak once the first drops are in the cup (not the fill's jump)
+      return Math.max(
+        0,
+        ...curve.filter((c) => c.weight >= 0.5).map((c) => c.pressure),
+      );
+    };
+    // a finer grind (higher resistance) raises the peak and the shot time
+    // and lowers the flow
+    const rising = target.metric !== 'endFlow';
+    let lo = 0.3;
+    let hi = 20;
+    for (let i = 0; i < 16; i++) {
+      const mid = Math.sqrt(lo * hi);
+      const v = measure(mid);
+      if (v >= target.value === rising) {
+        hi = mid;
+      } else {
+        lo = mid;
+      }
+    }
+    const r = Math.round(hi * 100) / 100;
+    if (DecentProfileTracker.dialCache.size > 50) {
+      DecentProfileTracker.dialCache.clear();
+    }
+    DecentProfileTracker.dialCache.set(key, r);
+    return r;
+  }
+
   private static withDialledInPuck(
     _profile: IDecentProfile,
     _options: Required<IDecentTrackerOptions>,
@@ -263,7 +385,9 @@ export class DecentProfileTracker {
     if (_options.puck?.resistance !== undefined) {
       return _options;
     }
-    const r = DecentProfileTracker.dialledInResistance(_profile);
+    const r =
+      DecentProfileTracker.guideResistance(_profile, _options) ??
+      DecentProfileTracker.dialledInResistance(_profile);
     return r === undefined
       ? _options
       : { ..._options, puck: { ...(_options.puck || {}), resistance: r } };
@@ -913,6 +1037,9 @@ export class DecentProfileTracker {
       point.pressure = round2(from + (_step.pressure - from) * frac);
       if (_step.limiter?.value > 0) {
         point.flowLimit = _step.limiter.value;
+        if (_step.limiter.range > 0) {
+          point.flowLimitRange = _step.limiter.range;
+        }
       }
     } else {
       const from = isNum(_entryFlow) ? _entryFlow : _step.flow;

@@ -25,6 +25,29 @@
                [ngModel]="value[field.key]" (ionChange)="setNumber(field.key, $event.detail.value)"></ion-input>
   </ion-item>
 }
+@if (value.positions?.length) {
+  <ion-item lines="none">
+    <ion-label class="ion-text-wrap">
+      <h2>{{ (value.control_noun === 'valve' ? 'DECENT_PROFILE.MACHINE_VALVE_POSITIONS' : 'DECENT_PROFILE.MACHINE_PADDLE_POSITIONS') | translate }}</h2>
+      <p>{{ 'DECENT_PROFILE.MACHINE_POSITIONS_HELP' | translate }}</p>
+    </ion-label>
+  </ion-item>
+  @for (p of value.positions; track $index) {
+    @if (p.at > 0 && p.at < 1) {
+    <ion-item>
+      <ion-input label-placement="start" [label]="p.label" type="number" inputmode="decimal" step="0.1"
+                 [name]="'decentPosition_' + $index" [ngModel]="p.flow" (ionChange)="setPosition($index, $event.detail.value)"
+                 style="text-align:right"></ion-input>
+      <ion-note slot="end">g/s</ion-note>
+    </ion-item>
+    }
+  }
+  @if (value.positionsSource) {
+    <ion-item lines="none">
+      <ion-note class="ion-text-wrap">{{ 'DECENT_PROFILE.MACHINE_POSITIONS_SOURCE' | translate: { source: value.positionsSource } }}</ion-note>
+    </ion-item>
+  }
+}
 @if (value.learnedFillVolume !== undefined) {
   <ion-item lines="none">
     <ion-label class="ion-text-wrap">
