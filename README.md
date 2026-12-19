@@ -39,8 +39,8 @@ Older imports with missing sample times recover them from the graph timestamps w
 Track your caffeine consume into Apple Health and have a look there.
 
 Follow Decent Espresso profiles on any machine:
-Load any Decent (DE1) profile – D-Flow, A-Flow, adaptive, blooming, lever profiles; Decent's recommended profiles (Adaptive, Extractamundo Dos, Rao Allongé, Londinium LRv3) come with the app – or create a D-Flow profile with a flavour slider, and follow it by hand on your own machine (e.g. a Lelit Bianca or an E61 with flow control) with a smart scale and/or pressure sensor.
-Beanconqueror shows the profile as the idealised shot your machine should produce, tells you what to do now, what comes next and when, cues you a few seconds ahead, and adapts its prediction as the shot runs. Without sensors it simulates them so you can practise.
+Load any Decent (DE1) profile – D-Flow, A-Flow, adaptive, blooming, lever profiles; Decent's recommended profiles (Adaptive, Extractamundo Dos, Rao Allongé, Londinium LRv3) come with the app – or create a D-Flow profile with a flavour slider, and follow it by hand on your own machine (e.g. a Lelit Bianca or an E61 with flow control, rotary or vibration pump) with a smart scale and/or pressure sensor.
+Beanconqueror shows the profile as the idealised shot your machine should produce, marks the target to aim for right now, tells you what comes next and when, dings at your reaction time before each change, and adapts its prediction as the shot runs. Without sensors it simulates them so you can practise.
 Start from **Follow a profile** in the *While brewing* card of a new brew – see the [step-by-step guide](docs/decent-profiles.md#quick-start).
 
 <p>

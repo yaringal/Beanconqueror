@@ -15,8 +15,8 @@ using Beanconqueror with a smart scale and/or a pressure sensor:
 
 - **Before the shot** you see the profile as the shot it should produce on
   *your* machine: a smooth grey **idealised shot** (expected pressure, flow
-  into the cup and weight), the step's **target** (thick dashed), and a plan
-  of what to do when.
+  into the cup and weight), each step's **target** (thick dashed – the
+  current one bold, with a ring to aim at), and a plan of what to do when.
 - **During the shot** your measured lines draw over the idealised shot from
   left to right. A panel tells you what to do now (“Hold 3 bar”), how the
   step ends (“0.5 / 4 g in the cup”), what comes next and when (“In 6 s:
@@ -33,9 +33,10 @@ using Beanconqueror with a smart scale and/or a pressure sensor:
   connects, the chart switches to it at once – the grey idealised shot stays
   and follows the real readings. A simulated shot – running, paused or
   finished – is cleared and the timer goes back to 0:00, so the next start
-  is a real shot; real readings never continue a simulated one. Resetting the timer (or the switch to real
-  sensors) clears the pre-infusion, first-drip and "out" values a simulated
-  shot filled in, unless you changed them.
+  is a real shot; real readings never continue a simulated one. Resetting
+  the timer (or the switch to real sensors) clears the pre-infusion,
+  first-drip and "out" values a simulated shot filled in, unless you changed
+  them.
 - **Repeat** a brew that followed a profile and the new brew follows the same
   profile (its times and cup weight start from zero).
 
@@ -52,17 +53,20 @@ machine – you do.
 | <img src="images/decent-profiles/4-create-dflow.png" alt="Add graph: Create D-Flow profile" width="260"> | **4. Create or import it.** Tap **Create D-Flow profile**, or **Upload graph** for a de1app / visualizer.coffee `.json` or a legacy `.tcl`. Give it a name and **Save**. |
 | <img src="images/decent-profiles/5-dflow-editor.png" alt="D-Flow editor with preview" width="260"> | **Optional: tune D-Flow.** Slide between *chocolate & body* and *fruit & clarity*, pick a preset, or set the dials. The preview is the profile's simulated shot. Each step lists what to do and when to go on (“Go to the next step when …”). |
 | <img src="images/decent-profiles/6-choose-profile.png" alt="Choose the profile" width="260"> | **5. Choose it.** Select the profile and tap **Choose**. |
-| <img src="images/decent-profiles/7-before-shot.png" alt="Before the shot" width="260"> | **6. Read the plan.** The chart shows the idealised shot; below it, every step with its expected start time. Tap a step to highlight its lines. |
-| <img src="images/decent-profiles/8-infusing.png" alt="During the shot" width="260"> | **7. Pull the shot.** Tap ▶ next to *Time* together with opening the valve. Follow the panel; the measured lines replace the grey ones. |
+| <img src="images/decent-profiles/7-before-shot.png" alt="Before the shot" width="260"> | **6. Read the plan.** The chart shows the idealised shot; the first step's target is bold. Below it, every step with its expected start time. Tap a step to highlight its lines. |
+| <img src="images/decent-profiles/8-infusing.png" alt="During the shot" width="260"> | **7. Pull the shot.** Tap ▶ next to *Time* together with opening the valve. Follow the panel and steer so your line runs through the **ring** on the bold target; the readout repeats it (“○ target 3.0”). The measured lines replace the grey ones. |
 | <img src="images/decent-profiles/9-pouring.png" alt="Pouring" width="260"> | **8. Act on the cue.** The “In n s” line lights up a few seconds ahead – get ready; make the change on the ding; tap **Next** only if you want to move on early. Stop at the stop weight. |
-| <img src="images/decent-profiles/10-saved-brew.png" alt="Saved brew" width="260"> | **9. Save.** The brew keeps the profile: it is shown in the brew's details and when you edit it. Pre-infusion and first-drip times are filled in for you. |
+| <img src="images/decent-profiles/10-saved-brew.png" alt="Saved brew" width="260"> | **9. Save.** The brew keeps the profile: it is shown in the brew's details and when you edit it, and **Repeat** follows it again. Pre-infusion, first-drip time and the beverage quantity (“out”) are filled in for you. |
 
-**Your machine** (once): Methods → your espresso machine → ⋮ → **Edit** →
-**Following Decent profiles**. Pick a preset (Lelit Bianca, Bianca V3 Low
-Flow, E61 with flow control) and adjust flow, pump pressure, the water needed
-before pressure builds, and your reaction time.
+**Your machine** (once): **Methods** (bottom bar) → your espresso machine →
+⋮ → **Edit** → **Following Decent profiles**. Pick a preset (Lelit Bianca,
+Bianca V3 Low Flow, E61 with flow control – rotary or vibration pump) and
+adjust flow, pump pressure, the water needed before pressure builds, and your
+reaction time – see [Machine settings](#machine-settings-reaction-time-flow-pressure).
 
-<img src="images/decent-profiles/11-machine-settings.png" alt="Machine settings" width="260"> <img src="images/decent-profiles/12-landscape.png" alt="Landscape layout" width="420">
+Turn the phone or tablet sideways for a side-by-side layout:
+
+<img src="images/decent-profiles/12-landscape.png" alt="Landscape layout" width="520">
 
 ## Reading the chart
 
@@ -95,13 +99,13 @@ measures it. Weight is what lands in the cup.
   de1app / visualizer.coffee, or a legacy `.tcl`) or tap **Create D-Flow
   profile**. Profiles also appear in the Graphs section (Settings → show
   graph section).
-- **Methods (bottom bar) → your machine → ⋮ → Edit → "Following Decent profiles"**
-  (espresso methods only): machine preset (Lelit Bianca, Bianca V3 Low
-  Flow, E61 with flow control – rotary or vibration pump), your reaction
-  time and the values used to estimate what no sensor measures – see
-  [Machine settings](#machine-settings-reaction-time-flow-pressure). Beanconqueror does not
-  drive a machine: a person always follows the profile by hand. (A DE1
-  preset is used internally only.)
+- **Methods (bottom bar) → your machine → ⋮ → Edit → "Following Decent
+  profiles"** (espresso methods only): machine preset (Lelit Bianca, Bianca
+  V3 Low Flow, E61 with flow control – rotary or vibration pump), your
+  reaction time and the values used to estimate what no sensor measures –
+  see [Machine settings](#machine-settings-reaction-time-flow-pressure).
+  Beanconqueror does not drive a machine: a person always follows the
+  profile by hand. (A DE1 preset is used internally only.)
 
 ## Supported formats and profiles
 
@@ -181,7 +185,7 @@ on the shot model's estimate otherwise:
 flow under a pressure limit (D-Flow, A-Flow …), the idealised shot assumes a
 puck ground for it: resistance is chosen so the target flow is reached at
 about 85 % of the limit. Otherwise a recipe asking for more flow than an
-"average" puck allows (D-Flow fruit: 2.2 ml/s under 7 bar) would show the
+"average" puck allows (D-Flow fruit: 2.2 g/s under 7 bar) would show the
 limit capping the flow. During a real shot the model follows the
 measurements, so with a too-fine grind you will see the flow fall short there.
 
@@ -240,7 +244,10 @@ labels in the plot, a faint grid and plain seconds on the time axis.
 - **Constraints** – each step's target (thick dashed, e.g. the pour's
   1.7 g/s on the flow axis) and the stop weight (thick dashed across the
   chart, labelled) are drawn behind the curves but wider than them (4.5 px
-  vs 2.5 px), so they stay visible where a curve runs along them. Exits of
+  vs 2.5 px), so they stay visible where a curve runs along them. The
+  current step's target is the focal point: full strength, a bold "target …"
+  label just above the line and a ring at "now" in the line's colour; the
+  other steps' targets are faint. Exits of
   the current and next step (thin faint dashed) and limiter ceilings (thin
   faint dotted) are for information only. Small labels name the current
   step's lines.
@@ -277,7 +284,7 @@ machine (the preparation method), so they apply to every brew made with it.
 If the section is missing, set the method's **Style** (near the top of the
 same screen) to **Espresso** – the settings only apply to espresso methods.
 
-![Machine settings](images/decent-profiles/machine-settings.png)
+<img src="images/decent-profiles/11-machine-settings.png" alt="Machine settings" width="260">
 
 | Setting | What it means | How to measure it |
 | --- | --- | --- |
@@ -387,13 +394,14 @@ This feature stands on other people's work. Thank you to:
 - **Pressensor / Brewmeo** – the minimalist live chart (idealised shot under
   live lines, value tags, big readouts) is inspired by their app's design.
   No code or assets are used.
-- **home-barista.com** owners' measurements and **Lelit**'s published figures
-  for the machine presets (sources are shown in the app), and Decent's
+- **home-barista.com** owners' measurements, **Whole Latte Love**,
+  **coffeeblog.co.uk**, **Lelit**'s and **Bezzera**'s published figures for
+  the machine presets (sources are shown in the app), and Decent's
   articles "How to dial in D-Flow", "How to dial in Londonium" and "5
   profiles for medium roasted beans" for the D-Flow guidance, which is
   written in our own words.
 
-Decent, DE1, D-Flow, A-Flow, Pressensor, Brewmeo and Lelit are names of
+Decent, DE1, D-Flow, A-Flow, Pressensor, Brewmeo, Lelit and Bezzera are names of
 their respective owners. This feature is not affiliated with or endorsed by
 any of them.
 

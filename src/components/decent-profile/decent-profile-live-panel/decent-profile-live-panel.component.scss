@@ -32,6 +32,10 @@
     gap: 3px;
     min-width: 0;
     white-space: nowrap;
+    // the target goes on its own line under the value, so three readouts
+    // fit side by side on a phone
+    flex-wrap: wrap;
+    align-content: flex-start;
 
     .value {
       font-size: 26px;
@@ -55,8 +59,10 @@
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      margin-left: 6px;
-      font-size: 14px;
+      flex-basis: 100%;
+      margin-left: 0;
+      margin-top: -2px;
+      font-size: 13px;
       font-weight: 700;
       color: inherit;
       white-space: nowrap;
