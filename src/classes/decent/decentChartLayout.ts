@@ -8,6 +8,9 @@ import { DecentProfileLiveSession } from './decentProfileLiveSession';
  * line carries a label), a faint grid, unit labels inside the plot and plain
  * seconds on the time axis (Pressensor / Brewmeo style).
  */
+/** How far below 0 the value axes start (fraction of the axis). */
+const BELOW_ZERO = 0.02;
+
 export interface IDecentChartColors {
   pressure: string;
   flow: string;
@@ -76,7 +79,8 @@ export function applyDecentChartLayout(
     zeroline: false,
     fixedrange: true,
     tickfont: tickFont(_colors.pressure),
-    range: [0, pressureMax],
+    // a hair below 0, so a target at 0 (water off) shows in full
+    range: [-pressureMax * BELOW_ZERO, pressureMax],
     dtick: 2,
   };
   _layout.yaxis2 = {
@@ -91,7 +95,7 @@ export function applyDecentChartLayout(
     zeroline: false,
     fixedrange: true,
     tickfont: tickFont(_colors.flow),
-    range: [0, flowMax],
+    range: [-flowMax * BELOW_ZERO, flowMax],
   };
   _layout.yaxis = {
     ...(_layout.yaxis || {}),
@@ -101,7 +105,7 @@ export function applyDecentChartLayout(
     showgrid: false,
     zeroline: false,
     fixedrange: true,
-    range: [0, weightMax],
+    range: [-weightMax * BELOW_ZERO, weightMax],
   };
   const corner = (
     text: string,

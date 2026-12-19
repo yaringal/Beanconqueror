@@ -13,7 +13,12 @@ import {
   IDecentAim,
   IDecentPhase,
 } from './decentPhases';
-import { IDecentProfile } from './decentProfile';
+import {
+  decentSoftFlowLimit,
+  decentSoftPressure,
+  IDecentProfile,
+  IDecentStep,
+} from './decentProfile';
 import { DecentProfileGraph } from './decentProfileGraph';
 import {
   DecentProfileTracker,
@@ -311,7 +316,9 @@ export class DecentProfileLiveSession {
       aimFlow: mk('Aim flow', 'y2', fColor, 'dash', 4.5, 1),
       // a ring on the target at "now": the live line should run through it
       aimDotPressure: mkAim('y4', pColor),
-      aimDotFlow: mkAim('y2', fColor),
+      // on the pressure axis's layer (the top one), scaled to it, so no
+      // line is drawn over it
+      aimDotFlow: mkAim('y4', fColor),
       pressureLimit: mk('Pressure limit', 'y4', pColor, 'dot', 1.5, 0.4),
       flowLimit: mk('Flow limit', 'y2', fColor, 'dot', 1.5, 0.4),
       pressureExit: mk('Pressure exit', 'y4', pColor, 'dash', 1.5, 0.4),
@@ -323,9 +330,11 @@ export class DecentProfileLiveSession {
       hlFlow: mk('Highlight', 'y2', fColor, 'solid', 12, 0.3),
       hlWeight: mk('Highlight', 'y', wColor, 'solid', 12, 0.4),
       nowCursor: mk('Now', 'y4', '#9e9e9e', 'solid', 6, 0.18),
+      // all text on the pressure axis's layer – the top one – scaled to it,
+      // so no line is ever drawn over a label
       labelPressure: mkLabel('y4', pColor),
-      labelFlow: mkLabel('y2', fColor),
-      labelWeight: mkLabel('y', wColor),
+      labelFlow: mkLabel('y4', fColor),
+      labelWeight: mkLabel('y4', wColor),
     };
     // light fill under the flow lines, as on a reference shot
     this.traces.idealFlow.fill = 'tozeroy';
@@ -532,7 +541,6 @@ export class DecentProfileLiveSession {
   private axes: { pressure: number; flow: number } | undefined;
   /** when the first drops reached the cup (s), or the expected time */
   private firstDropsAt: number | undefined;
-  private expectedDropsAt: number | undefined;
   public get aims(): IDecentAim[] {
     if (!this._aims) {
       const pred = DecentProfileTracker.buildPrediction(this.profile, {
@@ -594,43 +602,99 @@ export class DecentProfileLiveSession {
     );
   }
 
+  /**
+   * The targets to follow by hand: the hand aim where it replaces the
+   * step's own target (fill, rest, capped rise), else the step's own
+   * (possibly ramped) target. A flow target holds from the start of its
+   * step, before the first drops too – it is what the paddle is set to,
+   * even while the cup can't show it yet.
+   */
   private aimPoints<T extends IDecentTargetPoint>(_pts: T[]): T[] {
     const aims = this.aims;
-    // before the first drops the scale shows no flow: no flow target to follow
-    const drops = this.firstDropsAt ?? this.expectedDropsAt ?? 0;
-    const out: T[] = [];
-    for (let i = 0; i < _pts.length; i++) {
-      const p = _pts[i];
+    return _pts.map((p) => {
       const a = aims[p.step];
-      if (!a) {
-        out.push(p);
+      if (!a || !this.aimReplaces(p.step)) {
+        return p;
+      }
+      return { ...p, pressure: a.pressure, flow: a.flow };
+    });
+  }
+
+  /**
+   * A pressure step with a soft flow limit (decentSoftFlowLimit): the
+   * pressure to aim for is the one its flow allows, so the target is a
+   * curve – from the measured flow for what has happened, from the
+   * predicted flow ahead.
+   */
+  private softAim<T extends IDecentTargetPoint>(
+    _pts: T[],
+    _curve: IDecentCurvePoint[],
+    _now: number,
+  ): T[] {
+    const out: T[] = [];
+    let i = 0;
+    while (i < _pts.length) {
+      const step = this.profile.steps[_pts[i].step];
+      const soft = decentSoftFlowLimit(step);
+      if (!soft || this.aimReplaces(_pts[i].step)) {
+        out.push(_pts[i++]);
         continue;
       }
-      // keep the step's own (possibly ramped) target unless the hand aim differs
-      const own = !this.aimReplaces(p.step);
-      const pres = own ? p.pressure : a.pressure;
-      const flow = own ? p.flow : a.flow;
-      const prev = _pts[i - 1];
-      // the target points are sparse: start the flow line exactly at the drops
-      if (
-        prev &&
-        prev.step === p.step &&
-        prev.t < drops - 1e-6 &&
-        p.t > drops + 1e-6 &&
-        flow !== null
-      ) {
-        const k = (drops - prev.t) / (p.t - prev.t);
-        const pf =
-          own && prev.flow !== null && flow !== null
-            ? prev.flow + (flow - prev.flow) * k
-            : flow;
-        out.push({ ...p, t: drops, pressure: pres, flow: pf });
+      // the run of points of this step
+      let j = i;
+      while (j + 1 < _pts.length && _pts[j + 1].step === _pts[i].step) {
+        j++;
       }
-      out.push({
-        ...p,
-        pressure: pres,
-        flow: p.t < drops - 1e-6 ? null : flow,
-      });
+      const run = _pts.slice(i, j + 1);
+      const setpoint = (t: number): number | null => {
+        for (let k = run.length - 1; k >= 0; k--) {
+          const a = run[k];
+          if (a.t <= t || k === 0) {
+            const b = run[k + 1];
+            if (a.pressure === null) return null;
+            if (!b || b.pressure === null || b.t <= a.t) return a.pressure;
+            return (
+              a.pressure + ((b.pressure - a.pressure) * (t - a.t)) / (b.t - a.t)
+            );
+          }
+        }
+        return null;
+      };
+      const measured = this.samples.some((s) => Number.isFinite(s.flow));
+      const flowAt = (t: number): number => {
+        // what has happened: the measured flow (the model's flow without a
+        // scale, as the prediction ahead)
+        if (t <= _now && measured) {
+          let f = 0;
+          for (const s of this.samples) {
+            if (s.t > t) break;
+            if (Number.isFinite(s.flow)) f = s.flow;
+          }
+          return f;
+        }
+        let f = 0;
+        for (const c of _curve) {
+          if (c.t > t) break;
+          f = c.flow;
+        }
+        return f;
+      };
+      const t0 = run[0].t;
+      const t1 = run[run.length - 1].t;
+      for (let t = t0; t <= t1 + 1e-6; t += 0.25) {
+        const tt = Math.min(t, t1);
+        const sp = setpoint(tt);
+        const near = run.reduce((m, p) => (p.t <= tt ? p : m), run[0]);
+        out.push({
+          ...near,
+          t: tt,
+          pressure:
+            sp === null
+              ? null
+              : round2(decentSoftPressure(sp, flowAt(tt), soft)),
+        });
+      }
+      i = j + 1;
     }
     return out;
   }
@@ -736,15 +800,16 @@ export class DecentProfileLiveSession {
     );
     assign(
       this.traces.flowLimit,
-      DecentProfileGraph.toXY(all, 'flowLimit', dayStart),
+      DecentProfileGraph.toXY(all, 'flowLimitDrawn', dayStart),
     );
     // one segment per step: a target that jumps between steps is not joined
     // by a vertical line
-    if (this.firstDropsAt === undefined) {
-      const curve = smoothed.curve || [];
-      this.expectedDropsAt = curve.find((c) => c.weight >= 0.5)?.t;
-    }
-    const byStep = splitByPhase(this.aimPoints(all), this.phaseOfStep);
+    const aimed = this.softAim(
+      this.aimPoints(all),
+      smoothed.curve || [],
+      started ? now : 0,
+    );
+    const byStep = splitByPhase(aimed, this.phaseOfStep);
     assign(
       this.traces.pressureTarget,
       DecentProfileGraph.toXY(byStep, 'pressure', dayStart),
@@ -761,7 +826,7 @@ export class DecentProfileLiveSession {
         ? smoothed.curve[smoothed.curve.length - 1].t
         : (smoothed.finishAt ?? now);
     this.displayEnd = Math.max(end, now);
-    this.drawLabels(this.aimPoints(all), dayStart, now);
+    this.drawLabels(aimed, dayStart, now);
     const tw = this.targetWeight;
     assign(
       this.traces.targetWeight,
@@ -841,7 +906,7 @@ export class DecentProfileLiveSession {
           if (h.what === 'action' || h.what === 'all') {
             const add = (
               into: { x: Date[]; y: (number | null)[] },
-              key: 'pressure' | 'flow' | 'pressureLimit' | 'flowLimit',
+              key: 'pressure' | 'flow' | 'pressureLimit' | 'flowLimitDrawn',
             ) => {
               const xy = DecentProfileGraph.toXY(pts, key, _dayStart);
               if (xy.x.length === 1) {
@@ -855,7 +920,7 @@ export class DecentProfileLiveSession {
             add(pressure, 'pressure');
             add(pressure, 'pressureLimit');
             add(flow, 'flow');
-            add(flow, 'flowLimit');
+            add(flow, 'flowLimitDrawn');
           }
           if (h.what === 'exits' || h.what === 'all') {
             if (step.exit?.type === 'pressure') {
@@ -944,7 +1009,12 @@ export class DecentProfileLiveSession {
         : { x: [], y: [] };
     };
     assign(this.traces.aimDotPressure, at('pressure'));
-    assign(this.traces.aimDotFlow, at('flow'));
+    const flowDot = at('flow');
+    const toTop = this.axisRanges().pressure / this.axisRanges().flow;
+    assign(this.traces.aimDotFlow, {
+      x: flowDot.x,
+      y: flowDot.y.map((v) => (v === null ? null : v * toTop)),
+    });
     // the ring takes the live line's colour (the chart may recolour lines)
     for (const [dot, line] of [
       ['aimDotPressure', 'livePressure'],
@@ -986,7 +1056,6 @@ export class DecentProfileLiveSession {
       flow: { x: [], y: [], text: [], size: [], pos: [], t: [], strong: [] },
       weight: { x: [], y: [], text: [], size: [], pos: [], t: [], strong: [] },
     };
-    const edge = (this.displayEnd ?? 0) * 0.72;
     const aimSet = this.aimSteps();
     const ranges = this.axisRanges();
     const label =
@@ -1015,20 +1084,30 @@ export class DecentProfileLiveSession {
       text: string,
       strong = false,
     ) => {
-      // the current target's label starts clear of the ring at "now"
-      out[axis].x.push(new Date(_dayStart + (strong ? t + 0.9 : t) * 1000));
-      // the current target's bold label is lifted a little (2.5 % of the
-      // axis) so it clears the thick target line
-      out[axis].y.push(strong ? value + ranges[axis] * 0.025 : value);
+      // Labels sit right of their point, a fixed share of the chart width
+      // away – the same distance on screen for a 30 s or a 60 s shot (the
+      // current target's clears the ring at "now"). One that would run
+      // past the right edge is moved left by just the overflow: roughly
+      // 2.3 % of the chart width per character at 13 px, 1.8 % at 10 px,
+      // on a phone.
+      const end = this.displayEnd ?? 0;
+      const width = text.length * (strong ? 0.023 : 0.018) * end;
+      const gap = (strong ? 0.02 : 0.005) * end;
+      const x = Math.max(0, Math.min(t + gap, end - width));
+      out[axis].x.push(new Date(_dayStart + x * 1000));
+      // the current target's bold label is lifted (4 % of the axis) so it
+      // clears the thick target line and, when it is moved left near the
+      // end of the shot, the ring at "now" – descenders included
+      out[axis].y.push(strong ? value + ranges[axis] * 0.04 : value);
       out[axis].text.push(strong ? '<b>' + text + '</b>' : text);
       out[axis].size.push(strong ? 13 : 10);
-      out[axis].pos.push(t > edge ? 'top left' : 'top right');
+      out[axis].pos.push('top right');
       out[axis].t.push(t);
       out[axis].strong.push(strong);
     };
     const lastOf = (
       pts: IDecentTargetPoint[],
-      key: 'pressure' | 'flow' | 'pressureLimit' | 'flowLimit',
+      key: 'pressure' | 'flow' | 'pressureLimit' | 'flowLimitDrawn',
     ): number | undefined => {
       for (let i = pts.length - 1; i >= 0; i--) {
         const v = pts[i][key];
@@ -1038,28 +1117,73 @@ export class DecentProfileLiveSession {
       }
       return undefined;
     };
+    const valueAt = (
+      pts: IDecentTargetPoint[],
+      key: 'pressure' | 'flow',
+      t: number,
+    ): number | undefined => {
+      let prev: IDecentTargetPoint | undefined;
+      for (const q of pts) {
+        const v = q[key];
+        if (v === null || v === undefined || !Number.isFinite(v)) {
+          continue;
+        }
+        if (q.t >= t) {
+          const pv = prev?.[key];
+          if (!prev || pv === null || pv === undefined || q.t <= prev.t) {
+            return v;
+          }
+          return pv + ((v - pv) * (t - prev.t)) / (q.t - prev.t);
+        }
+        prev = q;
+      }
+      return prev ? (prev[key] ?? undefined) : undefined;
+    };
+    // a ramp: the target now and where it is heading, as the instruction
+    // says ("Raise the flow gradually towards 3.5 g/s" – "target 2.9 → 3.5")
+    const ramp = (
+      _now: number,
+      _to: number | undefined,
+      _step: IDecentStep,
+    ): string =>
+      _step.transition === 'smooth' &&
+      _to !== undefined &&
+      Math.abs(_to - _now) >= 0.05
+        ? fmt1(_now) + '→' + fmt1(_to)
+        : fmt1(_now);
     for (const index of steps) {
       const step = this.profile.steps[index];
       const pts = _points.filter((p) => p.step === index);
       if (!step || pts.length === 0) {
         continue;
       }
-      // just right of "now" (or where an upcoming step starts), so the
-      // label sits in the open area ahead and never off the left edge
-      const end = Math.max(pts[0].t, _now) + 0.3;
-      const p = lastOf(pts, 'pressure');
-      const f = lastOf(pts, 'flow');
+      // at "now" (or where an upcoming step starts) – where the ring is –
+      // so the label sits in the open area ahead; put() moves it a fixed
+      // share of the chart width to the right. The value is read there too
+      // (a ramp's value now, not where it ends), so it agrees with the
+      // readout and sits the same height above its ring for every target.
+      const end = Math.max(pts[0].t, _now);
+      const at = end;
+      const p = valueAt(pts, 'pressure', at) ?? lastOf(pts, 'pressure');
+      const f = valueAt(pts, 'flow', at) ?? lastOf(pts, 'flow');
       // the flow line may start later (at the first drops): label it there
       const flowFrom = pts.find(
         (q) => q.flow !== null && q.flow !== undefined,
       )?.t;
-      const fEnd = flowFrom !== undefined ? Math.max(end, flowFrom + 0.3) : end;
+      const fEnd = flowFrom !== undefined ? Math.max(end, flowFrom) : end;
       if (p !== undefined) {
         put(
           'pressure',
           end,
           p,
-          label('target', fmt1(p) + ' bar'),
+          label(
+            'target',
+            ramp(
+              p,
+              step.pump === 'pressure' ? step.pressure : undefined,
+              step,
+            ) + ' bar',
+          ),
           aimSet.has(index),
         );
       }
@@ -1068,12 +1192,16 @@ export class DecentProfileLiveSession {
           'flow',
           fEnd,
           f,
-          label('target', fmt1(f) + ' g/s'),
+          label(
+            'target',
+            ramp(f, step.pump === 'flow' ? step.flow : undefined, step) +
+              ' g/s',
+          ),
           aimSet.has(index),
         );
       }
       const pl = lastOf(pts, 'pressureLimit');
-      const fl = lastOf(pts, 'flowLimit');
+      const fl = lastOf(pts, 'flowLimitDrawn');
       if (pl !== undefined) {
         put('pressure', end, pl, label('limit', fmt1(pl) + ' bar'));
       }
@@ -1131,11 +1259,16 @@ export class DecentProfileLiveSession {
         return pos;
       });
       const tr = this.traces[key];
-      assign(tr, out[axis]);
+      // drawn on the pressure axis (the top layer): scale to it
+      const scale = ranges.pressure / ranges[axis];
+      assign(tr, {
+        ...out[axis],
+        y: out[axis].y.map((v) => (v === null ? null : v * scale)),
+      });
       tr.text.length = 0;
       tr.text.push(...out[axis].text);
       tr.textfont = { ...tr.textfont, size: out[axis].size.slice() };
-      // labels near the right edge grow to the left, so they are not cut off
+      // right of their point (moved left by any overflow, see put)
       tr.textposition = out[axis].pos.slice();
     }
   }
@@ -1602,6 +1735,24 @@ export class DecentProfileLiveSession {
         ..._state,
         target: { ..._state.target, pressure: a.pressure, flow: a.flow },
       };
+    } else if (_state.target?.pressure !== null && _state.target) {
+      // a soft flow limit: the pressure the flow allows
+      const soft = decentSoftFlowLimit(this.profile.steps[_state.stepIndex]);
+      if (soft) {
+        _state = {
+          ..._state,
+          target: {
+            ..._state.target,
+            pressure: round2(
+              decentSoftPressure(
+                _state.target.pressure,
+                this.tracker.flowNow(),
+                soft,
+              ),
+            ),
+          },
+        };
+      }
     }
     this.state = _state;
     this.stateChanged.next(_state);
@@ -1761,4 +1912,8 @@ function mulberry32(_seed: number): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+function round2(_n: number): number {
+  return Math.round(_n * 100) / 100;
 }

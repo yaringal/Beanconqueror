@@ -721,6 +721,9 @@ describe('DecentProfileLiveSession', () => {
   it('dings the reaction time before a step change', () => {
     for (const delay of [1, 2.5]) {
       jasmine.clock().install();
+      // the simulated puck is random, seeded from the clock: fix the date so
+      // the test always simulates the same shot
+      jasmine.clock().mockDate(new Date(2026, 0, 1, 12, 0, 0));
       try {
         const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
         let now = 0;

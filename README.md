@@ -44,10 +44,10 @@ Beanconqueror groups the profile's steps into phases you can follow by hand ("Fi
 Start from **Follow a profile** in the *While brewing* card of a new brew – see the [step-by-step guide](docs/decent-profiles.md#quick-start).
 
 <p>
-<img src="docs/images/decent-profiles/2-follow-profile.png?v=3" alt="Where to start: Follow a profile in the While brewing card" width="200">
-<img src="docs/images/decent-profiles/7-before-shot.png?v=3" alt="A D-Flow profile before the shot" width="200">
-<img src="docs/images/decent-profiles/9-pouring.png?v=3" alt="Following the pour" width="200">
-<img src="docs/images/decent-profiles/14-dialin-card.png?v=3" alt="How to dial in D-Flow" width="200">
+<img src="docs/images/decent-profiles/2-follow-profile.png?v=4" alt="Where to start: Follow a profile in the While brewing card" width="200">
+<img src="docs/images/decent-profiles/7-before-shot.png?v=4" alt="A D-Flow profile before the shot" width="200">
+<img src="docs/images/decent-profiles/9-pouring.png?v=4" alt="Following the pour" width="200">
+<img src="docs/images/decent-profiles/14-dialin-card.png?v=4" alt="How to dial in D-Flow" width="200">
 </p>
 
 Barista mode statistics:

@@ -1,4 +1,8 @@
-import { IDecentStep } from './decentProfile';
+import {
+  decentSoftCurvePoints,
+  decentSoftFlowLimit,
+  IDecentStep,
+} from './decentProfile';
 
 /**
  * Plain-language descriptions of Decent profile steps for the UI and for
@@ -27,9 +31,12 @@ export function describeDecentStepTarget(
     );
     if (_step.limiter?.value > 0) {
       parts.push(
-        _translate.instant('DECENT_PROFILE.LIMIT_FLOW', {
-          value: fmt(_step.limiter.value),
-        }),
+        _translate.instant(
+          decentSoftFlowLimit(_step)
+            ? 'DECENT_PROFILE.LIMIT_FLOW_SOFT'
+            : 'DECENT_PROFILE.LIMIT_FLOW',
+          { value: fmt(_step.limiter.value) },
+        ),
       );
     }
   } else {
@@ -116,11 +123,18 @@ export function describeDecentStepAction(
   const t = (key: string, params?: object): string =>
     String(_translate.instant('DECENT_PROFILE.' + key, params));
   const exit = _step.exit;
-  const limit =
-    _step.limiter?.value > 0
-      ? _step.pump === 'pressure'
-        ? t('ACTION_LIMIT_FLOW', { value: fmt(_step.limiter.value) })
-        : t('ACTION_LIMIT_PRESSURE', { value: fmt(_step.limiter.value) })
+  const soft = decentSoftFlowLimit(_step);
+  const limit = soft
+    ? t('ACTION_LIMIT_SOFT', {
+        curve: describeDecentSoftCurve(_translate, _step),
+      })
+    : _step.limiter?.value > 0
+      ? t(
+          _step.pump === 'pressure'
+            ? 'ACTION_LIMIT_FLOW'
+            : 'ACTION_LIMIT_PRESSURE',
+          { value: fmt(_step.limiter.value) },
+        )
       : '';
 
   // Filling: a step that ends when pressure starts to build.
@@ -157,7 +171,12 @@ export function describeDecentStepAction(
             value: fmt(_step.pressure),
             seconds: fmt(_step.seconds),
           })
-        : t('ACTION_HOLD_PRESSURE', { value: fmt(_step.pressure) })) + limit
+        : soft
+          ? t('ACTION_HOLD_SOFT', {
+              curve: describeDecentSoftCurve(_translate, _step),
+            })
+          : t('ACTION_HOLD_PRESSURE', { value: fmt(_step.pressure) })) +
+      (soft && _step.transition !== 'smooth' ? '' : limit)
     );
   }
   return (
@@ -242,4 +261,35 @@ export function describeDecentStepExits(
   }
   parts.push(t('UNTIL_TIME', { value: fmt(_step.seconds) }));
   return parts;
+}
+
+/**
+ * A soft flow limit as words (decentSoftFlowLimit): "6 bar up to 1 g/s,
+ * about 4.8 at 2 g/s, 2.6 at 3 g/s". Empty for any other step.
+ */
+export function describeDecentSoftCurve(
+  _translate: ITranslate,
+  _step: IDecentStep,
+): string {
+  const soft = decentSoftFlowLimit(_step);
+  if (!soft) {
+    return '';
+  }
+  const t = (key: string, params?: object): string =>
+    String(_translate.instant('DECENT_PROFILE.' + key, params));
+  const parts = [
+    t('SOFT_CURVE_START', {
+      pressure: fmt(_step.pressure),
+      flow: fmt(soft.limit),
+    }),
+  ];
+  decentSoftCurvePoints(_step.pressure, soft).forEach((p, i) =>
+    parts.push(
+      t(i === 0 ? 'SOFT_CURVE_FIRST' : 'SOFT_CURVE_POINT', {
+        pressure: fmt(p.pressure),
+        flow: fmt(p.flow),
+      }),
+    ),
+  );
+  return parts.join(', ');
 }

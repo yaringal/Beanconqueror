@@ -1,4 +1,5 @@
 import {
+  decentExitUnreachable,
   detectDecentProfileFamily,
   IDecentExit,
   IDecentProfile,
@@ -30,6 +31,16 @@ export class DecentProfileParser {
    * Try to parse a Decent profile from raw file text. Returns undefined when
    * the text is not a Decent profile.
    */
+  /**
+   * "Until the flow drops below 0" can never happen – neither pressure nor
+   * flow goes below zero – so on the DE1 such a step simply runs until its
+   * time (or weight) is up. Treat it as no exit rather than show it.
+   * (Extractamundo Dos's last step has exit_flow_under 0.)
+   */
+  private static reachableExit(_exit: IDecentExit): IDecentExit | undefined {
+    return decentExitUnreachable(_exit) ? undefined : _exit;
+  }
+
   public static parseText(_text: string): IDecentProfile | undefined {
     if (typeof _text !== 'string') {
       return undefined;
@@ -155,11 +166,11 @@ export class DecentProfileParser {
         (exitType === 'pressure' || exitType === 'flow') &&
         (condition === 'over' || condition === 'under')
       ) {
-        step.exit = {
+        step.exit = DecentProfileParser.reachableExit({
           type: exitType,
           condition: condition,
           value: num(_s.exit.value),
-        };
+        });
       }
     }
     if (_s.limiter && typeof _s.limiter === 'object') {
@@ -276,11 +287,11 @@ export class DecentProfileParser {
         flow_under: ['flow', 'under'],
       };
       if (map[exitType]) {
-        step.exit = {
+        step.exit = DecentProfileParser.reachableExit({
           type: map[exitType][0],
           condition: map[exitType][1],
           value: num(_p['exit_' + exitType]),
-        };
+        });
       }
     }
     const limiterValue = num(

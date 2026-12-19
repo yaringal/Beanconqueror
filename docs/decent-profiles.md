@@ -57,18 +57,18 @@ machine – you do.
 
 | | |
 | --- | --- |
-| <img src="images/decent-profiles/1-brews-add.png?v=3" alt="Brews tab, + button" width="260"> | **1. Start a brew.** Brews tab → **+** (top right). |
-| <img src="images/decent-profiles/2-follow-profile.png?v=3" alt="While brewing card: Follow a profile" width="260"> | **2. Follow a profile.** Scroll to the **While brewing** card and tap **Follow a profile**. Once a profile is chosen the button shows *Following: name* – tap it to change. |
-| <img src="images/decent-profiles/3-add-profile.png?v=3" alt="Reference chooser, + button" width="260"> | **3. Pick a profile, or add your own.** Decent's recommended profiles and D-Flow / default are already there (see below); under each name, who made it and what it is for. To add another, tap **+**. |
-| <img src="images/decent-profiles/4-create-dflow.png?v=3" alt="Add graph: Create D-Flow profile" width="260"> | **4. Create or import it.** Tap **Create D-Flow profile**, or **Upload graph** for a de1app / visualizer.coffee `.json` or a legacy `.tcl`. Give it a name and **Save**. |
-| <img src="images/decent-profiles/5-dflow-editor.png?v=3" alt="D-Flow editor with preview" width="260"> | **Optional: tune D-Flow.** Slide between *chocolate & body* and *fruit & clarity*, pick a preset, or set the dials. The preview is the profile's simulated shot. Each step lists what to do and when to go on (“Go to the next step when …”). |
-| <img src="images/decent-profiles/6-choose-profile.png?v=3" alt="Choose the profile" width="260"> | **5. Choose it.** Select the profile and tap **Choose**. |
-| <img src="images/decent-profiles/7-before-shot.png?v=3" alt="Before the shot" width="260"> | **6. Read the plan.** The chart shows the idealised shot; the first phase's target is bold. Below it, every phase with its expected start time and what to do; the grey "DE1 steps" line names the profile's own steps (tap it to list them). Tap a phase to highlight its lines. |
-| <img src="images/decent-profiles/14-dialin-card.png?v=3" alt="Dialling in card" width="260"> | **Dialling in.** Above the plan, a card says what the profile is for, what a well-dialled shot looks like and how to tell too fine from too coarse. Tap **Hide** once you know it. |
-| <img src="images/decent-profiles/8-infusing.png?v=3" alt="During the shot" width="260"> | **7. Pull the shot.** Tap ▶ next to *Time* together with opening the valve (or let a pressure sensor start it – see [Starting the timer automatically](#starting-the-timer-automatically-pressure-sensor)). Follow the panel and steer so your line runs through the **ring** on the bold target; the readout repeats it (“○ target 3.0”). In the fill, before any drops reach the cup, the panel says how far to open the paddle (with a small dial) and you watch the gauge. The measured lines replace the grey ones. |
-| <img src="images/decent-profiles/9-pouring.png?v=3" alt="Pouring" width="260"> | **8. Act on the cue.** The “In n s” line lights up a few seconds ahead – get ready; make the change on the ding; tap **Next** only if you want to move on to the next phase early. Stop at the stop weight. |
-| <img src="images/decent-profiles/15-dialin-advice.png?v=3" alt="Advice after the shot" width="260"> | **After the shot.** One line reads the shot you just made – here a milk-drink shot ground too fine: the pressure sat at its cap while the flow fell short – and says which way to go next time. |
-| <img src="images/decent-profiles/10-saved-brew.png?v=3" alt="Saved brew" width="260"> | **9. Save.** The brew keeps the profile: it is shown in the brew's details and when you edit it, and **Repeat** follows it again. Pre-infusion, first-drip time and the beverage quantity (“out”) are filled in for you. |
+| <img src="images/decent-profiles/1-brews-add.png?v=4" alt="Brews tab, + button" width="260"> | **1. Start a brew.** Brews tab → **+** (top right). |
+| <img src="images/decent-profiles/2-follow-profile.png?v=4" alt="While brewing card: Follow a profile" width="260"> | **2. Follow a profile.** Scroll to the **While brewing** card and tap **Follow a profile**. Once a profile is chosen the button shows *Following: name* – tap it to change. |
+| <img src="images/decent-profiles/3-add-profile.png?v=4" alt="Reference chooser, + button" width="260"> | **3. Pick a profile, or add your own.** Decent's recommended profiles and D-Flow / default are already there (see below); under each name, who made it and what it is for. To add another, tap **+**. |
+| <img src="images/decent-profiles/4-create-dflow.png?v=4" alt="Add graph: Create D-Flow profile" width="260"> | **4. Create or import it.** Tap **Create D-Flow profile**, or **Upload graph** for a de1app / visualizer.coffee `.json` or a legacy `.tcl`. Give it a name and **Save**. |
+| <img src="images/decent-profiles/5-dflow-editor.png?v=4" alt="D-Flow editor with preview" width="260"> | **Optional: tune D-Flow.** Slide between *chocolate & body* and *fruit & clarity*, pick a preset, or set the dials. The preview is the profile's simulated shot. Each step lists what to do and when to go on (“Go to the next step when …”). |
+| <img src="images/decent-profiles/6-choose-profile.png?v=4" alt="Choose the profile" width="260"> | **5. Choose it.** Select the profile and tap **Choose**. |
+| <img src="images/decent-profiles/7-before-shot.png?v=4" alt="Before the shot" width="260"> | **6. Read the plan.** The chart shows the idealised shot; the first phase's target is bold. Below it, every phase with its expected start time and what to do; the grey "DE1 steps" line names the profile's own steps (tap it to list them). Tap a phase to highlight its lines. |
+| <img src="images/decent-profiles/14-dialin-card.png?v=4" alt="Dialling in card" width="260"> | **Dialling in.** Above the plan, a card says what the profile is for, what a well-dialled shot looks like and how to tell too fine from too coarse. Tap **Hide** once you know it. |
+| <img src="images/decent-profiles/8-infusing.png?v=4" alt="During the shot" width="260"> | **7. Pull the shot.** Tap ▶ next to *Time* together with opening the valve (or let a pressure sensor start it – see [Starting the timer automatically](#starting-the-timer-automatically-pressure-sensor)). Follow the panel and steer so your line runs through the **ring** on the bold target; the readout repeats it (“○ target 3.0”). In the fill, before any drops reach the cup, the panel says how far to open the paddle (with a small dial) and you watch the gauge. The measured lines replace the grey ones. |
+| <img src="images/decent-profiles/9-pouring.png?v=4" alt="Pouring" width="260"> | **8. Act on the cue.** The “In n s” line lights up a few seconds ahead – get ready; make the change on the ding; tap **Next** only if you want to move on to the next phase early. Stop at the stop weight. |
+| <img src="images/decent-profiles/15-dialin-advice.png?v=4" alt="Advice after the shot" width="260"> | **After the shot.** One line reads the shot you just made – here a milk-drink shot ground too fine: the pressure sat at its cap while the flow fell short – and says which way to go next time. |
+| <img src="images/decent-profiles/10-saved-brew.png?v=4" alt="Saved brew" width="260"> | **9. Save.** The brew keeps the profile: it is shown in the brew's details and when you edit it, and **Repeat** follows it again. Pre-infusion, first-drip time and the beverage quantity (“out”) are filled in for you. |
 
 **Your machine** (once): **Methods** (bottom bar) → your espresso machine →
 ⋮ → **Edit** → **Following Decent profiles**. Pick a preset (Lelit Bianca,
@@ -78,7 +78,7 @@ reaction time – see [Machine settings](#machine-settings-reaction-time-flow-pr
 
 Turn the phone or tablet sideways for a side-by-side layout:
 
-<img src="images/decent-profiles/12-landscape.png?v=3" alt="Landscape layout" width="520">
+<img src="images/decent-profiles/12-landscape.png?v=4" alt="Landscape layout" width="520">
 
 ## Starting the timer automatically (pressure sensor)
 
@@ -99,7 +99,7 @@ With a pressure sensor connected, the panel says this before the shot: when
 the setting is on it shows the threshold; when it is off it points to the
 setting.
 
-<img src="images/decent-profiles/13-auto-start.png?v=3" alt="Before the shot: the timer starts at 0.5 bar" width="260">
+<img src="images/decent-profiles/13-auto-start.png?v=4" alt="Before the shot: the timer starts at 0.5 bar" width="260">
 
 ## Hand phases
 
@@ -127,8 +127,10 @@ the 57 espresso profiles), the same on every machine preset.
 
 A few more rules of the chart follow from this:
 
-- The flow target is drawn only from the first drops on – before that the
-  cup can't show any flow.
+- There is always a target. A flow target holds from the start of its
+  phase – it is what you set the paddle to, even before the first drops
+  reach the cup and the scale can show it. Where the water is off (a rest),
+  the target is 0 bar: close the valve.
 - A fill aims at the pressure it waits for ("target 3 bar"), not at the
   DE1's internal pump setting.
 - A pressure step that rises under a flow limit until a pressure is reached
@@ -137,25 +139,30 @@ A few more rules of the chart follow from this:
   3.5 g/s".
 - A smooth step that the shot ends before it finishes says "towards" ("Raise
   the flow gradually towards 3.5 g/s") rather than a time.
-- The flow axis is scaled per profile so the target lines and their labels
-  overlap as little as possible; the stop weight runs along the top edge.
+- Pressure and flow share one scale, as in de1app (0–10, higher only if a
+  profile needs it): 2 g/s sits as high as 2 bar, so the flow lines – usually
+  the smaller numbers – run below the pressure lines. The stop weight runs
+  along the top edge.
 
 ## Reading the chart
 
 - **Grey lines** – the idealised shot: what pressure (left axis, bar), flow
-  into the cup (right axis, g/s, light fill) and weight in the cup (dotted)
+  into the cup (right axis, g/s – same scale as bar, light fill) and weight in the cup (dotted)
   should do.
 - **Coloured lines** – what is happening (smoothed sensor readings, or
   simulated ones). A soft vertical bar marks “now”.
 - **Thick dashed** – each phase's **target** (e.g. 3 bar soak, 1.7 g/s pour).
   The current phase's target is drawn strong, labelled in bold ("target
-  3 bar") and carries a **ring at "now"**: steer so your line runs through
+  3 bar" – while a target ramps, the label gives its value now and where it
+  is heading, "target 2.9 → 3.5 g/s"; the readout gives the value now) and carries a **ring at "now"**: steer so your line runs through
   the ring. Other phases' targets are faint. The readout under the chart
   repeats it ("○ target 3.0"). The **stop weight** is the thick dashed line
   along the top edge, labelled "stop at 50 g".
 - **Thin faint dashed** – a condition that moves you to the next step (e.g.
   “next at 4 g”). For information.
-- **Thin faint dotted** – a limit not to go past (e.g. “max 8.5 bar”).
+- **Thin faint dotted** – a limit not to go past (e.g. “max 8.5 bar”). A
+  flow limit that lowers the pressure as the flow rises shows as a curved
+  pressure target instead – see [Limits](#the-shot-model).
 - Small labels name the current step's lines. Tapping a line of the panel
   briefly highlights the lines it refers to.
 
@@ -263,7 +270,7 @@ shot to aim for:
 | Rao Allongé | a peak just under its 8.6 bar cap (aim 8–9 bar) |
 | Adaptive v3 | a peak of about 8.5 bar |
 | Flow profile for milky drinks | a peak of 7.5 bar (aim 6–9) |
-| Extractamundo Dos | about 3 g/s at the end (aim 2.5–4) |
+| Extractamundo Dos | about 2.5 g/s at the end (aim 2.5–4), which gives a peak near 4 bar – owners report 4–6 bar peaks; the model's puck changes too little during the shot to give both a higher peak and a higher end flow |
 | Damian's LRv3 | about 32 s (aim 30–35) |
 | Gentle and sweet | about 35 s (its mellower, sweeter style) |
 | other profiles with a flow held under a pressure limit (A-Flow …) | the target flow at about 85 % of the limit |
@@ -272,14 +279,39 @@ The resistance is found by searching the simulated shot (a few milliseconds).
 During a real shot the model follows the measurements, so with a too-fine
 grind you will see the flow fall short of the grey line.
 
-**Flow limits are soft.** On a pressure step, the DE1's flow limiter starts
-lowering the pressure when the flow passes the limit and holds the flow
-firmly only around *limit + range* (Decent's example: a 2 ml/s limit with a
-4 ml/s range lets the flow reach about 6 ml/s). The model does the same.
-This matters for Extractamundo Dos: its 6 bar pour has a 1 ml/s limit with a
-3 ml/s range, and its shots end at 2.5–4 ml/s as its notes say. Pressure
-limits on flow steps are treated as firm, as D-Flow's guide describes them.
-The panel still tells you the limit itself ("don't exceed 4 g/s").
+**Limits.** A DE1 has one actuator, its pump, just as you have one paddle
+or valve: pressure and flow can't be set separately – the puck links them.
+A limit only decides where to stop.
+
+- **A pressure cap on a flow step** (Adaptive, Rao Allongé, D-Flow, the
+  milk-drink profile): aim for the flow and stop pushing at the cap –
+  "don't exceed 8.6 bar", one dotted "max" line. The DE1 may creep slightly
+  past it (by the limiter's *range*, typically 0.6 bar); that changes
+  nothing you do, so the model treats the cap as firm.
+- **A flow limit with a range on a pressure step** (de1app's usual 0.6 and
+  wider – Extractamundo Dos, Gentle and sweet): the DE1 lowers the pressure
+  the faster it flows. Extractamundo's author calls it "a flow-based pressure
+  drop". Each flow has one pressure, whatever the grind: for Extractamundo's
+  6 bar with a 1 g/s limit and a 3 g/s range, 6 bar up to 1 g/s, about
+  4.8 bar at 2 g/s, 2.6 bar at 3 g/s, nothing at 4 g/s. So the bold pressure
+  target is a **curve**: the pressure for the flow you have (measured so far,
+  predicted ahead), and the instruction reads "Open until the pressure meets
+  the target – it is lower the faster it flows (6 bar up to 1 g/s, about
+  4.8 at 2 g/s, 2.6 at 3 g/s)". There is no separate limit line.
+- **A narrower flow limit** (under 0.5 g/s): a plain limit, "no more than
+  3.5 g/s".
+
+The curve comes from the limiter in Decent's Decaid app's simulated DE1
+(`limit + range × excess / (range + excess)`, an approximation of the
+firmware, whose source isn't published; de1app only sends the two numbers
+to the machine). Why the DE1 has a range at all isn't documented; most
+likely it hands over gradually from the pressure goal to the limit instead
+of switching at once, which would make the pump hunt between the two.
+
+**Exits that can never happen are ignored.** A step that ends "when the flow
+drops below 0" (Extractamundo Dos's last step) never ends that way – flow
+and pressure don't go below zero – so it is read as having no such exit and
+runs until its time or weight is up, as on a DE1.
 
 A lumped hydraulic model, used for prediction and for anything no sensor
 measures:
@@ -376,7 +408,7 @@ machine (the preparation method), so they apply to every brew made with it.
 If the section is missing, set the method's **Style** (near the top of the
 same screen) to **Espresso** – the settings only apply to espresso methods.
 
-<img src="images/decent-profiles/11-machine-settings.png?v=3" alt="Machine settings" width="260">
+<img src="images/decent-profiles/11-machine-settings.png?v=4" alt="Machine settings" width="260">
 
 | Setting | What it means | How to measure it |
 | --- | --- | --- |
@@ -395,7 +427,7 @@ Each preset lists the flow with no puck at a few positions; edit them to
 match your machine – run the group into a cup on the scale for 10 s at each
 position.
 
-<img src="images/decent-profiles/11b-paddle-positions.png?v=3" alt="Paddle positions" width="260">
+<img src="images/decent-profiles/11b-paddle-positions.png?v=4" alt="Paddle positions" width="260">
 
 | Preset | Positions (g/s, no puck) | Source |
 | --- | --- | --- |
@@ -498,8 +530,8 @@ and each profile's own notes; each card names its sources.
 
 | | |
 | --- | --- |
-| <img src="images/decent-profiles/14-dialin-card.png?v=3" alt="Dialling in D-Flow" width="260"> | **Before the shot** – the D-Flow card: the right shot, too fine, too coarse, then by taste, and what to do for light and medium roasts. The numbers (8.5 bar, 1.7 g/s, infuse until 4 g …) come from the profile you chose, so they follow your edits. |
-| <img src="images/decent-profiles/15-dialin-advice.png?v=3" alt="Advice after the shot" width="260"> | **After the shot** – a milk-drink shot ground too fine: the pressure sat at the 8.6 bar cap and the flow reached only about 0.7 g/s instead of 1.2, so: grind coarser. |
+| <img src="images/decent-profiles/14-dialin-card.png?v=4" alt="Dialling in D-Flow" width="260"> | **Before the shot** – the D-Flow card: the right shot, too fine, too coarse, then by taste, and what to do for light and medium roasts. The numbers (8.5 bar, 1.7 g/s, infuse until 4 g …) come from the profile you chose, so they follow your edits. |
+| <img src="images/decent-profiles/15-dialin-advice.png?v=4" alt="Advice after the shot" width="260"> | **After the shot** – a milk-drink shot ground too fine: the pressure sat at the 8.6 bar cap and the flow reached only about 0.9 g/s instead of 1.2, so: grind coarser. |
 
 | Profile | What the card aims at | What is read after the shot |
 | --- | --- | --- |

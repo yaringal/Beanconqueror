@@ -65,7 +65,12 @@ export class DecentProfileGraph {
    */
   public static toXY(
     _points: IDecentTargetPoint[],
-    _key: 'pressure' | 'flow' | 'pressureLimit' | 'flowLimit',
+    _key:
+      | 'pressure'
+      | 'flow'
+      | 'pressureLimit'
+      | 'flowLimit'
+      | 'flowLimitDrawn',
     _dayStart: number,
   ): { x: Date[]; y: (number | null)[] } {
     const x: Date[] = [];
@@ -125,6 +130,8 @@ export class DecentProfileGraph {
         flow: lerp('flow'),
         pressureLimit: lerp('pressureLimit'),
         flowLimit: lerp('flowLimit'),
+        flowLimitRange: a.flowLimitRange,
+        flowLimitDrawn: lerp('flowLimitDrawn'),
         estWeight: lerp('estWeight') ?? undefined,
         step: a.step,
       });

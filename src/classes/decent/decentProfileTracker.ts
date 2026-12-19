@@ -1,6 +1,11 @@
 import { decentDialInId } from './decentDialIn';
 import { IDecentMachineSettings } from './decentMachine';
-import { IDecentProfile, IDecentStep } from './decentProfile';
+import {
+  decentSoftFlowLimit,
+  decentWithoutUnreachableExits,
+  IDecentProfile,
+  IDecentStep,
+} from './decentProfile';
 import { DecentShotModel, IDecentPuckParams } from './decentShotModel';
 
 /** One live measurement. Leave a value undefined when the sensor has no new data. */
@@ -25,10 +30,14 @@ export interface IDecentTargetPoint {
   /** flow ceiling (ml/s) on pressure steps with a limiter, else null */
   flowLimit: number | null;
   /**
-   * the limiter's range (ml/s): the flow limit is soft – it starts acting at
-   * `flowLimit` and holds the flow firmly only around flowLimit + range
+   * a soft flow limit's range (decentSoftFlowLimit): the model lowers the
+   * pressure the faster it flows (DecentShotModel.applyLimiter); unset for
+   * a plain limit
    */
   flowLimitRange?: number;
+  /** the flow limit line to draw: null for a soft limit, which shows as the
+   * curved pressure target instead */
+  flowLimitDrawn?: number | null;
   /** predicted cup weight (g) – only set on projected points */
   estWeight?: number;
   /** index of the step this point belongs to */
@@ -206,6 +215,7 @@ export class DecentProfileTracker {
     undefined;
 
   constructor(_profile: IDecentProfile, _options?: IDecentTrackerOptions) {
+    _profile = decentWithoutUnreachableExits(_profile);
     this.profile = _profile;
     this.options = DecentProfileTracker.withDialledInPuck(_profile, {
       ...DEFAULT_OPTIONS,
@@ -271,7 +281,7 @@ export class DecentProfileTracker {
    *   "right" shot; Allongé's 8–9 bar peak under its 8.6 bar cap),
    * – Adaptive v3: a peak around 8.5 bar, under its 8.6 bar limit,
    * – the milk-drink flow profile: a peak in the middle of 6–9 bar,
-   * – Extractamundo Dos: about 3 g/s at the end (2.5–4),
+   * – Extractamundo Dos: about 2.5 g/s at the end (2.5–4), a peak near 4 bar,
    * – LRv3: about 32 s (30–35); Gentle and sweet: about 35 s (the mellower,
    *   sweeter of its two styles).
    */
@@ -299,7 +309,10 @@ export class DecentProfileTracker {
       case 'milky':
         return { metric: 'peak', value: 7.5 };
       case 'extractamundo':
-        return { metric: 'endFlow', value: 3 };
+        // the bottom of the guide's 2.5–4 g/s: with a puck that barely
+        // changes during the shot, aiming higher pulls the peak pressure
+        // down to ~2.7 bar, where owners report peaks of 4–6 bar
+        return { metric: 'endFlow', value: 2.5 };
       case 'lrv3':
         return { metric: 'finish', value: 32 };
       case 'gentle':
@@ -690,6 +703,7 @@ export class DecentProfileTracker {
     _profile: IDecentProfile,
     _options?: IDecentTrackerOptions,
   ): IDecentPrediction {
+    _profile = decentWithoutUnreachableExits(_profile);
     const options = DecentProfileTracker.withDialledInPuck(_profile, {
       ...DEFAULT_OPTIONS,
       ...(_options || {}),
@@ -776,6 +790,11 @@ export class DecentProfileTracker {
    * measure (into the group): the scale's cup flow once the puck drips,
    * the model's pump flow before that.
    */
+  /** Flow into the puck now: from the scale, else the model's estimate. */
+  public flowNow(): number {
+    return this.currentValues().flow.value;
+  }
+
   private currentValues(): Record<
     'pressure' | 'flow' | 'weight',
     { value: number; estimated: boolean }
@@ -1037,9 +1056,11 @@ export class DecentProfileTracker {
       point.pressure = round2(from + (_step.pressure - from) * frac);
       if (_step.limiter?.value > 0) {
         point.flowLimit = _step.limiter.value;
-        if (_step.limiter.range > 0) {
-          point.flowLimitRange = _step.limiter.range;
+        const soft = decentSoftFlowLimit(_step);
+        if (soft) {
+          point.flowLimitRange = soft.range;
         }
+        point.flowLimitDrawn = soft ? null : _step.limiter.value;
       }
     } else {
       const from = isNum(_entryFlow) ? _entryFlow : _step.flow;

@@ -43,7 +43,7 @@ export interface IDecentModelTarget {
   flow: number | null;
   pressureLimit: number | null;
   flowLimit: number | null;
-  /** soft band above the flow limit (see IDecentTargetPoint) */
+  /** a soft flow limit's range (see IDecentTargetPoint) */
   flowLimitRange?: number;
 }
 
@@ -185,27 +185,27 @@ export class DecentShotModel {
   }
 
   /**
-   * A pressure step's flow limiter. The DE1 treats the limit as soft: it
-   * starts lowering the pressure when the flow passes the limit and holds
-   * the flow firmly only around limit + range (Decent's example: a 2 ml/s
-   * limit with a 4 ml/s range lets the flow reach about 6 ml/s). Modelled
-   * as a pressure that falls linearly over that band; at equilibrium
-   * (flow = pressure / r) that gives the closed form below. Range 0 is a
-   * hard limit.
+   * A soft flow limit on a pressure step (decentSoftFlowLimit). The limit
+   * is soft over its range: nothing happens up to the
+   * limit, then the excess is squashed so the value approaches, but never
+   * passes, limit + range. Same form as the simulated DE1 in Decent's Decaid
+   * app (mock_de1.dart `_applyLimiter`), itself an approximation of the
+   * firmware. Decent's example: a 2 ml/s limit with a 4 ml/s range lets the
+   * flow go up to about 6 ml/s. Range 0 is a hard limit.
    */
-  public static flowLimitedPressure(
-    _pressure: number,
-    _r: number,
+  public static applyLimiter(
+    _value: number,
     _limit: number,
     _range: number,
   ): number {
-    if (!(_r > 0) || _pressure / _r <= _limit) {
-      return _pressure;
+    if (!(_limit > 0) || _value <= _limit) {
+      return _value;
     }
     if (!(_range > 0)) {
-      return _limit * _r;
+      return _limit;
     }
-    return (_pressure * (_range + _limit) * _r) / (_r * _range + _pressure);
+    const excess = _value - _limit;
+    return _limit + (_range * excess) / (_range + excess);
   }
 
   /** Current resistance of the puck (bar per ml/s). */
@@ -303,17 +303,19 @@ export class DecentShotModel {
       let pressureTarget: number;
       if (pump === 'pressure') {
         pressureTarget = Math.max(0, target.pressure ?? 0);
-        if (target.flowLimit !== null && target.flowLimit > 0) {
-          pressureTarget = DecentShotModel.flowLimitedPressure(
-            pressureTarget,
-            r,
-            target.flowLimit,
-            target.flowLimitRange ?? 0,
-          );
+        if (target.flowLimit !== null && target.flowLimit > 0 && r > 0) {
+          // the flow this pressure would push, limited, back to a pressure
+          pressureTarget =
+            DecentShotModel.applyLimiter(
+              pressureTarget / r,
+              target.flowLimit,
+              target.flowLimitRange ?? 0,
+            ) * r;
         }
       } else {
         pressureTarget = Math.max(0, (target.flow ?? 0) * r);
         if (target.pressureLimit !== null && target.pressureLimit > 0) {
+          // a cap: you aim for the flow and stop pushing at it
           pressureTarget = Math.min(pressureTarget, target.pressureLimit);
         }
       }

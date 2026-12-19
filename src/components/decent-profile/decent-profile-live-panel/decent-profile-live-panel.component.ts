@@ -22,6 +22,7 @@ import {
 } from '../../../classes/decent/decentMachine';
 import { IDecentAim, IDecentPhase } from '../../../classes/decent/decentPhases';
 import {
+  decentSoftFlowLimit,
   IDecentProfile,
   IDecentStep,
 } from '../../../classes/decent/decentProfile';
@@ -31,6 +32,7 @@ import {
   IDecentTrackerState,
 } from '../../../classes/decent/decentProfileTracker';
 import {
+  describeDecentSoftCurve,
   describeDecentStepAction,
   describeDecentStepUntil,
 } from '../../../classes/decent/decentStepText';
@@ -437,6 +439,21 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
         ? plan[k + 1].startsAt
         : now + (this.state?.finishEta ?? s.seconds);
     const lasts = end - start;
+    // a running ramp starts where the shot really was (Adaptive starts from
+    // the measured flow): go by the target now
+    const targetNow =
+      this.state?.started && this.state.stepIndex === _i
+        ? isFlow
+          ? this.state.target?.flow
+          : this.state.target?.pressure
+        : undefined;
+    if (
+      targetNow !== undefined &&
+      targetNow !== null &&
+      Number.isFinite(targetNow)
+    ) {
+      from = targetNow;
+    }
     const lower = from !== undefined && to < from;
     const change = this.tr(
       'DECENT_PROFILE.PHASE_' +
@@ -444,8 +461,11 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
         (isFlow ? '_FLOW' : '_PRESSURE'),
     );
     const value = fmtT(to) + (isFlow ? ' g/s' : ' bar');
-    const limit =
-      s.limiter?.value > 0
+    const limit = decentSoftFlowLimit(s)
+      ? this.tr('DECENT_PROFILE.PHASE_LIMIT_SOFT', {
+          curve: describeDecentSoftCurve(this.translate, s),
+        })
+      : s.limiter?.value > 0
         ? this.tr(
             isFlow
               ? 'DECENT_PROFILE.PHASE_LIMIT_BAR'

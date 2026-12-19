@@ -192,8 +192,9 @@ export function decentAims(
       for (const i of ph.steps)
         aims[i] = { pressure: e.value, flow: null, exitIsTarget: true };
     } else if (ph.kind === 'rest') {
+      // the water is off: close the valve, the pressure goes towards 0
       for (const i of ph.steps)
-        aims[i] = { pressure: null, flow: null, exitIsTarget: false };
+        aims[i] = { pressure: 0, flow: null, exitIsTarget: false };
     } else {
       for (const i of ph.steps) {
         const s = steps[i];
@@ -214,86 +215,35 @@ export function decentAims(
   return aims;
 }
 
-interface IAxisItem {
-  v: number;
-  t0: number;
-  t1: number;
-  target: boolean;
-}
-
 /**
- * Chart axes for a profile, fixed for the whole shot.
- * Pressure: what is actually aimed at (not an unreachable setpoint).
- * Flow: the maximum (0.5 g/s steps) that keeps every flow line away from
- * every pressure line at the same time, with the flow target near the middle.
+ * Chart axes for a profile, fixed for the whole shot. Pressure and flow
+ * share one scale, as in de1app: 2 g/s sits as high as 2 bar, so the flow
+ * lines (usually the smaller numbers) run below the pressure lines. The
+ * top is at least 10, on an even number (a tick), and clears every target,
+ * ceiling and idealised value
+ * (a pressure setpoint the shot never reaches is not aimed at, so it
+ * doesn't count).
  */
 export function decentAxes(
   _profile: IDecentProfile,
   _prediction: IDecentPrediction,
   _aims: IDecentAim[],
 ): { pressure: number; flow: number } {
-  const starts: number[] = [0];
-  const ends: number[] = [];
-  for (const e of _prediction.events) {
-    ends[e.fromStep] = e.t;
-    if (e.toStep >= 0) starts[e.toStep] = e.t;
-  }
-  const P: IAxisItem[] = [];
-  const F: IAxisItem[] = [];
+  let top = 0;
   _profile.steps.forEach((s, i) => {
-    if (starts[i] === undefined || !(s.seconds > 0)) return;
-    const t0 = starts[i];
-    const t1 = ends[i] ?? _prediction.finishAt ?? t0 + 5;
-    if (t1 - t0 < 0.5) return;
     const a = _aims[i];
-    if (a?.pressure !== null && a?.pressure !== undefined)
-      P.push({ v: a.pressure, t0, t1, target: true });
-    if (a?.flow !== null && a?.flow !== undefined)
-      F.push({ v: a.flow, t0, t1, target: true });
-    if (s.limiter?.value > 0)
-      (s.pump === 'flow' ? P : F).push({
-        v: s.limiter.value,
-        t0,
-        t1,
-        target: false,
-      });
-    if (s.exit && !a?.exitIsTarget)
-      (s.exit.type === 'pressure' ? P : F).push({
-        v: s.exit.value,
-        t0,
-        t1,
-        target: false,
-      });
-  });
-  const curve = _prediction.curve || [];
-  const idealP = Math.max(0, ...curve.map((c) => c.pressure));
-  const idealF = Math.max(0, ...curve.map((c) => c.flow));
-  const pMax = Math.max(
-    10,
-    Math.ceil(Math.max(idealP, ...P.map((i) => i.v)) + 1),
-  );
-  const overlaps = (fMax: number) => {
-    let n = 0;
-    for (const a of P)
-      for (const b of F) {
-        const dt = Math.min(a.t1, b.t1) - Math.max(a.t0, b.t0);
-        if (dt > 1 && Math.abs(a.v / pMax - b.v / fMax) < 0.06) n++;
-      }
-    return n;
-  };
-  const lo = Math.max(2, Math.max(idealF, ...F.map((i) => i.v)) * 1.05);
-  let best = Math.ceil(lo * 2) / 2;
-  let bestScore = Infinity;
-  for (let m = Math.ceil(lo * 2) / 2; m <= lo * 3; m += 0.5) {
-    const tgt = F.filter((i) => i.target);
-    const place = tgt.length
-      ? tgt.reduce((a, i) => a + Math.abs(i.v / m - 0.55), 0) / tgt.length
-      : 0;
-    const score = overlaps(m) * 10 + place + (m / lo - 1) * 0.3;
-    if (score < bestScore) {
-      bestScore = score;
-      best = m;
+    top = Math.max(top, a?.pressure ?? 0, a?.flow ?? 0);
+    if (s.limiter?.value > 0) {
+      top = Math.max(top, s.limiter.value);
     }
+    if (s.exit) {
+      top = Math.max(top, s.exit.value);
+    }
+  });
+  for (const c of _prediction.curve || []) {
+    top = Math.max(top, c.pressure, c.flow);
   }
-  return { pressure: pMax, flow: best };
+  // a little room above the highest line for its label, ending on a tick
+  const axis = Math.max(10, Math.ceil((top + 0.5) / 2) * 2);
+  return { pressure: axis, flow: axis };
 }

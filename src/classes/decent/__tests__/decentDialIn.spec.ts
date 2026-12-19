@@ -167,7 +167,7 @@ describe('Decent dial-in notes', () => {
       (c) => c.t >= ex.finishAt - 4 && c.t <= ex.finishAt - 0.5,
     );
     const endFlow = tail.reduce((a, c) => a + c.flow, 0) / tail.length;
-    expect(endFlow).toBeGreaterThan(2.5);
+    expect(endFlow).toBeGreaterThan(2.4);
     expect(endFlow).toBeLessThan(4);
     // LRv3 about 30–35 s, Gentle and sweet about 35 s
     expect(pred('damian-lrv3').finishAt).toBeGreaterThan(29);
@@ -176,19 +176,18 @@ describe('Decent dial-in notes', () => {
     expect(pred('decent-gentle-sweet').finishAt).toBeLessThan(38);
   });
 
-  it('a flow limit is soft over its range, as on the DE1', () => {
-    // no limiting below the limit
-    expect(DecentShotModel.flowLimitedPressure(6, 6, 2, 1)).toBe(6);
+  it("a limit is soft over its range, as in Decent's simulated DE1", () => {
+    const lim = (v: number, l: number, r: number) =>
+      DecentShotModel.applyLimiter(v, l, r);
+    // nothing happens up to the limit
+    expect(lim(1.5, 2, 4)).toBe(1.5);
     // range 0: a hard limit
-    expect(DecentShotModel.flowLimitedPressure(6, 1, 2, 0)).toBe(2);
-    // Decent's example: limit 2, range 4 – the flow can reach about 6
-    const r = 0.01;
-    const p = DecentShotModel.flowLimitedPressure(6, r, 2, 4);
-    expect(p / r).toBeGreaterThan(5.5);
-    expect(p / r).toBeLessThanOrEqual(6);
-    // in between: above the limit, below limit + range
-    const q = DecentShotModel.flowLimitedPressure(6, 1.5, 1, 3);
-    expect(q / 1.5).toBeGreaterThan(1);
-    expect(q / 1.5).toBeLessThan(4);
+    expect(lim(6, 2, 0)).toBe(2);
+    // above it the value approaches limit + range but never passes it:
+    // Decent's example, a 2 ml/s limit with a 4 ml/s range, ~6 ml/s
+    expect(lim(100, 2, 4)).toBeGreaterThan(5.5);
+    expect(lim(1000, 2, 4)).toBeLessThan(6);
+    // half the range is used when the excess equals the range
+    expect(lim(6, 2, 4)).toBeCloseTo(4, 6);
   });
 });

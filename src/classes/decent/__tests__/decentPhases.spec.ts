@@ -5,9 +5,15 @@ import {
   IDecentMachineSettings,
 } from '../decentMachine';
 import { decentAims, decentAxes, decentPhases } from '../decentPhases';
-import { IDecentProfile } from '../decentProfile';
+import {
+  decentSoftFlowLimit,
+  decentSoftPressure,
+  IDecentProfile,
+} from '../decentProfile';
 import { DecentProfileParser } from '../decentProfileParser';
 import { DecentProfileTracker } from '../decentProfileTracker';
+import { DecentShotModel } from '../decentShotModel';
+import { describeDecentStepAction } from '../decentStepText';
 import { DFlow } from '../dFlow';
 import { DFLOW_LA_PAVONI_TCL } from './decentProfileFixtures';
 
@@ -110,25 +116,29 @@ describe('Decent hand phases', () => {
     }
   });
 
-  it('aims a fill at its pressure exit, and rests at nothing', () => {
+  it('aims a fill at its pressure exit, and a rest at 0 bar', () => {
     const { aims } = phasesOf(builtIn('decent-adaptive-v3'), BIANCA);
     // Prefill / Fill / Compressing: watch the gauge reach 3 bar
     expect(aims[1]).toEqual(
       jasmine.objectContaining({ pressure: 3, flow: null, exitIsTarget: true }),
     );
-    // Dripping: no target
-    expect(aims[3].pressure).toBeNull();
+    // Dripping: the water is off – close the valve, towards 0 bar
+    expect(aims[3].pressure).toBe(0);
     expect(aims[3].flow).toBeNull();
     // Pressurize (11 bar under a 3.5 ml/s limit until 7.7 bar): aim at 7.7
     expect(aims[4].pressure).toBe(7.7);
   });
 
-  it('scales the flow axis per profile and keeps the pressure axis at 10+', () => {
+  it('puts pressure and flow on one scale, as de1app does', () => {
     for (const e of BUILT_IN_DECENT_PROFILES) {
       const { axes, aims } = phasesOf(builtIn(e.id), BIANCA);
+      expect(axes.flow).withContext(e.id).toBe(axes.pressure);
       expect(axes.pressure).toBeGreaterThanOrEqual(10);
-      const maxFlow = Math.max(0, ...aims.map((a) => a?.flow ?? 0));
-      expect(axes.flow).withContext(e.id).toBeGreaterThan(maxFlow);
+      const top = Math.max(
+        0,
+        ...aims.map((a) => Math.max(a?.flow ?? 0, a?.pressure ?? 0)),
+      );
+      expect(axes.pressure).withContext(e.id).toBeGreaterThan(top);
     }
   });
 
@@ -138,5 +148,80 @@ describe('Decent hand phases', () => {
     expect(half.kind).toBe('about');
     expect(half.label).toContain('½');
     expect(describeDecentPosition(BIANCA, 0.5).kind).toBe('little');
+  });
+
+  it('ignores an exit that can never happen (flow under 0)', () => {
+    const p = builtIn('joe-d-extractamundo-dos');
+    // "6 bar": exit_if 1, exit_flow_under 0 in the file
+    expect(p.steps[3].exit).toBeUndefined();
+    // a profile stored before this rule still has it: following it drops it
+    const stored = {
+      ...p,
+      steps: p.steps.map((st, i) =>
+        i === 3
+          ? {
+              ...st,
+              exit: {
+                type: 'flow' as const,
+                condition: 'under' as const,
+                value: 0,
+              },
+            }
+          : st,
+      ),
+    };
+    const tracker = new DecentProfileTracker(stored, { machine: BIANCA });
+    expect(tracker.profile.steps[3].exit).toBeUndefined();
+    expect(stored.steps[3].exit).toBeDefined();
+  });
+
+  it('a soft flow limit is a pressure that falls as the flow rises', () => {
+    const t = {
+      instant: (k: string, prm?: object) => k + JSON.stringify(prm ?? {}),
+    };
+    // Extractamundo's 6 bar with a 1 g/s limit and a 3 g/s range
+    const step = builtIn('joe-d-extractamundo-dos').steps[3];
+    const soft = decentSoftFlowLimit(step);
+    expect(soft).toEqual({ limit: 1, range: 3 });
+    expect(decentSoftPressure(6, 0.8, soft)).toBe(6);
+    expect(decentSoftPressure(6, 2, soft)).toBeCloseTo(4.8, 2);
+    expect(decentSoftPressure(6, 3, soft)).toBeCloseTo(2.57, 2);
+    expect(decentSoftPressure(6, 4, soft)).toBe(0);
+    // the same pressure for a flow whatever the puck: P = f · r with
+    // f = applyLimiter(6 / r)
+    for (const r of [0.6, 1, 1.5, 2.5]) {
+      const f = DecentShotModel.applyLimiter(6 / r, 1, 3);
+      expect(decentSoftPressure(6, f, soft)).toBeCloseTo(f * r, 6);
+    }
+    // the instruction gives the curve
+    const text = describeDecentStepAction(t, step);
+    expect(text).toContain('ACTION_HOLD_SOFT');
+    expect(text).toContain('SOFT_CURVE_FIRST');
+    expect(text).toMatch(/pressure\\?":\\?"4\.8\\?",\\?"flow\\?":\\?"2\\?"/);
+  });
+
+  it('a pressure limit on a flow step is a plain cap', () => {
+    const t = {
+      instant: (k: string, prm?: object) => k + JSON.stringify(prm ?? {}),
+    };
+    // Adaptive's Extraction: 8.6 bar with a 0.6 range – still "don't exceed"
+    const step = builtIn('decent-adaptive-v3').steps[6];
+    expect(decentSoftFlowLimit(step)).toBeUndefined();
+    expect(describeDecentStepAction(t, step)).toContain(
+      'ACTION_LIMIT_PRESSURE{"value":"8.6"}',
+    );
+  });
+
+  it('a soft limit lets the simulated Extractamundo pour run at 2.5–4 g/s', () => {
+    const p = builtIn('joe-d-extractamundo-dos');
+    const pred = DecentProfileTracker.buildPrediction(p, { machine: BIANCA });
+    const tail = pred.curve.filter(
+      (c) => c.t >= pred.finishAt - 4 && c.t <= pred.finishAt - 0.5,
+    );
+    const flow = tail.reduce((a, c) => a + c.flow, 0) / tail.length;
+    expect(flow).toBeGreaterThan(2.4);
+    expect(flow).toBeLessThan(4);
+    // and the limit itself never lets it reach limit + range
+    expect(DecentShotModel.applyLimiter(50, 1, 3)).toBeLessThan(4);
   });
 });
