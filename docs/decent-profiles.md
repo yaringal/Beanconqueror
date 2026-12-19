@@ -47,16 +47,16 @@ machine – you do.
 
 | | |
 | --- | --- |
-| <img src="images/decent-profiles/1-brews-add.png" alt="Brews tab, + button" width="260"> | **1. Start a brew.** Brews tab → **+** (top right). |
-| <img src="images/decent-profiles/2-follow-profile.png" alt="While brewing card: Follow a profile" width="260"> | **2. Follow a profile.** Scroll to the **While brewing** card and tap **Follow a profile**. Once a profile is chosen the button shows *Following: name* – tap it to change. |
-| <img src="images/decent-profiles/3-add-profile.png" alt="Reference chooser, + button" width="260"> | **3. Pick a profile, or add your own.** Decent's recommended profiles and D-Flow / default are already there (see below). To add another, tap **+**. |
-| <img src="images/decent-profiles/4-create-dflow.png" alt="Add graph: Create D-Flow profile" width="260"> | **4. Create or import it.** Tap **Create D-Flow profile**, or **Upload graph** for a de1app / visualizer.coffee `.json` or a legacy `.tcl`. Give it a name and **Save**. |
-| <img src="images/decent-profiles/5-dflow-editor.png" alt="D-Flow editor with preview" width="260"> | **Optional: tune D-Flow.** Slide between *chocolate & body* and *fruit & clarity*, pick a preset, or set the dials. The preview is the profile's simulated shot. Each step lists what to do and when to go on (“Go to the next step when …”). |
-| <img src="images/decent-profiles/6-choose-profile.png" alt="Choose the profile" width="260"> | **5. Choose it.** Select the profile and tap **Choose**. |
-| <img src="images/decent-profiles/7-before-shot.png" alt="Before the shot" width="260"> | **6. Read the plan.** The chart shows the idealised shot; the first step's target is bold. Below it, every step with its expected start time. Tap a step to highlight its lines. |
-| <img src="images/decent-profiles/8-infusing.png" alt="During the shot" width="260"> | **7. Pull the shot.** Tap ▶ next to *Time* together with opening the valve. Follow the panel and steer so your line runs through the **ring** on the bold target; the readout repeats it (“○ target 3.0”). The measured lines replace the grey ones. |
-| <img src="images/decent-profiles/9-pouring.png" alt="Pouring" width="260"> | **8. Act on the cue.** The “In n s” line lights up a few seconds ahead – get ready; make the change on the ding; tap **Next** only if you want to move on early. Stop at the stop weight. |
-| <img src="images/decent-profiles/10-saved-brew.png" alt="Saved brew" width="260"> | **9. Save.** The brew keeps the profile: it is shown in the brew's details and when you edit it, and **Repeat** follows it again. Pre-infusion, first-drip time and the beverage quantity (“out”) are filled in for you. |
+| <img src="images/decent-profiles/1-brews-add.png?v=2" alt="Brews tab, + button" width="260"> | **1. Start a brew.** Brews tab → **+** (top right). |
+| <img src="images/decent-profiles/2-follow-profile.png?v=2" alt="While brewing card: Follow a profile" width="260"> | **2. Follow a profile.** Scroll to the **While brewing** card and tap **Follow a profile**. Once a profile is chosen the button shows *Following: name* – tap it to change. |
+| <img src="images/decent-profiles/3-add-profile.png?v=2" alt="Reference chooser, + button" width="260"> | **3. Pick a profile, or add your own.** Decent's recommended profiles and D-Flow / default are already there (see below). To add another, tap **+**. |
+| <img src="images/decent-profiles/4-create-dflow.png?v=2" alt="Add graph: Create D-Flow profile" width="260"> | **4. Create or import it.** Tap **Create D-Flow profile**, or **Upload graph** for a de1app / visualizer.coffee `.json` or a legacy `.tcl`. Give it a name and **Save**. |
+| <img src="images/decent-profiles/5-dflow-editor.png?v=2" alt="D-Flow editor with preview" width="260"> | **Optional: tune D-Flow.** Slide between *chocolate & body* and *fruit & clarity*, pick a preset, or set the dials. The preview is the profile's simulated shot. Each step lists what to do and when to go on (“Go to the next step when …”). |
+| <img src="images/decent-profiles/6-choose-profile.png?v=2" alt="Choose the profile" width="260"> | **5. Choose it.** Select the profile and tap **Choose**. |
+| <img src="images/decent-profiles/7-before-shot.png?v=2" alt="Before the shot" width="260"> | **6. Read the plan.** The chart shows the idealised shot; the first step's target is bold. Below it, every step with its expected start time. Tap a step to highlight its lines. |
+| <img src="images/decent-profiles/8-infusing.png?v=2" alt="During the shot" width="260"> | **7. Pull the shot.** Tap ▶ next to *Time* together with opening the valve. Follow the panel and steer so your line runs through the **ring** on the bold target; the readout repeats it (“○ target 3.0”). The measured lines replace the grey ones. |
+| <img src="images/decent-profiles/9-pouring.png?v=2" alt="Pouring" width="260"> | **8. Act on the cue.** The “In n s” line lights up a few seconds ahead – get ready; make the change on the ding; tap **Next** only if you want to move on early. Stop at the stop weight. |
+| <img src="images/decent-profiles/10-saved-brew.png?v=2" alt="Saved brew" width="260"> | **9. Save.** The brew keeps the profile: it is shown in the brew's details and when you edit it, and **Repeat** follows it again. Pre-infusion, first-drip time and the beverage quantity (“out”) are filled in for you. |
 
 **Your machine** (once): **Methods** (bottom bar) → your espresso machine →
 ⋮ → **Edit** → **Following Decent profiles**. Pick a preset (Lelit Bianca,
@@ -66,7 +66,7 @@ reaction time – see [Machine settings](#machine-settings-reaction-time-flow-pr
 
 Turn the phone or tablet sideways for a side-by-side layout:
 
-<img src="images/decent-profiles/12-landscape.png" alt="Landscape layout" width="520">
+<img src="images/decent-profiles/12-landscape.png?v=2" alt="Landscape layout" width="520">
 
 ## Reading the chart
 
@@ -284,7 +284,7 @@ machine (the preparation method), so they apply to every brew made with it.
 If the section is missing, set the method's **Style** (near the top of the
 same screen) to **Espresso** – the settings only apply to espresso methods.
 
-<img src="images/decent-profiles/11-machine-settings.png" alt="Machine settings" width="260">
+<img src="images/decent-profiles/11-machine-settings.png?v=2" alt="Machine settings" width="260">
 
 | Setting | What it means | How to measure it |
 | --- | --- | --- |

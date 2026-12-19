@@ -44,9 +44,9 @@ Beanconqueror shows the profile as the idealised shot your machine should produc
 Start from **Follow a profile** in the *While brewing* card of a new brew – see the [step-by-step guide](docs/decent-profiles.md#quick-start).
 
 <p>
-<img src="docs/images/decent-profiles/2-follow-profile.png" alt="Where to start: Follow a profile in the While brewing card" width="200">
-<img src="docs/images/decent-profiles/7-before-shot.png" alt="A D-Flow profile before the shot" width="200">
-<img src="docs/images/decent-profiles/9-pouring.png" alt="Following the pour" width="200">
+<img src="docs/images/decent-profiles/2-follow-profile.png?v=2" alt="Where to start: Follow a profile in the While brewing card" width="200">
+<img src="docs/images/decent-profiles/7-before-shot.png?v=2" alt="A D-Flow profile before the shot" width="200">
+<img src="docs/images/decent-profiles/9-pouring.png?v=2" alt="Following the pour" width="200">
 </p>
 
 Barista mode statistics:
