@@ -63,6 +63,11 @@ export interface IDecentLiveSessionOptions {
   showLabels?: boolean;
   /** The first drops reached the cup (scale, or the simulation). */
   onFirstDrops?: () => void;
+  /**
+   * The finished shot has settled – the water is shut and the last drops
+   * are in (the lines stop, the advice is read).
+   */
+  onSettled?: () => void;
   /** Cues for a person following the profile by hand. */
   onCue?: (_cue: IDecentCue) => void;
   /** Feed simulated sensor data (no scale / pressure sensor connected). */
@@ -225,15 +230,63 @@ export class DecentProfileLiveSession {
   /** The advice has been read off the finished shot. */
   private adviceRead = false;
 
+  /** When the finished shot settled (shot seconds). */
+  private settledAt: number = undefined;
+  /** Since when the cup flow (or pressure) has been low after the shut. */
+  private lowSince: number = undefined;
+
   /**
-   * How long the measured lines go on after the double ding: the person
-   * shuts the water their reaction time later, then the pressure falls and
-   * the last drops land – 3 s leaves ~1 % of the pressure (vent time
-   * constant 0.65 s; real shots were recorded 2–4 s past the stop). The
-   * advice reads the shot then, with the cup's final weight.
+   * The person shuts the water their reaction time after the double ding.
+   */
+  public shutDelay(): number {
+    return this.isManual ? Math.max(0, this.machine.actuationDelay) : 0;
+  }
+
+  /**
+   * The longest the measured lines go on after the double ding (s): the
+   * shut, then at most 5 s for the last drops.
    */
   public afterFinishSeconds(): number {
-    return (this.isManual ? Math.max(0, this.machine.actuationDelay) : 0) + 3;
+    return this.shutDelay() + 5;
+  }
+
+  /**
+   * After the double ding the lines go on until the last drops are in: once
+   * the water is shut, the cup's flow under 0.3 g/s for half a second (only
+   * a pressure sensor: the pressure under 0.3 bar). On real Bianca shots
+   * the scale's flow got there 1.2–3.2 s after the stop (0.1 g/s is often
+   * never reached – scale noise). At the latest afterFinishSeconds().
+   */
+  private updateSettled(_t: number, _state: IDecentTrackerState) {
+    if (
+      this.settledAt !== undefined ||
+      !_state.finished ||
+      this.finishedAt === undefined
+    ) {
+      return;
+    }
+    const shutAt = this.finishedAt + this.shutDelay();
+    if (_t >= this.finishedAt + this.afterFinishSeconds()) {
+      this.settledAt = _t;
+      return;
+    }
+    if (_t < shutAt) {
+      return;
+    }
+    const m = _state.measured;
+    const low = Number.isFinite(m.flow)
+      ? m.flow < 0.3
+      : Number.isFinite(m.pressure)
+        ? m.pressure < 0.3
+        : false;
+    if (!low) {
+      this.lowSince = undefined;
+      return;
+    }
+    this.lowSince = this.lowSince ?? _t;
+    if (_t - this.lowSince >= 0.5) {
+      this.settledAt = _t;
+    }
   }
   private liveSmoothT: number = undefined;
   /** smoothed display times of the predicted step boundaries */
@@ -553,6 +606,8 @@ export class DecentProfileLiveSession {
     this.firstStepIndex = -1;
     this.lastFinished = false;
     this.finishedAt = undefined;
+    this.settledAt = undefined;
+    this.lowSince = undefined;
     this.adviceRead = false;
     this.lastTickT = 0;
     this.cuedStep = -1;
@@ -790,6 +845,8 @@ export class DecentProfileLiveSession {
     this.firstStepIndex = -1;
     this.lastFinished = false;
     this.finishedAt = undefined;
+    this.settledAt = undefined;
+    this.lowSince = undefined;
     this.adviceRead = false;
     this.lastTickT = undefined;
     this.cuedStep = -1;
@@ -869,11 +926,16 @@ export class DecentProfileLiveSession {
       smoothed.curve?.length > 0
         ? smoothed.curve[smoothed.curve.length - 1].t
         : (smoothed.finishAt ?? now);
-    // once finished, room for the seconds the lines go on after the ding
-    this.displayEnd = Math.max(
-      end,
-      finished ? now + this.afterFinishSeconds() : now,
-    );
+    // once finished: up to the last measured sample (the lines go on after
+    // the ding until the last drops are in)
+    const lastLive = this.traces.livePressure.x.length
+      ? (this.traces.livePressure.x[
+          this.traces.livePressure.x.length - 1
+        ].getTime() -
+          dayStart) /
+        1000
+      : 0;
+    this.displayEnd = Math.max(end, now, finished ? lastLive : 0);
     // the chart's time axis: during a shot it only grows – the prediction
     // wobbles from tick to tick, and the axis should not – and at the
     // finish it stays, so the end of the shot isn't cut off. A new shot or
@@ -1515,11 +1577,11 @@ export class DecentProfileLiveSession {
     const state = this.tracker.update(t, sample);
     this.publish(state);
     // the lines go on for a little after the double ding, then stop
-    const settled =
-      state.finished &&
-      this.finishedAt !== undefined &&
-      t > this.finishedAt + this.afterFinishSeconds();
-    if (state.started && !settled) {
+    const wasSettled = this.settledAt !== undefined;
+    this.updateSettled(t, state);
+    const settled = this.settledAt !== undefined;
+    // the lines go on after the double ding until the last drops are in
+    if (state.started && !wasSettled) {
       this.recordLive(t);
       if (!this.firstDropsSeen && (state.measured.weight ?? 0) >= 0.5) {
         this.firstDropsSeen = true;
@@ -1531,8 +1593,9 @@ export class DecentProfileLiveSession {
       state.stepIndex !== this.lastStepIndex ||
       state.finished !== this.lastFinished;
     this.afterStateChange(t, stepChanged);
-    if (settled) {
+    if (settled && !wasSettled) {
       this.readAdvice();
+      this.options.onSettled?.();
     }
     this.maybeCue(state);
     this.lastTickT = t;

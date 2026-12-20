@@ -223,42 +223,78 @@ describe('After the double ding', () => {
       getElapsedSeconds: () => now,
     });
     const internal = session as unknown as { tick: () => void };
+    let settledAt: number;
+    (
+      session as unknown as { options: { onSettled: () => void } }
+    ).options.onSettled = () => (settledAt = now);
     // the session's own start creates the simulated machine
     session.start();
     let finishedAt: number;
     let weightAtFinish: number;
-    for (; now <= 60; now = Math.round((now + 0.25) * 100) / 100) {
+    for (; now <= 70; now = Math.round((now + 0.25) * 100) / 100) {
       internal.tick();
       if (finishedAt === undefined && session.state.finished) {
         finishedAt = now;
         weightAtFinish = session.state.measured.weight;
       }
-      if (finishedAt !== undefined && now <= finishedAt + 2.5) {
+      if (finishedAt !== undefined && settledAt === undefined) {
         // the advice waits for the last drops
         expect(session.advice).toBe('');
       }
-      if (finishedAt !== undefined && now >= finishedAt + 6) {
+      if (settledAt !== undefined && now >= settledAt + 3) {
         break;
       }
     }
     expect(finishedAt).toBeDefined();
-    // a Bianca: 1 s to react + 3 s for the pressure to fall, the last drops
-    expect(session.afterFinishSeconds()).toBe(4);
+    expect(settledAt).toBeDefined();
+    // settled once the water was shut (1 s to react on a Bianca) and the
+    // cup's flow stayed under 0.3 g/s for half a second – within the cap
+    expect(settledAt).toBeGreaterThanOrEqual(finishedAt + 1.5);
+    expect(settledAt).toBeLessThanOrEqual(
+      finishedAt + session.afterFinishSeconds(),
+    );
     const w = session.traces.liveWeight;
     const lastT =
       (w.x[w.x.length - 1].getTime() - DecentProfileLiveSession.dayStart()) /
       1000;
-    expect(lastT).toBeGreaterThan(finishedAt + 3.5);
-    // … and stop there, the pressure all but gone
-    expect(lastT).toBeLessThanOrEqual(finishedAt + 4.3);
-    const p = session.traces.livePressure;
-    expect(p.y[p.y.length - 1]).toBeLessThan(0.3);
+    // the lines stop there
+    expect(lastT).toBeLessThanOrEqual(settledAt + 0.01);
+    const f = session.traces.liveFlow;
+    expect(f.y[f.y.length - 1]).toBeLessThan(0.3);
     // the person shuts the water a moment later; the last drops land
     expect(w.y[w.y.length - 1]).toBeGreaterThan(weightAtFinish + 0.5);
     // and the chart has room for it
-    expect(session.xEnd).toBeGreaterThanOrEqual(finishedAt + 4);
+    expect(session.xEnd).toBeGreaterThanOrEqual(lastT);
     // the advice reads the final measurements
     expect(session.advice).not.toBe('');
+    session.destroy();
+  });
+
+  it('stops the lines at the latest 5 s after the shut, without sensors', () => {
+    let now = 0;
+    // no sensors at all: the shot is estimated, nothing reads "low"
+    const session = new DecentProfileLiveSession(milky(), {
+      machine: decentMachineFromPreset('lelit_bianca'),
+      getElapsedSeconds: () => now,
+    });
+    const internal = session as unknown as { tick: () => void };
+    let settledAt: number;
+    (
+      session as unknown as { options: { onSettled: () => void } }
+    ).options.onSettled = () => (settledAt = now);
+    session.start();
+    let finishedAt: number;
+    for (; now <= 90; now = Math.round((now + 0.25) * 100) / 100) {
+      internal.tick();
+      if (finishedAt === undefined && session.state.finished) {
+        finishedAt = now;
+      }
+      if (settledAt !== undefined) {
+        break;
+      }
+    }
+    expect(finishedAt).toBeDefined();
+    expect(settledAt).toBeCloseTo(finishedAt + session.afterFinishSeconds(), 0);
     session.destroy();
   });
 });

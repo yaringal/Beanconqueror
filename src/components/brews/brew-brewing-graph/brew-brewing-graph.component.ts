@@ -5069,6 +5069,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       onStepChange: (_state) => this.decentOnStepChange(_state),
       onCue: (_cue) => this.decentOnCue(_cue),
       onFirstDrops: () => this.decentOnFirstDrops(),
+      onSettled: () => this.decentOnSettled(),
       // a saved brew shows the profile without the live step labels
       showLabels: this.isDetail === false,
       labelText: (_kind, _value): string =>
@@ -5266,21 +5267,30 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
 
   /**
    * A simulated shot that has finished (stop weight or end of the profile,
-   * the double ding) stops the timer by itself – a few seconds later, as a
-   * real shot goes on while the water is shut and the last drops land
-   * (DecentProfileLiveSession.afterFinishSeconds). There is nothing to
-   * resume: the play button stays hidden until the timer is reset (or a
-   * sensor connects, which clears the simulated shot).
+   * the double ding) stops the timer by itself – once it has settled: the
+   * water shut and the last drops in, as a real shot goes on after the ding
+   * (DecentProfileLiveSession onSettled). There is nothing to resume: the
+   * play button stays hidden until the timer is reset (or a sensor
+   * connects, which clears the simulated shot).
    */
   private decentStopFinishedSimulation() {
+    const timer = this.brewComponent?.timer;
+    if (!timer || !this.decentSession?.simulate || this.isDetail) {
+      return;
+    }
+    timer.resumeHidden = true;
+  }
+
+  /** The finished shot settled: a simulated one stops its timer. */
+  private decentOnSettled() {
     const timer = this.brewComponent?.timer;
     const session = this.decentSession;
     if (!timer || !session?.simulate || this.isDetail) {
       return;
     }
-    timer.resumeHidden = true;
+    // after the session's tick that reported it (pausing runs a tick of its
+    // own)
     setTimeout(() => {
-      // the same shot, still finished (not reset or changed meanwhile)
       if (
         timer.isTimerRunning() &&
         this.decentSession === session &&
@@ -5288,7 +5298,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       ) {
         timer.pauseTimer('decent-finished');
       }
-    }, session.afterFinishSeconds() * 1000);
+    }, 0);
   }
 
   /** First drops in the cup: that is the first drip time. */
