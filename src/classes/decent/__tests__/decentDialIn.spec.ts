@@ -99,6 +99,51 @@ describe('D-Flow advice', () => {
     expect(advice).toContain('Too coarse');
   });
 
+  it('calls a shot just under the limit, flow at target, good on the lighter side', () => {
+    const advice = decentDialInAdvice(
+      p,
+      pour(
+        () => 7.6,
+        () => 1.7,
+      ),
+      { byWeight: true },
+    );
+    expect(advice).toContain('lighter side');
+    expect(advice).not.toContain('Too coarse');
+  });
+
+  it('gives the simulated shots near the ideal grind a good verdict', () => {
+    // near the ideal puck (10% coarser to a little finer, on the Bianca)
+    // the shot is good: well dialled or the lighter side
+    const machine = decentMachineFromPreset('lelit_bianca');
+    const ideal = new DecentProfileTracker(p, { machine: machine }).puck;
+    for (const k of [0.9, 1, 1.04]) {
+      const pred = DecentProfileTracker.buildPrediction(p, {
+        machine: machine,
+        puck: { ...ideal, resistance: ideal.resistance * k },
+      });
+      // the step each moment is in, from the step changes
+      const stepAt = (t: number) =>
+        pred.events
+          .filter((e) => e.t <= t && e.toStep >= 0)
+          .reduce((_s, e) => e.toStep, 0);
+      const samples: IDecentShotSample[] = pred.curve.map((c) => ({
+        t: c.t,
+        step: stepAt(c.t),
+        pressure: c.pressure,
+        flow: c.flow,
+        weight: c.weight,
+      }));
+      const advice = decentDialInAdvice(p, samples, {
+        byWeight: true,
+        endAt: pred.finishAt,
+      });
+      expect(advice)
+        .withContext(`resistance ×${k}`)
+        .toMatch(/Well dialled|lighter side/);
+    }
+  });
+
   it("doesn't count the drop after the double ding as easing off", () => {
     // held at the limit until the ding at 50 s; then the water is shut
     const samples = pour(
@@ -175,6 +220,35 @@ describe('Decent dial-in notes', () => {
     expect(decentDialInAdvice(p, high, { byWeight: true })).toContain(
       'grind coarser',
     );
+    // Decent's guide: also 25–30 s. A peak in range but a fast shot: finer;
+    // a long one: coarser
+    const fillAt = (_peak: number) => (t: number) => ({
+      step: t < 8 ? 1 : 2,
+      pressure: t < 10 ? _peak : 2,
+      weight: Math.max(0, (t - 6) * 1.6),
+    });
+    expect(
+      decentDialInAdvice(p, shot(20, fillAt(7.5)), { byWeight: true }),
+    ).toContain('grind a little finer');
+    expect(
+      decentDialInAdvice(p, shot(34, fillAt(7.5)), { byWeight: true }),
+    ).toContain('grind a little coarser');
+    // a high peak yet a fast shot, followed by hand: the fill ran on past
+    // 5 bar (not the grind)
+    const overFill = shot(20, fillAt(9.4));
+    const byHand = decentDialInAdvice(p, overFill, {
+      byWeight: true,
+      manual: true,
+    });
+    expect(byHand).toMatch(/passes 5\sbar/);
+    expect(byHand).not.toContain('grind coarser');
+    // the shot's time ends at the double ding, not with the last drops
+    expect(
+      decentDialInAdvice(p, shot(31, fillAt(7.5)), {
+        byWeight: true,
+        endAt: 28,
+      }),
+    ).toContain('both what to aim for');
     // the flow is fixed: the time doesn't judge the grind
     const scaleOnly = shot(20, (t) => ({ step: 2, weight: t * 1.8 }));
     expect(decentDialInAdvice(p, scaleOnly, { byWeight: true })).toContain(

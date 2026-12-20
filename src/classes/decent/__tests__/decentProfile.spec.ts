@@ -901,6 +901,37 @@ describe('DecentProfileLiveSession', () => {
     }
   });
 
+  it('lights only the drawn lines of a tapped phase, each once', () => {
+    // Gentle and sweet: "Fill" is a hidden 2 s temperature boost and an
+    // 8 ml/s fill until 4 bar, drawn as a 4 bar target
+    const e = BUILT_IN_DECENT_PROFILES.find(
+      (x) => x.id === 'decent-gentle-sweet',
+    );
+    const profile = DecentProfileParser.parseText(e.tcl);
+    const session = new DecentProfileLiveSession(profile, {
+      ...BIANCA,
+      getElapsedSeconds: () => 0,
+    });
+    session.highlight({ step: 0, what: 'all' });
+    const lit = (y: (number | null)[]) => y.filter((v) => v !== null);
+    // the fill's 8 ml/s isn't drawn, so it isn't lit
+    expect(lit(session.traces.hlFlow.y)).not.toContain(8);
+    // the 4 bar target, once: not again as the exit
+    const p = lit(session.traces.hlPressure.y);
+    expect(p).toContain(4);
+    const drawn = lit(session.traces.pressureTarget.y);
+    for (const v of p) {
+      expect(drawn.concat(lit(session.traces.pressureLimit.y))).toContain(v);
+    }
+    // no second copy (the exit) over the target: no more 4 bar points lit
+    // than drawn
+    const fours = (y: (number | null)[]) => y.filter((v) => v === 4).length;
+    expect(fours(session.traces.hlPressure.y)).toBeLessThanOrEqual(
+      fours(session.traces.pressureTarget.y),
+    );
+    session.destroy();
+  });
+
   it('idealised shot reaches the pour flow for every D-Flow flavour', () => {
     for (const slider of [0, 50, 100]) {
       const base = DFlow.defaultProfile();

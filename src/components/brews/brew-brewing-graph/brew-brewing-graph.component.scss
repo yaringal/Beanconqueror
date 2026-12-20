@@ -1,6 +1,11 @@
 :host {
   display: block;
   height: 100%;
+  /* the trace switches: no row when there is nothing to switch (e.g. a
+     saved shot that followed a Decent profile without a scale trace) */
+  ion-item.trace-chips:not(:has(ion-chip)) {
+    display: none;
+  }
   ion-item {
     --border-width: 0px;
     margin-left: 16px;

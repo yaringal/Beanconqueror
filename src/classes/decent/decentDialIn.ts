@@ -55,6 +55,8 @@ export interface IDecentShotEnd {
    * it – the last drops; without it the last sample ends the shot.
    */
   endAt?: number;
+  /** the machine is followed by hand (the person times each change) */
+  manual?: boolean;
 }
 
 const BY_ID: Record<string, DecentDialInId> = {
@@ -136,8 +138,12 @@ function buildGuide(_profile: IDecentProfile): IDecentDialInGuide | undefined {
             text: `pressure stays at ${limit} bar and the flow never reaches ${target} g/s – a traditional 9-bar-style shot. Grind coarser.`,
           },
           {
+            label: 'Lighter side',
+            text: `pressure peaks just under ${limit} bar while the flow holds at ${target} g/s – a good, lighter shot. Grind a touch finer for more body.`,
+          },
+          {
             label: 'Too coarse',
-            text: `pressure never reaches ${limit} bar and the flow sits at ${target} g/s from the start – a gentle low-pressure shot. Grind finer.`,
+            text: `pressure stays well under ${limit} bar and the flow sits at ${target} g/s from the start – a gentle low-pressure shot. Grind finer.`,
           },
           {
             label: 'Then by taste',
@@ -275,15 +281,19 @@ function buildGuide(_profile: IDecentProfile): IDecentDialInGuide | undefined {
           },
           {
             label: 'Aim',
-            text: 'a peak of 6–9 bar. The flow is fixed, so the shot time mostly follows the stop weight (Decent quotes about 25–30 s).',
+            text: `a peak of 6–9 bar and a shot of about 25–30 s. A finer grind reaches the ${f1(milkyFillEnd(_profile))} bar that ends the fill sooner, so it peaks higher and runs longer.`,
           },
           {
             label: 'Too coarse',
-            text: 'the peak stays under 6 bar. Grind finer.',
+            text: 'the peak stays under 6 bar, or the shot runs fast. Grind finer.',
           },
           {
             label: 'Too fine',
-            text: 'the peak goes over 9 bar. Grind coarser.',
+            text: 'the peak goes over 9 bar, or the shot runs long. Grind coarser.',
+          },
+          {
+            label: 'By hand',
+            text: `a peak over 9 bar in a fast shot means the fill ran on: close down to 1.2 g/s as soon as the gauge passes ${f1(milkyFillEnd(_profile))} bar.`,
           },
         ],
         taste: SOUR_BITTER,
@@ -342,7 +352,7 @@ function adviceFor(
   _samples: IDecentShotSample[],
   _end: IDecentShotEnd,
 ): string {
-  const s = new ShotFacts(_profile, _samples, _end.endAt);
+  const s = new ShotFacts(_profile, _samples, _end.endAt, _end.manual);
   switch (id) {
     case 'dflow':
       return dflowAdvice(_profile, s);
@@ -376,6 +386,7 @@ class ShotFacts {
     public readonly profile: IDecentProfile,
     public readonly samples: IDecentShotSample[],
     _endAt?: number,
+    public readonly manual = false,
   ) {
     this.hasP = samples.some((x) => Number.isFinite(x.pressure));
     this.hasF = samples.some((x) => Number.isFinite(x.flow));
@@ -457,6 +468,12 @@ function dflowAdvice(_profile: IDecentProfile, s: ShotFacts): string {
       : undefined;
   if (s.hasP && s.hasF) {
     const reached = pMax >= limit - 0.4;
+    if (!reached && pMax >= limit - 1.5) {
+      // the flow held and the pressure came close: a sound, lighter shot
+      // (Decent's tip for light roasts: go for the flow, even at lower
+      // pressure)
+      return `Good, on the lighter side: pressure peaked at ${f1(pMax)} bar, just under the ${f1(limit)} bar limit, while the flow held at ${f1(target)} g/s. Grind a touch finer if you want more body.`;
+    }
     if (!reached) {
       return `Too coarse: pressure peaked at ${f1(pMax)} bar, under the ${f1(limit)} bar limit, while the flow sat at ${f1(target)} g/s – a gentle low-pressure shot. Grind finer if you want more body.`;
     }
@@ -467,14 +484,15 @@ function dflowAdvice(_profile: IDecentProfile, s: ShotFacts): string {
       return `Too fine: pressure stayed at the ${f1(limit)} bar limit and the flow never reached ${f1(target)} g/s (it stayed around ${f1(flowAtLimit ?? flowAvg)}) – a traditional 9-bar-style shot. Grind coarser for the lever-style shot D-Flow aims for.`;
     }
     // lever style: once the flow is up, the pressure eases off the limit –
-    // for a good part of the pour, not just its last seconds
+    // for a good part of the pour (a fifth or more), not just its last
+    // seconds
     const eased = after.filter(
       (x) => flowing(x) && (x.pressure ?? 0) < limit - 0.4,
     );
     const pourTime = after[after.length - 1].t - after[0].t;
     const easedTime = eased.length ? eased[eased.length - 1].t - eased[0].t : 0;
     const pEnd = after[after.length - 1].pressure ?? 0;
-    if (pourTime > 0 && easedTime >= 0.25 * pourTime) {
+    if (pourTime > 0 && easedTime >= 0.2 * pourTime) {
       return `Well dialled: pressure reached ${f1(limit)} bar, then eased off to ${f1(pEnd)} bar while the flow held at ${f1(target)} g/s – the lever-style shot D-Flow aims for.`;
     }
     const flowEnd = Math.max(
@@ -584,36 +602,60 @@ function lrv3Advice(s: ShotFacts, _end: IDecentShotEnd): string {
   return '';
 }
 
+/** the pressure the milk-drink profile's fast fill ends at (5 bar in Decent's file) */
+function milkyFillEnd(_profile: IDecentProfile): number {
+  return (
+    (_profile.steps || []).find(
+      (st) => st.exit?.type === 'pressure' && st.exit.condition === 'over',
+    )?.exit.value ?? 5
+  );
+}
+
 function milkyAdvice(s: ShotFacts): string {
   if (!s.hasP) {
     // the flow is fixed, so the shot time says little about the grind
     return 'Without a pressure sensor this shot can’t be judged: the 6–9 bar peak is the check for this profile.';
   }
-  // the guide's 6–9 bar peak is the end of the fast fill, once the drops
-  // come: a real Milky shot peaks at 7 bar there, then pours at ~2 bar
-  // (without a scale: from the hold on)
+  // Decent's guide: a 6–9 bar peak and 25–30 s. The peak is the end of the
+  // fast fill, once the drops come (a real Milky shot peaks at 7 bar there,
+  // then pours at ~2 bar; without a scale: from the hold on). A finer grind
+  // reaches the fill's 5 bar sooner: a higher peak, less water early, a
+  // longer shot – so the two agree, unless the fill ran on past 5 bar.
   const hold = s.stepIndex('hold', 2);
   const dripping = s.hasW
-    ? s.samples.filter((x) => (x.weight ?? 0) >= 0.5)
-    : s.samples.filter((x) => x.step >= hold);
+    ? s.samples.filter((x) => (x.weight ?? 0) >= 0.5 && x.t <= s.end)
+    : s.samples.filter((x) => x.step >= hold && x.t <= s.end);
   const peak = Math.max(0, ...dripping.map((x) => x.pressure ?? 0));
   // what the pour reached: the 90th percentile once the drops came
   const pour = s.samples
-    .filter((x) => x.step >= hold && (x.flow ?? 0) > 0.1)
+    .filter((x) => x.step >= hold && x.t <= s.end && (x.flow ?? 0) > 0.1)
     .map((x) => x.flow)
     .sort((a, b) => a - b);
   const flow =
     pour.length >= 5 ? pour[Math.floor(pour.length * 0.9)] : undefined;
-  if (peak > 9) {
-    return `Pressure peaked at ${f1(peak)} bar, over the 6–9 bar to aim for – grind coarser.`;
-  }
+  const time = Math.round(s.end);
+  const fillEnd = milkyFillEnd(s.profile);
+  const fast = time < 25;
+  const slow = time > 30;
   if (peak >= 8.3 && flow !== undefined && flow < 1.0) {
     return `Pressure sat at the 8.6 bar cap and the flow only reached ${f1(flow)} g/s instead of 1.2 – too fine: grind coarser.`;
+  }
+  if (peak > 9) {
+    if (fast && s.manual) {
+      return `Pressure peaked at ${f1(peak)} bar, over the 6–9 bar to aim for, yet the shot ran fast (${time} s, 25–30 s to aim for) – the fill ran on past ${f1(fillEnd)} bar and pushed water through, not the grind. Close down to the 1.2 g/s hold as soon as the gauge passes ${f1(fillEnd)} bar.`;
+    }
+    return `Pressure peaked at ${f1(peak)} bar, over the 6–9 bar to aim for – grind coarser.`;
   }
   if (peak < 6) {
     return `Pressure peaked at ${f1(peak)} bar, under the 6–9 bar to aim for – grind finer.`;
   }
-  return `Pressure peaked at ${f1(peak)} bar – within the 6–9 bar to aim for.`;
+  if (fast) {
+    return `Pressure peaked at ${f1(peak)} bar – within the 6–9 bar – but the shot ran fast (${time} s, 25–30 s to aim for): grind a little finer.`;
+  }
+  if (slow) {
+    return `Pressure peaked at ${f1(peak)} bar – within the 6–9 bar – but the shot ran long (${time} s, 25–30 s to aim for): grind a little coarser.`;
+  }
+  return `Pressure peaked at ${f1(peak)} bar and the shot took ${time} s – both what to aim for (6–9 bar, 25–30 s).`;
 }
 
 function gentleAdvice(s: ShotFacts): string {

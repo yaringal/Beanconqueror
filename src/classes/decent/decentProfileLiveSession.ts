@@ -921,7 +921,8 @@ export class DecentProfileLiveSession {
     );
     this.drawAim(byStep, dayStart, now, started && !finished);
     this.drawExitMarks(smoothed, _t, dayStart);
-    this.drawHighlight(all, dayStart);
+    // the lines as drawn (aims in place of the steps' own targets)
+    this.drawHighlight(aimed, dayStart);
     const end =
       smoothed.curve?.length > 0
         ? smoothed.curve[smoothed.curve.length - 1].t
@@ -1023,8 +1024,15 @@ export class DecentProfileLiveSession {
           seg(weight, 0, Math.max(this.displayEnd ?? 60, 60), tw);
         }
       } else if (h.step !== undefined) {
-        const pts = _points.filter((p) => p.step === h.step);
-        const step = this.profile.steps[h.step];
+        // the whole hand phase the step is in: the chart draws phases, and a
+        // phase's first step may be a hidden one (e.g. a 2 s temperature
+        // boost) whose own target isn't drawn
+        const ph = this.phases[this.phaseOfStep[h.step]];
+        const steps = new Set(ph ? ph.steps : [h.step]);
+        const lastIndex = ph ? ph.steps[ph.steps.length - 1] : h.step;
+        const pts = _points.filter((p) => steps.has(p.step));
+        // how the phase ends: its last step's exits
+        const step = this.profile.steps[lastIndex];
         if (step && pts.length > 0) {
           const from = pts[0].t;
           const to = Math.max(pts[pts.length - 1].t, from + 1);
@@ -1048,7 +1056,10 @@ export class DecentProfileLiveSession {
             add(flow, 'flowLimitDrawn');
           }
           if (h.what === 'exits' || h.what === 'all') {
-            if (step.exit?.type === 'pressure') {
+            // an exit drawn as the target ("fill to 4 bar") is lit already
+            if (this.aims[lastIndex]?.exitIsTarget) {
+              // nothing more
+            } else if (step.exit?.type === 'pressure') {
               seg(pressure, from, to, step.exit.value);
             } else if (step.exit?.type === 'flow') {
               seg(flow, from, to, step.exit.value);
@@ -1562,6 +1573,7 @@ export class DecentProfileLiveSession {
     this.advice = decentDialInAdvice(this.profile, this.samples, {
       byWeight: this.state.finishReason === 'target_weight',
       endAt: this.finishedAt,
+      manual: this.isManual,
     });
   }
 
