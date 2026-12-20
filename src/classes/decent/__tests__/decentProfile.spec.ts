@@ -289,6 +289,31 @@ describe('DFlow', () => {
     expect(out.steps[0].exit.value).toBe(1.2);
   });
 
+  it('a flow-held pour eases off like a lever (La Pavoni)', () => {
+    // Damian's La Pavoni demo shot: 7.25 bar falling to 4.5 at a steady
+    // ~2.4 ml/s – the puck's resistance drops a third in ~12 s
+    const pav = DFLOW_FLAVOUR_PRESETS.find((p) => p.id === 'la_pavoni');
+    const profile = {
+      ...DFlow.applyParams(base, { ...DFlow.getParams(base), ...pav.params }),
+      dflow_style: 'la_pavoni' as const,
+    };
+    const pred = DecentProfileTracker.buildPrediction(profile, BIANCA);
+    const c = pred.curve;
+    const peakAt = c.reduce(
+      (i, x, k) => (x.pressure > c[i].pressure ? k : i),
+      0,
+    );
+    const pour = c
+      .slice(peakAt)
+      .filter((x) => x.t < pred.finishAt - 1 && x.flow > 1);
+    const first = pour[0];
+    const last = pour[pour.length - 1];
+    // the flow holds …
+    expect(last.flow).toBeGreaterThan(first.flow * 0.9);
+    // … while the pressure falls by a quarter or more
+    expect(last.pressure).toBeLessThan(first.pressure * 0.78);
+  });
+
   it('the light-roast preset fills, soaks and pours in time', () => {
     const light = DFLOW_FLAVOUR_PRESETS.find((p) => p.id === 'light_roast');
     const profile = DFlow.applyParams(base, {

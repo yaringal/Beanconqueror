@@ -365,7 +365,13 @@ with pump flow, pressure and weight, and Lelit Bianca shots):
    puck's as it saturates (to the third power: the pressure builds as it
    nears saturation, and the drops come at ~3–4 bar, as in real shots).
 4. **Pouring:** flow through the puck = pressure / resistance (Darcy) goes
-   to the cup. The puck erodes 0.6 %/s, down to 40 %.
+   to the cup. The puck erodes with the water pushed through it since the
+   drops started: its resistance falls towards 55 % of the start, by e-fold
+   over 20 g – fast at first, then flattening, so a soak (barely any flow)
+   hardly erodes and a flow-held pour eases off like a lever: about 25–35 %
+   in 12–14 s at 1.7–2.4 ml/s, as in a real DE1 D-Flow shot on Visualizer
+   and Damian Brakel's D-Flow demo shots (La Pavoni, Q). (Earlier versions
+   used an unfitted 0.6 %/s, which kept flow-held pours nearly flat.)
 
 The pump follows the step: a flow step pumps its flow (stopping short of a
 pressure limit), a pressure step whatever moves the pressure to its target

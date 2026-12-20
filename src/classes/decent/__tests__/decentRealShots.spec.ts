@@ -211,6 +211,7 @@ describe('After the double ding', () => {
     }
     expect(m.isDripping()).toBeTrue();
     const before = m.state.weight;
+    const flowAtStop = m.state.cupFlow;
     for (let i = 0; i < 60; i++) {
       m.advance(0.05, undefined, {
         pressure: null,
@@ -219,9 +220,12 @@ describe('After the double ding', () => {
         flowLimit: null,
       });
     }
-    // real Bianca shots gained 0.6–2 g once the pressure dropped
+    // real Bianca shots: once the pressure dropped, 0.49–0.98 s of the flow
+    // at the stop still reached the cup (0.6–2 g at their flows)
     expect(m.state.weight - before).toBeGreaterThan(0.5);
-    expect(m.state.weight - before).toBeLessThan(3);
+    const seconds = (m.state.weight - before) / flowAtStop;
+    expect(seconds).toBeGreaterThan(0.49);
+    expect(seconds).toBeLessThan(0.98);
     expect(m.state.pressure).toBeLessThan(0.1);
   });
 

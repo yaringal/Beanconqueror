@@ -24,8 +24,15 @@ export interface IDecentPuckParams {
    * ml/s). Real shots pour at about 1.4–2: 6 bar pushes 3–4.5 g/s.
    */
   resistance: number;
-  /** Fraction of resistance lost per second once the puck is saturated. */
-  erosionPerSecond: number;
+  /**
+   * Erosion: the resistance falls with the water pushed through the puck
+   * since the drops started (the grams in the cup), towards
+   * `minResistanceFactor` of its start, over this many grams (e-folding).
+   * Fast first, then flattening – as in real flow-held pours (a DE1 D-Flow
+   * shot on Visualizer; Damian Brakel's D-Flow demo shots: 25-35 % lost in
+   * 12-14 s at 1.7-2.4 ml/s). A soak barely erodes: it barely flows.
+   */
+  erosionGrams: number;
   /** Lowest resistance relative to the start value. */
   minResistanceFactor: number;
 }
@@ -35,8 +42,8 @@ export const DEFAULT_PUCK: IDecentPuckParams = {
   wettingVolumePerGram: 0.8,
   dryResistance: 0.05,
   resistance: 1.8,
-  erosionPerSecond: 0.006,
-  minResistanceFactor: 0.4,
+  erosionGrams: 20,
+  minResistanceFactor: 0.55,
 };
 
 export interface IDecentModelTarget {
@@ -294,19 +301,23 @@ export class DecentShotModel {
     return _limit + (_range * excess) / (_range + excess);
   }
 
+  /** What erosion has left of the saturated puck's resistance (1 … floor). */
+  private erosionFactor(): number {
+    const s = this.state;
+    if (s.dripStartAt === undefined) {
+      return 1;
+    }
+    const floor = this.puck.minResistanceFactor;
+    const through = Math.max(0, s.weight);
+    return floor + (1 - floor) * Math.exp(-through / this.puck.erosionGrams);
+  }
+
   /** Current resistance of the puck (bar per ml/s). */
   public resistance(): number {
     const s = this.state;
     const wet = this.wettingVolume;
     const sat = wet > 0 ? Math.min(1, s.absorbed / wet) : 1;
-    const since =
-      s.dripStartAt !== undefined ? Math.max(0, s.t - s.dripStartAt) : 0;
-    const eroded =
-      s.resistance0 *
-      Math.max(
-        this.puck.minResistanceFactor,
-        1 - this.puck.erosionPerSecond * since,
-      );
+    const eroded = s.resistance0 * this.erosionFactor();
     if (sat >= 1) {
       return eroded;
     }
@@ -505,12 +516,7 @@ export class DecentShotModel {
       s.cupFlow = Math.max(0, _m.flow);
       // With pressure and flow measured, estimate the puck's resistance.
       if (this.pressureObserved && s.cupFlow > 0.3 && s.pressure > 0.5) {
-        const since = Math.max(0, s.t - s.dripStartAt);
-        const factor = Math.max(
-          this.puck.minResistanceFactor,
-          1 - this.puck.erosionPerSecond * since,
-        );
-        const r0 = s.pressure / s.cupFlow / factor;
+        const r0 = s.pressure / s.cupFlow / this.erosionFactor();
         s.resistance0 += (r0 - s.resistance0) * 0.05;
       }
     }
