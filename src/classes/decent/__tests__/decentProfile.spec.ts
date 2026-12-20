@@ -265,6 +265,17 @@ describe('DFlow', () => {
     expect(between.pourFlow).toBeLessThan(2.5);
     // the default profile sits in the middle
     expect(DFlow.sliderPosition(DFlow.getParams(base))).toBe(50);
+    // presets sit where their pour puts them; the light roast's long soak
+    // doesn't pull it towards chocolate
+    const at = (_id: string) =>
+      DFlow.sliderPosition({
+        ...DFlow.getParams(base),
+        ...DFLOW_FLAVOUR_PRESETS.find((p) => p.id === _id).params,
+      });
+    expect(at('chocolate')).toBe(0);
+    expect(at('balanced')).toBe(50);
+    expect(at('fruit')).toBe(100);
+    expect(at('light_roast')).toBeGreaterThan(60);
   });
 
   it('keeps the soak pressure at 1.2 bar at least, as the plugin does', () => {

@@ -235,14 +235,18 @@ export class DFlow {
     return Math.round(_dose * _ratio);
   }
 
-  /** Where the current dials sit on the slider (closest match), 0–100. */
+  /**
+   * Where the current dials sit on the slider (closest match), 0–100 – by
+   * the pour (pressure = body, flow = clarity). The soak is a lever of its
+   * own: the light-roast preset's long soak with a faster pour belongs on
+   * the fruit side, not with chocolate's 6 g soak.
+   */
   public static sliderPosition(_params: IDFlowParams): number {
     let best = 50;
     let bestDist = Infinity;
     for (let x = 0; x <= 100; x += 5) {
       const p = DFlow.flavourParams(x);
       const d =
-        Math.abs(p.infuseWeight - _params.infuseWeight) / 4 +
         Math.abs(p.pourFlow - _params.pourFlow) / 0.7 +
         Math.abs(p.pourPressure - _params.pourPressure) / 2;
       if (d < bestDist) {
