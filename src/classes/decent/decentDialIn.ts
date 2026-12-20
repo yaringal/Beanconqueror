@@ -1,4 +1,4 @@
-import { IDecentProfile } from './decentProfile';
+import { DFlowStyle, IDecentProfile } from './decentProfile';
 import { DFlow } from './dFlow';
 
 /**
@@ -35,6 +35,7 @@ export type DecentDialInId =
   | 'adaptive'
   | 'extractamundo'
   | 'allonge'
+  | 'blooming'
   | 'lrv3'
   | 'milky'
   | 'gentle';
@@ -63,6 +64,7 @@ const BY_ID: Record<string, DecentDialInId> = {
   'decent-adaptive-v3': 'adaptive',
   'joe-d-extractamundo-dos': 'extractamundo',
   'rao-allonge': 'allonge',
+  'rao-blooming-espresso': 'blooming',
   'damian-lrv3': 'lrv3',
   'decent-milky-flow': 'milky',
   'decent-gentle-sweet': 'gentle',
@@ -71,6 +73,7 @@ const BY_TITLE: Record<string, DecentDialInId> = {
   'adaptive v3': 'adaptive',
   'extractamundo dos!': 'extractamundo',
   'rao allongé': 'allonge',
+  'blooming espresso': 'blooming',
   "damian's lrv3": 'lrv3',
   'flow profile for milky drinks': 'milky',
   'gentle and sweet': 'gentle',
@@ -118,6 +121,10 @@ function buildGuide(_profile: IDecentProfile): IDecentDialInGuide | undefined {
   const id = decentDialInId(_profile);
   switch (id) {
     case 'dflow': {
+      const style = DFlow.style(_profile);
+      if (style) {
+        return damianStyleGuide(_profile, style);
+      }
       const infuse = _profile.steps[1];
       const pour = _profile.steps[2];
       const limit = f1(pour.limiter?.value ?? 0);
@@ -241,6 +248,33 @@ function buildGuide(_profile: IDecentProfile): IDecentDialInGuide | undefined {
         taste: 'Change the ratio to taste.',
         credit: `From the profile’s notes by Scott Rao and Decent’s profile guide (${DECENT})`,
       };
+    case 'blooming':
+      return {
+        id,
+        title: 'Dialling in Blooming Espresso',
+        purpose:
+          'Nordic light to medium light roasts: a 30 s bloom gives the water time with the coffee, for a high extraction. A tricky shot to dial in, and it needs good beans.',
+        lines: [
+          {
+            label: 'How it works',
+            text: 'fills until the pressure reaches 4 bar, then no water for 30 s while the puck blooms and drips, then ramps to a steady 2.2 g/s with the pressure capped at 8.6 bar.',
+          },
+          {
+            label: 'Aim',
+            text: 'about 8 g (±2) dripped before the ramp, then a peak of 6–9 bar with a gentle decline; about 60–70 s for 1:2.',
+          },
+          {
+            label: 'Too fine',
+            text: 'little drips during the bloom, or a peak over 9 bar. Grind coarser.',
+          },
+          {
+            label: 'Too coarse',
+            text: 'much more than 10 g drips during the bloom, or the peak stays under 6 bar. Grind finer.',
+          },
+        ],
+        taste: SOUR_BITTER,
+        credit: `From the profile’s notes and Decent’s profile guide; the technique is Scott Rao’s (${DECENT})`,
+      };
     case 'lrv3':
       return {
         id,
@@ -355,13 +389,17 @@ function adviceFor(
   const s = new ShotFacts(_profile, _samples, _end.endAt, _end.manual);
   switch (id) {
     case 'dflow':
-      return dflowAdvice(_profile, s);
+      return DFlow.style(_profile)
+        ? damianStyleAdvice(_profile, s)
+        : dflowAdvice(_profile, s);
     case 'adaptive':
       return adaptiveAdvice(s);
     case 'extractamundo':
       return extractamundoAdvice(s);
     case 'allonge':
       return allongeAdvice(s, _end);
+    case 'blooming':
+      return bloomingAdvice(s);
     case 'lrv3':
       return lrv3Advice(s, _end);
     case 'milky':
@@ -436,6 +474,87 @@ class ShotFacts {
 function timeText(_s: ShotFacts): string {
   const w = _s.hasW ? ` to ${Math.round(_s.finalWeight())} g` : '';
   return `The shot took ${Math.round(_s.end)} s${w}.`;
+}
+
+/**
+ * Damian Brakel's own D-Flow profiles, Q and La Pavoni: his notes say to
+ * grind for a pressure peak between 6 and 9 bar (not for the pour's limit).
+ */
+function damianStyleGuide(
+  _profile: IDecentProfile,
+  _style: DFlowStyle,
+): IDecentDialInGuide {
+  const pour = _profile.steps[2];
+  const limit = f1(pour.limiter?.value ?? 0);
+  const target = f1(pour.flow ?? 0);
+  const stop = _profile.target_weight > 0 ? f1(_profile.target_weight) : '';
+  return {
+    id: 'dflow',
+    title:
+      _style === 'q'
+        ? 'Dialling in D-Flow / Q'
+        : 'Dialling in D-Flow / La Pavoni',
+    purpose:
+      _style === 'q'
+        ? `Damian Brakel’s everyday profile: a quick fill and barely a soak, then a ${target} g/s pour under a ${limit} bar limit${stop ? `, stopping at ${stop} g` : ''}.`
+        : `Damian Brakel’s copy of his La Pavoni lever: the group fills and soaks at about boiler pressure until the first drops, then a ${target} g/s pour under a ${limit} bar limit${stop ? `, stopping at ${stop} g` : ''}.`,
+    lines: [
+      {
+        label: 'Aim',
+        text: 'a pressure peak between 6 and 9 bar during the pour.',
+      },
+      {
+        label: 'Too fine',
+        text: `the peak goes over 9 bar, or the pressure sits at the ${limit} bar limit with the flow short of ${target} g/s. Grind coarser.`,
+      },
+      {
+        label: 'Too coarse',
+        text: 'the peak stays under 6 bar. Grind finer.',
+      },
+      ...(_style === 'q'
+        ? [
+            {
+              label: 'Grind',
+              text: 'Damian grinds Q about 10 µm coarser than his other profiles.',
+            },
+          ]
+        : []),
+    ],
+    taste: 'If it tasted sour: grind finer. Bitter: grind coarser.',
+    credit: `From Damian Brakel’s notes on his D-Flow profiles (D-Flow plugin for de1app, ${DECENT})`,
+  };
+}
+
+function damianStyleAdvice(_profile: IDecentProfile, s: ShotFacts): string {
+  if (!s.hasP) {
+    return 'Without a pressure sensor this shot can’t be judged: the 6–9 bar peak is the check for this profile.';
+  }
+  const pour = _profile.steps[2];
+  const target = pour.flow;
+  const limit = pour.limiter?.value ?? 0;
+  // the pour, up to the double ding
+  const pts = s.samples.filter((x) => x.step >= 2 && x.t <= s.end);
+  if (pts.length < 10) {
+    return '';
+  }
+  const peak = Math.max(...pts.map((x) => x.pressure ?? 0));
+  const atLimit = pts.filter(
+    (x) => limit > 0 && (x.pressure ?? 0) >= limit - 0.4,
+  );
+  const flowAtLimit =
+    s.hasF && atLimit.length >= 5
+      ? atLimit.reduce((a, x) => a + (x.flow ?? 0), 0) / atLimit.length
+      : undefined;
+  if (peak > 9) {
+    return `Pressure peaked at ${f1(peak)} bar, over the 6–9 bar to aim for – grind coarser.`;
+  }
+  if (flowAtLimit !== undefined && flowAtLimit < target - 0.3) {
+    return `Pressure sat at the ${f1(limit)} bar limit and the flow only reached ${f1(flowAtLimit)} g/s instead of ${f1(target)} – too fine: grind coarser.`;
+  }
+  if (peak < 6) {
+    return `Pressure peaked at ${f1(peak)} bar, under the 6–9 bar to aim for – grind finer.`;
+  }
+  return `Pressure peaked at ${f1(peak)} bar – within the 6–9 bar to aim for.`;
 }
 
 function dflowAdvice(_profile: IDecentProfile, s: ShotFacts): string {
@@ -580,6 +699,46 @@ function allongeAdvice(s: ShotFacts, _end: IDecentShotEnd): string {
     }
   }
   return '';
+}
+
+/**
+ * Blooming Espresso: the profile's notes aim for about 8 g (±2) dripped
+ * before the ramp, Decent's guide for a 6–9 bar peak.
+ */
+function bloomingAdvice(s: ShotFacts): string {
+  const ramp = s.stepIndex('ramp', 3);
+  const out: string[] = [];
+  if (s.hasW && s.reached(ramp)) {
+    const drip = s.weightBefore(ramp);
+    if (drip < 6) {
+      out.push(
+        `Only ${f1(drip)} g dripped before the ramp (aim for about 8 g) – grind coarser.`,
+      );
+    } else if (drip > 10) {
+      out.push(
+        `${f1(drip)} g dripped before the ramp (aim for about 8 g) – grind finer.`,
+      );
+    } else {
+      out.push(
+        `${f1(drip)} g dripped before the ramp – within the 8 g (±2) to aim for.`,
+      );
+    }
+  }
+  if (s.hasP && s.reached(ramp)) {
+    const peak = s.peakPressure(ramp);
+    if (peak > 9) {
+      out.push(
+        `Pressure peaked at ${f1(peak)} bar, over the 6–9 bar to aim for – grind coarser.`,
+      );
+    } else if (peak < 6) {
+      out.push(
+        `Pressure peaked at ${f1(peak)} bar, under the 6–9 bar to aim for – grind finer.`,
+      );
+    } else {
+      out.push(`Pressure peaked at ${f1(peak)} bar – within the 6–9 bar.`);
+    }
+  }
+  return out.join(' ');
 }
 
 function lrv3Advice(s: ShotFacts, _end: IDecentShotEnd): string {

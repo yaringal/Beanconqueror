@@ -309,8 +309,23 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
     const steps = ph.steps.map((i) => this.profile.steps[i]);
     // the unit everything else on screen uses
     return (
-      ph.kind === 'rest' ? steps[0] : steps[steps.length - 1]
+      ph.kind === 'rest' ? steps[0] : this.lastPouring(steps)
     ).name.replace(/m[lL][/.]s\b/g, 'g/s');
+  }
+  /** a step that lets water through (as the tracker counts it) */
+  private pours(_step: IDecentStep): boolean {
+    return _step?.pump === 'pressure' ? _step.pressure > 0 : _step?.flow > 0;
+  }
+  /**
+   * The phase's last step that pours: a closing step that pours nothing
+   * (Blooming Espresso's 1 s "reset temperature") neither names the phase
+   * nor says how it ends.
+   */
+  private lastPouring(_steps: IDecentStep[]): IDecentStep {
+    return (
+      [..._steps].reverse().find((s) => this.pours(s)) ??
+      _steps[_steps.length - 1]
+    );
   }
   /** "DE1 steps: Prefill · Fill · Compressing" (the current one in bold) */
   public phaseStepNames(_ph: number): { name: string; current: boolean }[] {
@@ -513,7 +528,7 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
       );
     }
     if (_live) return this.conditionsLine();
-    return this.until(steps[steps.length - 1]);
+    return this.until(this.lastPouring(steps));
   }
   public phaseProgress(_ph: number): number {
     const p = this.fillExit(_ph);
@@ -592,7 +607,9 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
     const steps = this.profile?.steps ?? [];
     const lastRunnable = [...steps].reverse().find((s) => s.seconds > 0);
     return describeDecentStepUntil(this.translate, _step, {
-      isLast: _step === lastRunnable,
+      // the stop weight ends the shot only if its last step pours (as the
+      // tracker has it); otherwise the steps' times do
+      isLast: _step === lastRunnable && this.pours(lastRunnable),
       stopWeight: this.profile?.target_weight,
     });
   }

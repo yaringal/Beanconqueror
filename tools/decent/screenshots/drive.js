@@ -5,6 +5,8 @@ const puppeteer = require('puppeteer-core');
   const actions = JSON.parse(process.argv[2]);
   const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'], headless: 'new', userDataDir: '/home/claude/shots/profile' });
   const p = await b.newPage();
+  // the profile persists between runs: never serve an old build's files
+  await p.setCacheEnabled(false);
   const vp = actions.find(a => a.viewport)?.viewport || {};
   await p.setViewport({ width: vp.w || 390, height: vp.h || 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   p.on('pageerror', e => console.log('PAGEERR', e.message.slice(0, 160)));

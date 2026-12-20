@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   EventEmitter,
+  HostBinding,
   HostListener,
   inject,
   Input,
@@ -108,6 +109,17 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
   /** the Decent profile panel above the chart, when following a profile */
   @ViewChild(DecentProfileLivePanelComponent, { read: ElementRef })
   public decentPanel: ElementRef;
+  /**
+   * Following a Decent profile: on a short landscape screen the tiles and
+   * panel go beside the chart (see the scss), so both stay in view.
+   */
+  @HostBinding('class.decent-flow')
+  public get followsDecentProfile(): boolean {
+    return (
+      this.isDetail === false &&
+      !!this.brewComponent?.brewBrewingGraphEl?.decentSession
+    );
+  }
   /** fits the chart again when the panel grows or shrinks during the shot */
   private decentPanelObserver: ResizeObserver;
 

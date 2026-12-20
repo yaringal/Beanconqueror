@@ -7,6 +7,7 @@ import {
   IDecentStep,
 } from './decentProfile';
 import { DecentShotModel, IDecentPuckParams } from './decentShotModel';
+import { DFlow } from './dFlow';
 
 /** One live measurement. Leave a value undefined when the sensor has no new data. */
 export interface IDecentSample {
@@ -101,6 +102,11 @@ export interface IDecentTrackerState {
   nextStepEta?: number;
   /** predicted seconds until the profile ends (stop at weight / last step) */
   finishEta?: number;
+  /**
+   * The shot is predicted to end at the stop weight; false when its steps
+   * run out first (e.g. Blooming Espresso: its 60 g is only a cap).
+   */
+  finishByWeight?: boolean;
   /**
    * The plan: current and upcoming steps that will run, with their
    * (predicted) start in seconds since the shot started.
@@ -280,7 +286,8 @@ export class DecentProfileTracker {
    * – D-Flow and Rao Allongé: the pressure just touches the limit (D-Flow's
    *   "right" shot; Allongé's 8–9 bar peak under its 8.6 bar cap),
    * – Adaptive v3: a peak around 8.5 bar, under its 8.6 bar limit,
-   * – the milk-drink flow profile: a peak in the middle of 6–9 bar,
+   * – the milk-drink flow profile and Blooming Espresso: a peak in the
+   *   middle of 6–9 bar,
    * – Extractamundo Dos: about 2.5 g/s at the end (2.5–4), a peak near 4 bar,
    * – LRv3: about 32 s (30–35); Gentle and sweet: about 35 s (the mellower,
    *   sweeter of its two styles).
@@ -301,6 +308,10 @@ export class DecentProfileTracker {
       );
     switch (id) {
       case 'dflow':
+        // Damian's Q and La Pavoni: a peak in the middle of 6–9 bar
+        if (DFlow.style(_profile)) {
+          return { metric: 'peak', value: 7.5, fromStep: 2 };
+        }
         return _profile.steps[2]?.limiter?.value > 0
           ? {
               metric: 'peak',
@@ -310,6 +321,17 @@ export class DecentProfileTracker {
           : undefined;
       case 'allonge':
         return { metric: 'peak', value: 0.98 * (limitOf() || 8.6) };
+      case 'blooming': {
+        // Decent's guide: a 6–9 bar peak, after the bloom
+        const ramp = (_profile.steps || []).findIndex(
+          (st) => (st.name || '').toLowerCase() === 'ramp',
+        );
+        return {
+          metric: 'peak',
+          value: 7.5,
+          fromStep: ramp >= 0 ? ramp : undefined,
+        };
+      }
       case 'adaptive': {
         // the pour's peak: from Pressurize (the first high-pressure step)
         const pour = (_profile.steps || []).findIndex(
@@ -613,6 +635,7 @@ export class DecentProfileTracker {
 
     let nextStepEta: number;
     let finishEta: number;
+    let finishByWeight: boolean;
     const plan: { step: number; startsAt: number }[] = [];
     if (!this.finished) {
       const prediction = this.getPrediction(_t);
@@ -642,6 +665,8 @@ export class DecentProfileTracker {
       }
       if (prediction.finishAt !== undefined) {
         finishEta = round1(Math.max(0, prediction.finishAt - now));
+        const last = prediction.events[prediction.events.length - 1];
+        finishByWeight = last?.reason === 'target_weight';
       }
     }
 
@@ -657,6 +682,7 @@ export class DecentProfileTracker {
       stepRemaining: step ? Math.max(0, step.seconds - elapsed) : 0,
       nextStepEta: nextStepEta,
       finishEta: finishEta,
+      finishByWeight: finishByWeight,
       plan: plan,
       target: target,
       conditions: conditions,

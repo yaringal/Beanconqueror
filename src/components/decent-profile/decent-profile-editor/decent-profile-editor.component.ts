@@ -27,6 +27,7 @@ import { addOutline, removeOutline } from 'ionicons/icons';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
+  DFlowStyle,
   IDecentProfile,
   IDecentStep,
 } from '../../../classes/decent/decentProfile';
@@ -141,6 +142,8 @@ export class DecentProfileEditorComponent implements OnChanges {
       return;
     }
     this.flavour = x;
+    this.presetInfo = undefined;
+    this.setStyle(undefined);
     this.dflowParams = DFlow.clampParams({
       ...this.dflowParams,
       ...DFlow.flavourParams(x),
@@ -148,10 +151,19 @@ export class DecentProfileEditorComponent implements OnChanges {
     this.emit();
   }
 
+  /** what the last picked preset is and how to dial it in (translation key) */
+  public presetInfo: string | undefined;
+
   public applyPreset(_preset: IDFlowFlavourPreset) {
     if (!this.dflowParams) {
       return;
     }
+    this.presetInfo = _preset.info;
+    // Damian's own profiles are dialled in for a 6–9 bar peak; the taste
+    // presets for the pour's pressure limit
+    this.setStyle(
+      _preset.id === 'q' || _preset.id === 'la_pavoni' ? _preset.id : undefined,
+    );
     this.dflowParams = DFlow.clampParams({
       ...this.dflowParams,
       ..._preset.params,
@@ -205,6 +217,16 @@ export class DecentProfileEditorComponent implements OnChanges {
     const value =
       Math.round((this.dflowParams[_key] + step * _direction) / step) * step;
     this.changeDial(_key, Math.round(value * 10) / 10);
+  }
+
+  private setStyle(_style: DFlowStyle | undefined) {
+    const profile = { ...this.profile };
+    if (_style) {
+      profile.dflow_style = _style;
+    } else {
+      delete profile.dflow_style;
+    }
+    this.profile = profile;
   }
 
   private emit() {

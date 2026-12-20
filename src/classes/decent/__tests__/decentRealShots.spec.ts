@@ -147,6 +147,16 @@ describe('A shot with a stop weight', () => {
     const p = DecentProfileParser.parseText(BLOOMING_TCL);
     const pred = DecentProfileTracker.buildPrediction(p, { machine });
     expect(pred.finishAt).toBeDefined();
+    // so the panel says "Done in …", not "Stop at 60 g in …"
+    const tracker = new DecentProfileTracker(p, { machine });
+    expect(tracker.getState(0).finishByWeight).toBeFalse();
+    const adaptive = BUILT_IN_DECENT_PROFILES.find(
+      (x) => x.id === 'decent-adaptive-v3',
+    );
+    const a = DecentProfileParser.parseText(adaptive.tcl);
+    expect(
+      new DecentProfileTracker(a, { machine }).getState(0).finishByWeight,
+    ).toBeTrue();
   });
 });
 
@@ -311,9 +321,18 @@ describe('The double ding', () => {
           machine: decentMachineFromPreset(preset),
         });
         const last = pred.curve[pred.curve.length - 1];
-        expect(Math.abs(last.weight - p.target_weight))
-          .withContext(preset + ' ' + e.id)
-          .toBeLessThan(1);
+        const end = pred.events[pred.events.length - 1];
+        if (end.reason === 'target_weight') {
+          expect(Math.abs(last.weight - p.target_weight))
+            .withContext(preset + ' ' + e.id)
+            .toBeLessThan(1);
+        } else {
+          // the steps run out first (Blooming Espresso: 60 g is a cap, as
+          // on the machine): the cup stays under it
+          expect(last.weight)
+            .withContext(preset + ' ' + e.id)
+            .toBeLessThan(p.target_weight);
+        }
       }
     }
   });

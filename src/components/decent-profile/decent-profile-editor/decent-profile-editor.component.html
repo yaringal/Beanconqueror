@@ -35,6 +35,11 @@
           <ion-chip (click)="applyPreset(preset)">{{ preset.label | translate }}</ion-chip>
         }
       </div>
+      @if (presetInfo) {
+        <ion-item lines="none" class="preset-info">
+          <ion-note class="ion-text-wrap">{{ presetInfo | translate }}</ion-note>
+        </ion-item>
+      }
       <ion-item lines="none">
         <ion-note class="ion-text-wrap">{{ "DFLOW_GUIDE.FLAVOUR_NOTE" | translate }}</ion-note>
       </ion-item>

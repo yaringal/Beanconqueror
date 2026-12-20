@@ -9,6 +9,7 @@ export default {
     EDIT_FINISH: 'EDIT_FINISH',
     DELETE: 'DELETE',
     ARCHIVE: 'ARCHIVE',
+    UNARCHIVE: 'UNARCHIVE',
     SHARE: 'SHARE',
   },
 };

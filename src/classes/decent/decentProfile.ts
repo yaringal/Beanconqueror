@@ -75,7 +75,15 @@ export interface IDecentProfile {
   source_format: 'json' | 'tcl';
   /** Set on profiles that come with Beanconqueror (see builtInDecentProfiles). */
   builtin_id?: string;
+  /**
+   * A D-Flow profile set up as one of Damian Brakel's own (the D-Flow
+   * wizard's Q or La Pavoni preset): dialled in for a 6–9 bar peak rather
+   * than for the pour's pressure limit. See DFlow.style().
+   */
+  dflow_style?: DFlowStyle;
 }
+
+export type DFlowStyle = 'q' | 'la_pavoni';
 
 export function detectDecentProfileFamily(
   _title: string,

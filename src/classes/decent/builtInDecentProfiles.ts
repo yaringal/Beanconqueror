@@ -2,8 +2,8 @@
 /**
  * Decent profiles that come with Beanconqueror: the profiles Decent
  * Espresso recommends in its profile guide (https://decentespresso.com/profile_guide)
- * – Adaptive, Extractamundo Dos, Rao Allongé, the Londinium (LRv3), the
- * flow profile for milky drinks and Gentle and sweet –
+ * – Adaptive, Extractamundo Dos, Rao Allongé, Rao's Blooming Espresso, the
+ * Londinium (LRv3), the flow profile for milky drinks and Gentle and sweet –
  * plus D-Flow / default (built from Beanconqueror's own D-Flow
  * re-implementation, dFlow.ts).
  *
@@ -44,7 +44,6 @@ export const RETIRED_BUILT_IN_DECENT_PROFILE_IDS: string[] = [
   'aflow-very-dark',
   'gagne-adaptive-espresso',
   'gagne-adaptive-allonge',
-  'rao-blooming-espresso',
   'buckman-straight',
   'buckman-milky',
 ];
@@ -79,6 +78,16 @@ export const BUILT_IN_DECENT_PROFILES: IBuiltInDecentProfile[] = [
       'https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/rao_allonge.tcl',
     license: 'GPL-3.0',
     tcl: 'advanced_shot {{exit_if 0 flow 4.50 volume 500 max_flow_or_pressure_range 0.6 transition fast popup {} exit_flow_under 0 temperature 92.00 weight 0.0 pressure 0 name {hold at 4.5 ml/s} pump flow sensor coffee exit_flow_over 6 exit_pressure_over 11 max_flow_or_pressure 8.6 seconds 2 exit_pressure_under 0} {exit_if 0 flow 4.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 92.00 pressure 0 name {hold at 4.5 ml/s} sensor coffee pump flow exit_flow_over 6 max_flow_or_pressure 8.6 exit_pressure_over 11 seconds 60.00 exit_pressure_under 0}}\nauthor Decent\nread_only 1\nespresso_hold_time 10\npreinfusion_time 20\nespresso_pressure 8.6\nespresso_decline_time 18\npressure_end 6.0\nespresso_temperature 92.00\nespresso_temperature_0 92.00\nespresso_temperature_1 92.00\nespresso_temperature_2 92.00\nespresso_temperature_3 92.00\nsettings_profile_type settings_2c\nflow_profile_preinfusion 4\nflow_profile_preinfusion_time 5\nflow_profile_hold 4.5\nflow_profile_hold_time 8\nflow_profile_decline 3.5\nflow_profile_decline_time 17\nflow_profile_minimum_pressure 4\npreinfusion_flow_rate 4.5\nprofile_notes {An amazing long espresso for light roasts, this is the biggest fruit bomb of any brewing method we know.  5:1 ratio, 35-40 seconds, coarse espresso grind. If close to the right pressure, make 0.5g dose adjustments to get to an 8-9 bar peak. The very high flow rate means small grind adjustments cause big pressure changes. An advanced technique, allongé averages 24% extraction.}\nfinal_desired_shot_volume 100\nfinal_desired_shot_weight 32\nfinal_desired_shot_weight_advanced 135\ntank_desired_water_temperature 0\nfinal_desired_shot_volume_advanced 180\nprofile_title {Rao Allongé}\nprofile_language en\npreinfusion_stop_pressure 4\nprofile_hide 0\nfinal_desired_shot_volume_advanced_count_start 0\nbeverage_type espresso\nmaximum_pressure 0\nmaximum_pressure_range_advanced 0.6\nmaximum_flow_range_advanced 0.6\nmaximum_flow 0\nmaximum_pressure_range_default 0.9\nmaximum_flow_range_default 1.0\n\n',
+  },
+  {
+    id: 'rao-blooming-espresso',
+    credit: 'Scott Rao',
+    forKey: 'DECENT_PROFILE.BUILTIN_FOR_BLOOMING',
+    origin: 'de1app (Decent Espresso)',
+    source:
+      'https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/Blooming%20espresso.tcl',
+    license: 'GPL-3.0',
+    tcl: 'advanced_shot {{exit_if 0 flow 4 volume 500 max_flow_or_pressure_range 0.6 transition fast popup {} exit_flow_under 0 temperature 97.5 weight 0.0 name {preinfusion start} pressure 1 sensor coffee pump flow exit_type pressure_over exit_flow_over 6 exit_pressure_over 4.00 max_flow_or_pressure 0 exit_pressure_under 0 seconds 2} {exit_if 1 flow 4 volume 500 transition fast exit_flow_under 0 temperature 97.5 name preinfusion pressure 1 sensor coffee pump flow exit_type pressure_over exit_flow_over 6 exit_pressure_over 4.00 seconds 23.00 exit_pressure_under 0} {exit_if 0 flow 0 volume 500 transition fast exit_flow_under 0 temperature 90.0 name pause pressure 6.0 sensor coffee pump flow exit_flow_over 6 exit_pressure_over 11 exit_pressure_under 0 seconds 30.0} {exit_if 0 flow 2.2 volume 500 transition smooth exit_flow_under 0 temperature 92.0 name {ramp} popup {$weight} pressure 4.0 sensor coffee pump flow exit_flow_over 6 exit_pressure_over 11 exit_pressure_under 0 seconds 5.0} {exit_if 0 flow 2.2 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 92.0 name {flat flow} pressure 4.0 sensor coffee pump flow exit_flow_over 6 exit_pressure_over 11 max_flow_or_pressure 8.6 seconds 20.0 exit_pressure_under 0} {exit_if 0 flow 0.0 volume 500 transition fast exit_flow_under 0 temperature 98.0 name {reset temperature} pressure 4.0 sensor coffee pump flow exit_flow_over 6 exit_pressure_over 11 seconds 1.0 exit_pressure_under 0}}\nauthor Decent\nespresso_hold_time 15\npreinfusion_time 20\nespresso_pressure 6.0\nespresso_decline_time 30\npressure_end 4.0\nespresso_temperature 97.5\nespresso_temperature_0 97.5\nespresso_temperature_1 97.5\nespresso_temperature_2 97.5\nespresso_temperature_3 97.5\nsettings_profile_type settings_2c\nflow_profile_preinfusion 4\nflow_profile_preinfusion_time 5\nflow_profile_hold 2\nflow_profile_hold_time 8\nflow_profile_decline 1.2\nflow_profile_decline_time 17\nflow_profile_minimum_pressure 4\npreinfusion_flow_rate 4\nprofile_notes {This technique causes a furor when Rao first published it.  His extraction of 24% is 2% higher than what is usually attainable with only the very best grinders, yet Rao did it with an inexpensive home grinder.  This technique is especially appropriate for lightly roasted, complex and expensive coffee beans.  If you have a bluetooth scale, you can keep track of how much dripping into the cup there is before the ramp stage.  8 grams of total dripping, within 2 grams, seems to give the best tasting results. Try adusting your grind and dose to get that amount of dripping, and see if you like how it tastes.}\nfinal_desired_shot_volume 42\nfinal_desired_shot_weight 42\nfinal_desired_shot_weight_advanced 60\ntank_desired_water_temperature 0\nfinal_desired_shot_volume_advanced 0\nprofile_title {Blooming Espresso}\nprofile_language en\npreinfusion_stop_pressure 4.0\nprofile_hide 0\nfinal_desired_shot_volume_advanced_count_start 2\nbeverage_type espresso\nmaximum_pressure 0\nmaximum_pressure_range_advanced 0.6\nmaximum_flow_range_advanced 0.6\nmaximum_flow 0\nmaximum_pressure_range_default 0.9\nmaximum_flow_range_default 1.0\nread_only 1',
   },
   {
     id: 'damian-lrv3',

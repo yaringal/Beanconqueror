@@ -1,14 +1,16 @@
-import { IDecentProfile, IDecentStep } from './decentProfile';
+import { DFlowStyle, IDecentProfile, IDecentStep } from './decentProfile';
 
 /**
  * Credits: D-Flow is a profile editor for the Decent DE1 by Damian Brakel
  * (https://github.com/Damian-AU/D_Flow_Espresso_Profile, bundled with de1app
  * as decentespresso/D_Flow_Espresso_Profile). This file re-implements its
- * behaviour – the default profile (`set_Dflow_default`) and how the dials map
- * onto the steps (`update_D-Flow`) – so D-Flow profiles made here behave as
- * they do in de1app. The plugin's repository carries no licence file, so no
- * code or text is copied from it; only its documented behaviour and default
- * values are reproduced, with credit. See docs/decent-profiles.md.
+ * behaviour – the default profile (`set_Dflow_default`), how the dials map
+ * onto the steps (`update_D-Flow`) and the dial values of its two other
+ * built-in profiles, "D-Flow / Q" and "D-Flow / La Pavoni" – so D-Flow
+ * profiles made here behave as they do in de1app. No code is copied; the
+ * values are reproduced, with credit, and the notes paraphrased. (The
+ * plugin is GPL-3.0 since December 2026, as Beanconqueror is.) See
+ * docs/decent-profiles.md.
  *
  * The adjustable "dials" of Damian Brakel's D-Flow de1app plugin.
  *
@@ -55,17 +57,27 @@ export const DFLOW_LIMITS: {
  *    ~3 bar until ~4 g.
  * The exact numbers are our interpolation of those ranges, not Decent's.
  */
+/** the dials the flavour slider moves */
+type DFlowFlavourDials = Pick<
+  IDFlowParams,
+  'infusePressure' | 'infuseWeight' | 'pourFlow' | 'pourPressure'
+>;
+
 export interface IDFlowFlavourPreset {
-  id: 'chocolate' | 'balanced' | 'fruit' | 'light_roast';
+  id: 'chocolate' | 'balanced' | 'fruit' | 'light_roast' | 'q' | 'la_pavoni';
   /** translation key */
   label: string;
+  /** what the preset is and how to dial it in (translation key) */
+  info?: string;
   /** position on the chocolate (0) … fruit (100) slider, if on it */
   slider?: number;
-  params: Pick<
-    IDFlowParams,
-    'infusePressure' | 'infuseWeight' | 'pourFlow' | 'pourPressure'
-  >;
+  /** the soak time and stop weight are set by Damian's own profiles only */
+  params: DFlowFlavourDials &
+    Partial<Pick<IDFlowParams, 'infuseSeconds' | 'targetWeight'>>;
 }
+
+/** D-Flow's maximum soak time (`set_Dflow_default`) */
+const DFLOW_DEFAULT_INFUSE_SECONDS = 60;
 
 export const DFLOW_FLAVOUR_PRESETS: IDFlowFlavourPreset[] = [
   {
@@ -74,6 +86,7 @@ export const DFLOW_FLAVOUR_PRESETS: IDFlowFlavourPreset[] = [
     slider: 0,
     params: {
       infusePressure: 3,
+      infuseSeconds: DFLOW_DEFAULT_INFUSE_SECONDS,
       infuseWeight: 6,
       pourFlow: 1.5,
       pourPressure: 9,
@@ -85,6 +98,7 @@ export const DFLOW_FLAVOUR_PRESETS: IDFlowFlavourPreset[] = [
     slider: 50,
     params: {
       infusePressure: 3,
+      infuseSeconds: DFLOW_DEFAULT_INFUSE_SECONDS,
       infuseWeight: 4,
       pourFlow: 1.7,
       pourPressure: 8.5,
@@ -96,6 +110,7 @@ export const DFLOW_FLAVOUR_PRESETS: IDFlowFlavourPreset[] = [
     slider: 100,
     params: {
       infusePressure: 3,
+      infuseSeconds: DFLOW_DEFAULT_INFUSE_SECONDS,
       infuseWeight: 2,
       pourFlow: 2.2,
       pourPressure: 7,
@@ -107,9 +122,41 @@ export const DFLOW_FLAVOUR_PRESETS: IDFlowFlavourPreset[] = [
     // Decent: "set Infusion Pressure to 0 and increase Infusion Weight"
     params: {
       infusePressure: 0,
+      infuseSeconds: DFLOW_DEFAULT_INFUSE_SECONDS,
       infuseWeight: 6,
       pourFlow: 2.2,
       pourPressure: 8.5,
+    },
+  },
+  // Damian Brakel's own profiles, shipped with D-Flow ("D-Flow / Q" and
+  // "D-Flow / La Pavoni", plugin v3.1): the dial values of their files.
+  {
+    id: 'q',
+    label: 'DFLOW_GUIDE.PRESET_Q',
+    info: 'DFLOW_GUIDE.INFO_Q',
+    // no soak to speak of: a 1 s infuse, no weight to wait for
+    params: {
+      infusePressure: 6,
+      infuseSeconds: 1,
+      infuseWeight: 0,
+      pourFlow: 1.8,
+      pourPressure: 10,
+      targetWeight: 36,
+    },
+  },
+  {
+    id: 'la_pavoni',
+    label: 'DFLOW_GUIDE.PRESET_LA_PAVONI',
+    info: 'DFLOW_GUIDE.INFO_LA_PAVONI',
+    // the lever raised: the group fills and soaks at boiler pressure until
+    // the first drops
+    params: {
+      infusePressure: 1.2,
+      infuseSeconds: 60,
+      infuseWeight: 0.2,
+      pourFlow: 2.4,
+      pourPressure: 9,
+      targetWeight: 46,
     },
   },
 ];
@@ -119,7 +166,7 @@ export class DFlow {
    * Interpolate the dials along the chocolate (0) … fruit (100) slider
    * between the chocolate, balanced and fruit presets.
    */
-  public static flavourParams(_slider: number): IDFlowFlavourPreset['params'] {
+  public static flavourParams(_slider: number): DFlowFlavourDials {
     const onSlider = DFLOW_FLAVOUR_PRESETS.filter(
       (p) => p.slider !== undefined,
     ).sort((a, b) => a.slider - b.slider);
@@ -134,7 +181,7 @@ export class DFlow {
       }
     }
     const f = b.slider > a.slider ? (x - a.slider) / (b.slider - a.slider) : 0;
-    const lerp = (k: keyof IDFlowFlavourPreset['params'], step: number) =>
+    const lerp = (k: keyof DFlowFlavourDials, step: number) =>
       Math.round((a.params[k] + (b.params[k] - a.params[k]) * f) / step) * step;
     return {
       infusePressure: round1(lerp('infusePressure', 0.1)),
@@ -160,6 +207,27 @@ export class DFlow {
       }
     }
     return best;
+  }
+
+  /**
+   * Which of Damian's own profiles a D-Flow profile follows: set by the
+   * wizard's Q / La Pavoni preset, or the titles de1app gives them.
+   */
+  public static style(_profile: IDecentProfile): DFlowStyle | undefined {
+    if (!DFlow.isDFlow(_profile)) {
+      return undefined;
+    }
+    if (_profile.dflow_style) {
+      return _profile.dflow_style;
+    }
+    const title = (_profile.title || '').trim();
+    if (/^D-Flow\s*\/\s*Q$/i.test(title)) {
+      return 'q';
+    }
+    if (/^D-Flow\s*\/\s*La Pavoni$/i.test(title)) {
+      return 'la_pavoni';
+    }
+    return undefined;
   }
 
   public static isDFlow(_profile: IDecentProfile): boolean {

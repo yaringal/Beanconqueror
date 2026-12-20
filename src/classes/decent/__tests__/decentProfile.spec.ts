@@ -11,7 +11,7 @@ import {
   describeDecentStepExits,
   describeDecentStepUntil,
 } from '../decentStepText';
-import { DFlow } from '../dFlow';
+import { DFlow, DFLOW_FLAVOUR_PRESETS } from '../dFlow';
 import {
   AFLOW_MEDIUM_TCL,
   BLOOMING_TCL,
@@ -952,6 +952,65 @@ describe('DecentProfileLiveSession', () => {
     }
   });
 
+  it("Damian's Q and La Pavoni presets give his profiles' steps", () => {
+    const apply = (_id: string) => {
+      const preset = DFLOW_FLAVOUR_PRESETS.find((p) => p.id === _id);
+      const base = DFlow.defaultProfile();
+      return DFlow.applyParams(base, {
+        ...DFlow.getParams(base),
+        ...preset.params,
+      });
+    };
+    // D-Flow / La Pavoni: fill and soak at 1.2 bar until 0.2 g (60 s at
+    // most), pour 2.4 ml/s capped at 9 bar, stop at 46 g
+    const pav = apply('la_pavoni');
+    expect(pav.steps[0].pressure).toBe(1.2);
+    expect(pav.steps[0].exit).toEqual({
+      type: 'pressure',
+      condition: 'over',
+      value: 1.2,
+    });
+    expect(pav.steps[1].pressure).toBe(1.2);
+    expect(pav.steps[1].weight).toBe(0.2);
+    expect(pav.steps[1].seconds).toBe(60);
+    expect(pav.steps[2].flow).toBe(2.4);
+    expect(pav.steps[2].limiter.value).toBe(9);
+    expect(pav.target_weight).toBe(46);
+    // D-Flow / Q: 6 bar, a 1 s infuse, pour 1.8 ml/s capped at 10 bar,
+    // stop at 36 g
+    const q = apply('q');
+    expect(q.steps[1].pressure).toBe(6);
+    expect(q.steps[1].seconds).toBe(1);
+    expect(q.steps[1].weight).toBe(0);
+    expect(q.steps[2].flow).toBe(1.8);
+    expect(q.steps[2].limiter.value).toBe(10);
+    expect(q.target_weight).toBe(36);
+    // a taste preset afterwards brings back D-Flow's 60 s soak
+    const balanced = DFLOW_FLAVOUR_PRESETS.find((p) => p.id === 'balanced');
+    expect(
+      DFlow.applyParams(q, { ...DFlow.getParams(q), ...balanced.params })
+        .steps[1].seconds,
+    ).toBe(60);
+  });
+
+  it('Q and La Pavoni can be followed by hand to the stop weight', () => {
+    for (const id of ['q', 'la_pavoni']) {
+      const preset = DFLOW_FLAVOUR_PRESETS.find((p) => p.id === id);
+      const base = DFlow.defaultProfile();
+      const profile = DFlow.applyParams(base, {
+        ...DFlow.getParams(base),
+        ...preset.params,
+      });
+      const pred = DecentProfileTracker.buildPrediction(profile, BIANCA);
+      expect(pred.finishAt).withContext(id).toBeDefined();
+      expect(pred.finishAt).withContext(id).toBeLessThan(90);
+      const last = pred.curve[pred.curve.length - 1];
+      expect(last.weight)
+        .withContext(id)
+        .toBeGreaterThan(preset.params.targetWeight - 1.5);
+    }
+  });
+
   it('built-in profiles parse, are credited and simulate to a finish', () => {
     const ids = new Set<string>();
     for (const entry of BUILT_IN_DECENT_PROFILES) {
@@ -970,7 +1029,7 @@ describe('DecentProfileLiveSession', () => {
       expect(prediction.finishAt).toBeDefined();
       expect(prediction.finishAt).toBeLessThan(120);
     }
-    expect(ids.size).toBe(6);
+    expect(ids.size).toBe(7);
     for (const id of RETIRED_BUILT_IN_DECENT_PROFILE_IDS) {
       expect(ids.has(id) && id !== 'rao-allonge').toBeFalse();
     }

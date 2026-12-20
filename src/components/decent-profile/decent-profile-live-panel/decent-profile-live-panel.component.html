@@ -137,7 +137,7 @@
       @if (state?.started && !state.finished) {
         <div class="foot">
           <span class="tappable" (click)="tapStop()" (keyup.enter)="tapStop()" tabindex="0" role="button">
-            @if (profile.target_weight > 0) {
+            @if (profile.target_weight > 0 && state.finishByWeight !== false) {
               {{ "DECENT_PROFILE.STOP_AT" | translate: { weight: profile.target_weight } }}
             } @else {
               {{ "DECENT_PROFILE.DONE" | translate }}

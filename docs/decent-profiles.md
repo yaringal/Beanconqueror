@@ -80,6 +80,15 @@ Turn the phone or tablet sideways for a side-by-side layout:
 
 <img src="images/decent-profiles/12-landscape.png?v=5" alt="Landscape layout" width="520">
 
+The full-screen chart (the expand button next to **While brewing**) fits
+below the profile panel and re-fits as the panel grows or shrinks during the
+shot. On a phone held sideways it goes side by side as well: the
+instructions on the left, scrolling on their own, the chart on the right at
+full height, and at the bottom of the left column the timer – a pill, the
+clock beside the time – next to the round button. The value tiles are left
+out there: the panel already shows pressure, flow and weight. Once the shot
+is over, full screen offers Reset only, as the normal page does.
+
 ## Starting the timer automatically (pressure sensor)
 
 With a pressure sensor you don't have to tap ▶: **☰ → Settings → Pressure
@@ -268,6 +277,7 @@ shot to aim for:
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | D-Flow                                                            | the pressure just touching the pour's limit (≥ 98 %) before easing off as the flow reaches its cap – Decent's "right" D-Flow shot                                                                       |
 | Rao Allongé                                                       | a peak just under its 8.6 bar cap (aim 8–9 bar)                                                                                                                                                         |
+| Blooming Espresso                                                 | a peak of 7.5 bar after the bloom (aim 6–9); it drips about 7 g before the ramp (aim 8 ± 2) and takes about 64 s (aim 60–70)                                                                            |
 | Adaptive v3                                                       | a peak of about 8.5 bar                                                                                                                                                                                 |
 | Flow profile for milky drinks                                     | a peak of 7.5 bar (aim 6–9)                                                                                                                                                                             |
 | Extractamundo Dos                                                 | about 2.5 g/s at the end (aim 2.5–4), which gives a peak near 4 bar – owners report 4–6 bar peaks; the model's puck changes too little during the shot to give both a higher peak and a higher end flow |
@@ -528,7 +538,24 @@ D-Flow", "How to dial in Londonium" and "5 profiles for medium roasted
 beans" ("pressure = body, flow = clarity"). The slider interpolates between
 three starting points (chocolate & body / balanced = D-Flow default / fruit
 & clarity); the exact numbers are our interpolation of the ranges in those
-sources, not Decent's.
+sources, not Decent's. The taste presets leave the stop weight alone (50 g,
+D-Flow's default): the ratio is yours.
+
+Two more presets are Damian Brakel's own profiles, which D-Flow installs in
+de1app, with their dial values and a note on each:
+
+- **Q** – his everyday profile: a quick fill, a 1 s infuse at 6 bar, a
+  1.8 ml/s pour capped at 10 bar, stop at 36 g. He grinds it about 10 µm
+  coarser than his other profiles.
+- **La Pavoni** – his copy of his La Pavoni lever, matched by taste against
+  a Slayer V3: fill and soak at 1.2 bar (about boiler pressure) until 0.2 g,
+  a 2.4 ml/s pour capped at 9 bar, stop at 46 g.
+
+His notes for both say to grind for a pressure peak of 6–9 bar, not for the
+pour's limit, so a profile made from either (or imported from de1app under
+its title) has its own dialling-in card and after-shot advice, and the
+simulated ideal shot peaks at 7.5 bar. Picking a taste preset or moving the
+slider turns it back into a plain D-Flow.
 
 ## D-Flow compatibility
 
@@ -542,7 +569,7 @@ Checked against the D-Flow plugin (v3.1,
 | Dials: soak pressure 1.2–12 bar, soak time 1–127 s, soak volume up to 127 ml, soak weight 0–500 g (arrows 0.2 g), pour flow 0.1–8 ml/s, pour pressure 1–12 bar, stop weight 0–1000 g                             | Same, except soak pressure may go to 0 (no pressurised soak, as Decent's newer dial-in guide suggests); the fill still exits at ≥ 1.2 bar. The soak-volume dial is not shown (volume is never shown here) but is kept. |
 | Saved as "D-Flow / _name_"                                                                                                                                                                                       | Same                                                                                                                                                                                                                   |
 | Temperatures (fill / pour)                                                                                                                                                                                       | Ignored – Beanconqueror does not control temperature                                                                                                                                                                   |
-| D-Flow / La Pavoni preset (1.2 bar soak, 0.2 g, 2.4 ml/s, 9 bar, 46 g)                                                                                                                                           | Parsed as is                                                                                                                                                                                                           |
+| D-Flow / Q and D-Flow / La Pavoni (Damian's profiles, `write_Q_profile`, `write_La_Pavoni_profile`)                                                                                                              | The wizard's Q and La Pavoni presets set the same dials; imported files are recognised by title. Judged by a 6–9 bar peak                                                                                              |
 | Demo graph                                                                                                                                                                                                       | Replaced by the simulated (idealised) shot on your machine                                                                                                                                                             |
 
 ## Profiles that come with Beanconqueror
@@ -554,7 +581,8 @@ Each name says who made it and what it is for. They are read-only and can't
 be deleted: the graph card offers no Edit or Delete for them (a long press
 shows the details), and each start keeps them as this version of the app has
 them. To change one, import its file or make your own D-Flow. **Archive**
-hides one you don't use; you can bring it back.
+hides one you don't use; **Unarchive** in its menu (Archive tab) brings it
+back – for any graph.
 
 | Name in the app                                                                  | Designed by                                                              | File (GPL-3.0)                                                                                                                                              |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -562,6 +590,7 @@ hides one you don't use; you can bring it back.
 | Adaptive v3 · Decent · light to medium roasts, adapts to your grind              | Decent (uniting Brakel's Londinium, Rao's Blooming and Gagné's Adaptive) | [de1app `best_practice.tcl`](https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/best_practice.tcl)                                         |
 | Extractamundo Dos! · Joe D · light roasts, fast low-pressure shot                | Joe D (based on Luca and Stéphane's Easy Blooming)                       | [de1app `Extractamundo_Dos.tcl`](https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/Extractamundo_Dos.tcl)                                 |
 | Rao Allongé · Scott Rao · light roasts, long and fruity                          | Scott Rao                                                                | [de1app `rao_allonge.tcl`](https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/rao_allonge.tcl)                                             |
+| Blooming Espresso · Scott Rao · light roasts, a 30 s bloom for high extraction   | Scott Rao                                                                | [de1app `Blooming espresso.tcl`](https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/Blooming%20espresso.tcl)                               |
 | Damian's LRv3 · Damian Brakel · medium to dark roasts, lever style               | Damian Brakel (Londinium)                                                | [de1app `Damian's LRv3.tcl`](https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/Damian%27s%20LRv3.tcl)                                     |
 | Flow profile for milky drinks · John Buckman · milk drinks, more body, forgiving | John Buckman (Decent)                                                    | [de1app `Flow profile for milky drinks.tcl`](https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/Flow%20profile%20for%20milky%20drinks.tcl) |
 | Gentle and sweet · Decent · an easy first profile, low pressure                  | Decent                                                                   | [de1app `Gentle and sweet.tcl`](https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/Gentle%20and%20sweet.tcl)                               |
@@ -571,11 +600,19 @@ Adaptive v3, which is the one included. The files are included unmodified
 (`src/classes/decent/builtInDecentProfiles.ts`) and each graph's note names
 its author, origin and licence.
 
-An earlier test version also added A-Flow, Gagné's adaptive, Rao's blooming
-and Buckman's straight-espresso flow profile. Those are removed automatically
+An earlier test version also added A-Flow, Gagné's adaptive and Buckman's
+straight-espresso flow profile. Those are removed automatically
 if they are unchanged and no brew uses them; otherwise they stay. All of them
 can still be imported from de1app. (The milk-drink flow profile is back as a
-built-in; a copy kept from the earlier version stands in for it.)
+built-in; a copy kept from the earlier version stands in for it. Rao's
+Blooming Espresso is back too: a copy kept from the earlier version becomes
+the read-only built-in, and brews that used it keep it.)
+
+Blooming Espresso ends when its steps do: its last step is a 1 s "reset
+temperature" with no water, so, as on the DE1, its 60 g stop weight is only
+a cap and the panel says "Done in …" rather than "Stop at 60 g in …". By
+hand it is three phases: fill until 4 bar, shut the water for 30 s while the
+puck blooms, then raise the flow to 2.2 g/s for 25 s.
 
 ### Dialling in each profile
 
@@ -602,6 +639,7 @@ and each profile's own notes; each card names its sources.
 | Adaptive v3                   | ~4 g (±1) dripped before the pressure builds, a peak of 8–9 bar, 25–32 s                                                                       | grams dripped before _Pressurize_; peak pressure (under 7 bar: too coarse)                                                                                                                                                                                                                                                                                                                           |
 | Extractamundo Dos             | 2.5–4 g/s at the end, then the ratio to taste (1:2.2–1:4)                                                                                      | the flow over the last seconds                                                                                                                                                                                                                                                                                                                                                                       |
 | Rao Allongé                   | a peak of 8–9 bar, 1:5, 30–40 s; once close, change the dose by 0.5 g                                                                          | peak pressure, or the time without a pressure sensor                                                                                                                                                                                                                                                                                                                                                 |
+| Blooming Espresso             | about 8 g (±2) dripped before the ramp, then a peak of 6–9 bar with a gentle decline; 60–70 s for 1:2                                          | grams dripped before the ramp (over 10 g: finer; under 6 g: coarser), then the peak after the bloom                                                                                                                                                                                                                                                                                                  |
 | Damian's LRv3                 | a peak around 9 bar with a slow decline, 30–35 s for 1:2                                                                                       | whether the flow ran past 2.8 g/s (the profile's switch to its flow limit = too coarse), peak pressure, time                                                                                                                                                                                                                                                                                         |
 | Flow profile for milky drinks | a peak of 6–9 bar and a shot of about 25–30 s (Decent’s guide)                                                                                 | peak pressure once it drips – the end of the fast fill (a real shot peaks at 7 bar there, then pours at ~2 bar) – and the time to the double ding: in range but fast = a little finer, long = a little coarser; at the cap with the flow short = too fine; over 9 bar in a fast shot by hand = the fill ran on (close down sooner), not the grind. Without a pressure sensor it says it can’t judge. |
 | Gentle and sweet              | brighter: coarser, under 20 s; mellower and sweeter: finer, about 35 s                                                                         | the shot time and which style it matched                                                                                                                                                                                                                                                                                                                                                             |
@@ -623,12 +661,13 @@ This feature stands on other people's work. Thank you to:
 - **Damian Brakel** – [D-Flow](https://github.com/Damian-AU/D_Flow_Espresso_Profile),
   the profile editor whose dials, default profile and fill-exit rule
   (`set_Dflow_default`, `update_D-Flow`) `src/classes/decent/dFlow.ts`
-  re-implements, and the Londinium-style profiles in de1app. The D-Flow
-  repository has no licence file, so its behaviour and default values are
-  reproduced with credit, but no code or text is copied from it.
+  re-implements, the dial values of his Q and La Pavoni profiles, and the
+  Londinium-style profiles in de1app. Its behaviour and values are
+  reproduced with credit, and its notes paraphrased; no code is copied. (The
+  D-Flow repository is GPL-3.0 since December 2026, like Beanconqueror.)
 - **Janek and Decent Espresso** – [A-Flow](https://github.com/decentespresso/A_Flow),
   whose profiles are supported.
-- **Scott Rao** (Rao Allongé), **Joe D** (Extractamundo Dos, based on Luca
+- **Scott Rao** (Rao Allongé, Blooming Espresso), **Joe D** (Extractamundo Dos, based on Luca
   and Stéphane's Easy Blooming), **Damian Brakel** (Londinium LRv3), **John Buckman** (the flow profile
   for milky drinks) and **Decent** (Gentle and sweet; Adaptive v3, uniting Brakel's, Rao's and **Jonathan Gagné**'s
   work) – their profiles (as shipped with de1app, GPL-3.0) come with

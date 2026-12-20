@@ -145,6 +145,14 @@ export class GraphInformationCardComponent implements OnInit {
         icon: 'beanconqueror-finished',
         visible: this.graph.finished === false,
       }),
+      // back to the current graphs (built-in profiles too: they can't be
+      // edited, so this is their only way back)
+      popoverAction({
+        role: GRAPH_ACTION.UNARCHIVE,
+        translationKey: 'GRAPH_UNARCHIVE',
+        icon: 'beanconqueror-finished',
+        visible: this.graph.finished === true,
+      }),
       popoverAction({
         role: GRAPH_ACTION.DELETE,
         translationKey: 'DELETE',
@@ -169,6 +177,9 @@ export class GraphInformationCardComponent implements OnInit {
       case GRAPH_ACTION.ARCHIVE:
         await this.archive();
         break;
+      case GRAPH_ACTION.UNARCHIVE:
+        await this.unarchive();
+        break;
       case GRAPH_ACTION.SHARE:
         await this.share();
         break;
@@ -184,6 +195,16 @@ export class GraphInformationCardComponent implements OnInit {
     this.graph.finished = true;
     await this.uiGraphStorage.update(this.graph);
     this.uiToast.showInfoToast('TOAST_GRAPH_ARCHIVED_SUCCESSFULLY');
+  }
+
+  public async unarchive() {
+    this.uiAnalytics.trackEvent(
+      GRAPH_TRACKING.TITLE,
+      GRAPH_TRACKING.ACTIONS.UNARCHIVE,
+    );
+    this.graph.finished = false;
+    await this.uiGraphStorage.update(this.graph);
+    void this.uiToast.showInfoToast('TOAST_GRAPH_UNARCHIVED_SUCCESSFULLY');
   }
 
   public async share() {

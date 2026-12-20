@@ -144,6 +144,58 @@ describe('D-Flow advice', () => {
     }
   });
 
+  it("judges Damian's Q and La Pavoni by the 6–9 bar peak", () => {
+    const q: IDecentProfile = {
+      ...DFlow.applyParams(p, {
+        ...DFlow.getParams(p),
+        infusePressure: 6,
+        infuseSeconds: 1,
+        infuseWeight: 0,
+        pourFlow: 1.8,
+        pourPressure: 10,
+        targetWeight: 36,
+      }),
+      dflow_style: 'q',
+    };
+    // 7 bar under a 10 bar limit: on target (the plain D-Flow advice would
+    // call it too coarse)
+    const fine = decentDialInAdvice(
+      q,
+      pour(
+        () => 7,
+        () => 1.8,
+      ),
+      { byWeight: true },
+    );
+    expect(fine).toMatch(/within the 6–9\sbar/);
+    expect(
+      decentDialInAdvice(
+        q,
+        pour(
+          () => 9.6,
+          () => 1.6,
+        ),
+        { byWeight: true },
+      ),
+    ).toContain('grind coarser');
+    expect(
+      decentDialInAdvice(
+        q,
+        pour(
+          () => 5.2,
+          () => 1.8,
+        ),
+        { byWeight: true },
+      ),
+    ).toContain('grind finer');
+    expect(decentDialInGuide(q).title).toBe('Dialling in D-Flow / Q');
+    // de1app's own file, by its title
+    expect(DFlow.style({ ...p, title: 'D-Flow / La Pavoni' })).toBe(
+      'la_pavoni',
+    );
+    expect(DFlow.style(p)).toBeUndefined();
+  });
+
   it("doesn't count the drop after the double ding as easing off", () => {
     // held at the limit until the ding at 50 s; then the water is shut
     const samples = pour(
@@ -285,6 +337,31 @@ describe('Decent dial-in notes', () => {
     );
   });
 
+  it('Blooming Espresso: the grams dripped before the ramp, then the peak', () => {
+    const p = builtIn('rao-blooming-espresso');
+    expect(decentDialInId(p)).toBe('blooming');
+    expect(decentDialInGuide(p).title).toBe('Dialling in Blooming Espresso');
+    // ramp is step 3: 12 g dripped during the bloom, then 7.5 bar
+    const much = shot(60, (t) => ({
+      step: t < 38 ? 2 : 3,
+      weight: t < 38 ? (t / 38) * 12 : 12 + (t - 38) * 2,
+      pressure: t < 38 ? 1 : 7.5,
+    }));
+    const advice = decentDialInAdvice(p, much, { byWeight: true });
+    expect(advice).toMatch(/1\d(\.\d)?\sg dripped before the ramp/);
+    expect(advice).toContain('grind finer');
+    expect(advice).toMatch(/within the 6–9\sbar/);
+    // 4 g during the bloom, then over 9 bar: too fine
+    const little = shot(60, (t) => ({
+      step: t < 38 ? 2 : 3,
+      weight: t < 38 ? (t / 38) * 4 : 4 + (t - 38) * 1.5,
+      pressure: t < 38 ? 1 : 9.4,
+    }));
+    const fine = decentDialInAdvice(p, little, { byWeight: true });
+    expect(fine).toContain('grind coarser');
+    expect(fine).not.toContain('grind finer');
+  });
+
   it('Extractamundo: the flow at the end of the shot', () => {
     const p = builtIn('joe-d-extractamundo-dos');
     const s = shot(20, () => ({ step: 3, flow: 1.6 }));
@@ -337,6 +414,19 @@ describe('Decent dial-in notes', () => {
     const endFlow = tail.reduce((a, c) => a + c.flow, 0) / tail.length;
     expect(endFlow).toBeGreaterThan(2.4);
     expect(endFlow).toBeLessThan(4);
+    // Blooming Espresso: 8 g (±2) dripped before the ramp, then 6–9 bar,
+    // about 60–70 s
+    const bl = pred('rao-blooming-espresso');
+    const rampAt = bl.events.find((e) => e.toStep === 3).t;
+    const drip = Math.max(
+      ...bl.curve.filter((c) => c.t <= rampAt).map((c) => c.weight),
+    );
+    expect(drip).toBeGreaterThan(6);
+    expect(drip).toBeLessThan(10);
+    expect(peak('rao-blooming-espresso')).toBeGreaterThan(6.5);
+    expect(peak('rao-blooming-espresso')).toBeLessThan(8.5);
+    expect(bl.finishAt).toBeGreaterThan(58);
+    expect(bl.finishAt).toBeLessThan(72);
     // LRv3 about 30–35 s, Gentle and sweet about 35 s
     expect(pred('damian-lrv3').finishAt).toBeGreaterThan(29);
     expect(pred('damian-lrv3').finishAt).toBeLessThan(36);
