@@ -105,6 +105,12 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
   @ViewChild('brewFlowContent', { read: ElementRef })
   public brewFlowContent: ElementRef;
 
+  /** the Decent profile panel above the chart, when following a profile */
+  @ViewChild(DecentProfileLivePanelComponent, { read: ElementRef })
+  public decentPanel: ElementRef;
+  /** fits the chart again when the panel grows or shrinks during the shot */
+  private decentPanelObserver: ResizeObserver;
+
   public cameraIsVisible: boolean = false;
   public gaugeVisible: boolean = false;
   @Input() public flowChart: any;
@@ -257,6 +263,15 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
     });
 
     this.onOrientationChange();
+    if (
+      this.decentPanel?.nativeElement &&
+      typeof ResizeObserver !== 'undefined'
+    ) {
+      this.decentPanelObserver = new ResizeObserver(() =>
+        this.onOrientationChange(),
+      );
+      this.decentPanelObserver.observe(this.decentPanel.nativeElement);
+    }
 
     if (this.isDetail === false) {
       this.brewFlowGraphSubscription = this.brewFlowGraphEvent.subscribe(
@@ -346,6 +361,10 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
   public onOrientationChange() {
     setTimeout(() => {
       try {
+        if (this.decentPanel?.nativeElement) {
+          this.fitChartBelowDecentPanel().catch(() => undefined);
+          return;
+        }
         const flowHeight = this.brewFlowContent.nativeElement.offsetHeight;
         let informationContainerHeight = 0;
         try {
@@ -367,6 +386,33 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
         );
       } catch (ex) {}
     }, 50);
+  }
+
+  /**
+   * With a Decent profile the panel (phase, cue, readings) sits between the
+   * value tiles and the chart, and changes height during the shot: the chart
+   * takes the space left below it, down to the footer.
+   */
+  private async fitChartBelowDecentPanel() {
+    const graphEl = this.brewComponent.brewBrewingGraphEl;
+    const container = document.getElementById('brewFlowContainer');
+    const scrollEl: HTMLElement =
+      await this.brewFlowContent.nativeElement.getScrollElement();
+    // where the chart starts within the scrolled content
+    const top =
+      container.getBoundingClientRect().top -
+      scrollEl.getBoundingClientRect().top +
+      scrollEl.scrollTop;
+    // still readable when the panel takes most of a landscape phone
+    const height = Math.max(240, Math.floor(scrollEl.clientHeight - top));
+    const width = container.offsetWidth;
+    const layout = graphEl.lastChartLayout;
+    if (layout.height === height && layout.width === width) {
+      return;
+    }
+    layout.height = height;
+    layout.width = width;
+    Plotly.relayout(graphEl.profileDiv.nativeElement, layout);
   }
 
   public pressureDeviceConnected() {
@@ -588,6 +634,8 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
   }
 
   public async ngOnDestroy() {
+    this.decentPanelObserver?.disconnect();
+    this.decentPanelObserver = undefined;
     if (this.cameraIsVisible) {
       await CameraPreview.stop();
     }
