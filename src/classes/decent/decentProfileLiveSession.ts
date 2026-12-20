@@ -218,6 +218,22 @@ export class DecentProfileLiveSession {
   private cuedStep = -1;
   private firstDropsSeen = false;
   private livePressure: number = undefined;
+  /** What the simulated person last aimed at (kept until they stop). */
+  private truthTarget: IDecentTargetPoint = undefined;
+  /** When the shot finished (the double ding), in shot seconds. */
+  private finishedAt: number = undefined;
+  /** The advice has been read off the finished shot. */
+  private adviceRead = false;
+
+  /**
+   * How long the measured lines go on after the double ding: the person
+   * shuts the water their reaction time later, then the pressure falls and
+   * the last drops land (real shots: recorded 2–4 s after the stop). The
+   * advice reads the shot then, with the cup's final weight.
+   */
+  public afterFinishSeconds(): number {
+    return (this.isManual ? Math.max(0, this.machine.actuationDelay) : 0) + 2;
+  }
   private liveSmoothT: number = undefined;
   /** smoothed display times of the predicted step boundaries */
   private displayBoundaries = new Map<string, number>();
@@ -535,6 +551,8 @@ export class DecentProfileLiveSession {
     this.lastStepIndex = -1;
     this.firstStepIndex = -1;
     this.lastFinished = false;
+    this.finishedAt = undefined;
+    this.adviceRead = false;
     this.lastTickT = 0;
     this.cuedStep = -1;
     this.firstDropsSeen = false;
@@ -548,6 +566,7 @@ export class DecentProfileLiveSession {
     if (this.simulate) {
       this.truth = this.makeTruthModel();
       this.truthStep = -1;
+      this.truthTarget = undefined;
     }
     this.tick();
     this.startLoop();
@@ -751,6 +770,10 @@ export class DecentProfileLiveSession {
       return {};
     }
     this.tick();
+    // stopped before the last drops were in: read the shot as it is
+    if (this.state.finished) {
+      this.readAdvice();
+    }
     const fill = this.simulate
       ? undefined
       : this.tracker.getObservedFillVolume();
@@ -765,6 +788,8 @@ export class DecentProfileLiveSession {
     this.lastStepIndex = -1;
     this.firstStepIndex = -1;
     this.lastFinished = false;
+    this.finishedAt = undefined;
+    this.adviceRead = false;
     this.lastTickT = undefined;
     this.cuedStep = -1;
     this.firstDropsSeen = false;
@@ -843,7 +868,11 @@ export class DecentProfileLiveSession {
       smoothed.curve?.length > 0
         ? smoothed.curve[smoothed.curve.length - 1].t
         : (smoothed.finishAt ?? now);
-    this.displayEnd = Math.max(end, now);
+    // once finished, room for the seconds the lines go on after the ding
+    this.displayEnd = Math.max(
+      end,
+      finished ? now + this.afterFinishSeconds() : now,
+    );
     // the chart's time axis: during a shot it only grows – the prediction
     // wobbles from tick to tick, and the axis should not – and at the
     // finish it stays, so the end of the shot isn't cut off. A new shot or
@@ -1458,6 +1487,21 @@ export class DecentProfileLiveSession {
     add('liveWeight', m.weight);
   }
 
+  /**
+   * The after-shot advice, once: from the final measurements – the cup's
+   * weight after the last drops – with the shot's time up to the ding.
+   */
+  private readAdvice() {
+    if (this.adviceRead || !this.state.started) {
+      return;
+    }
+    this.adviceRead = true;
+    this.advice = decentDialInAdvice(this.profile, this.samples, {
+      byWeight: this.state.finishReason === 'target_weight',
+      endAt: this.finishedAt,
+    });
+  }
+
   // ---------------------------------------------------------------------------
 
   private tick() {
@@ -1469,7 +1513,12 @@ export class DecentProfileLiveSession {
     }
     const state = this.tracker.update(t, sample);
     this.publish(state);
-    if (state.started) {
+    // the lines go on for a little after the double ding, then stop
+    const settled =
+      state.finished &&
+      this.finishedAt !== undefined &&
+      t > this.finishedAt + this.afterFinishSeconds();
+    if (state.started && !settled) {
       this.recordLive(t);
       if (!this.firstDropsSeen && (state.measured.weight ?? 0) >= 0.5) {
         this.firstDropsSeen = true;
@@ -1481,6 +1530,9 @@ export class DecentProfileLiveSession {
       state.stepIndex !== this.lastStepIndex ||
       state.finished !== this.lastFinished;
     this.afterStateChange(t, stepChanged);
+    if (settled) {
+      this.readAdvice();
+    }
     this.maybeCue(state);
     this.lastTickT = t;
   }
@@ -1491,9 +1543,7 @@ export class DecentProfileLiveSession {
       this.lastStepIndex = state.stepIndex;
       this.lastFinished = state.finished;
       if (state.finished && state.started) {
-        this.advice = decentDialInAdvice(this.profile, this.samples, {
-          byWeight: this.state.finishReason === 'target_weight',
-        });
+        this.finishedAt = _t;
       }
       this.options.onStepChange?.(state);
       if (state.started && this.firstStepIndex < 0) {
@@ -1747,16 +1797,26 @@ export class DecentProfileLiveSession {
       return {};
     }
     const state = this.state;
-    const step = state.finished
-      ? undefined
-      : this.profile.steps[state.stepIndex];
+    // the simulated person shuts the water their reaction time after the
+    // double ding, not on it
+    const stillOpen =
+      state.finished &&
+      this.finishedAt !== undefined &&
+      _t - this.finishedAt < truth.machine.actuationDelay;
+    const step =
+      state.finished && !stillOpen
+        ? undefined
+        : this.profile.steps[state.stepIndex];
     if (state.stepIndex !== this.truthStep && step) {
       truth.onStepChange(truth.state.t, step.pump);
       this.truthStep = state.stepIndex;
     }
     const dt = _t - truth.state.t;
     if (dt > 0) {
-      truth.advance(dt, step, this.rawTarget ?? state.target);
+      if (!state.finished) {
+        this.truthTarget = this.rawTarget ?? state.target;
+      }
+      truth.advance(dt, step, this.truthTarget ?? state.target);
     }
     const noise = (sd: number) => {
       // Box-Muller

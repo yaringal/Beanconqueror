@@ -155,6 +155,27 @@ export class DecentShotModel {
    * opened fully builds 0.5 bar after 4.4 s.
    */
   private static readonly PRESSURE_CUT_LAG = 0.3;
+  /**
+   * Once the water is shut the group vents with this time constant (s), and
+   * the puck drips what that pressure pushes through: about this many
+   * seconds of the flow at the stop. Real Bianca shots: 0.49–0.98 s,
+   * median 0.63 (2.6 g at 4.2 g/s, 3.7 g at 4.5, 1.5 g at 3.1, 0.6 g at
+   * 0.6, 2.0 g at 3.8).
+   */
+  public static readonly VENT_TAU = 0.65;
+
+  /**
+   * How long before the stop weight the double ding sounds, in seconds of
+   * the cup's flow: the person's reaction time (machines followed by hand)
+   * plus the drops that land once the water is shut – so the cup ends on
+   * the stop weight.
+   */
+  public static stopLead(_machine: IDecentMachineSettings): number {
+    const reaction =
+      _machine.control === 'manual' ? Math.max(0, _machine.actuationDelay) : 0;
+    return reaction + DecentShotModel.VENT_TAU;
+  }
+
   /** Largest integration step (s): the compressed air is a stiff spring. */
   private static readonly MAX_DT = 0.02;
 
@@ -332,15 +353,26 @@ export class DecentShotModel {
       return;
     }
     if (!_step) {
-      // the machine stopped: the group vents, the pressure falls away
+      // the machine stopped: the group vents and the pressure falls away,
+      // while the puck still drips what that pressure pushes through
+      // (VENT_TAU seconds of the flow at the stop, as on real shots)
+      const tau = DecentShotModel.VENT_TAU;
+      const r = this.resistance();
+      const p0 = s.pressure;
+      const decay = Math.exp(-_dt / tau);
       s.t += _dt;
-      s.pressure = Math.max(0, s.pressure * Math.exp(-_dt / 0.5));
+      s.pressure = Math.max(0, p0 * decay);
       s.volume = Math.min(
         s.volume,
         this.fillVolume + DecentShotModel.airTakenUp(s.pressure),
       );
       s.pumpFlow = 0;
-      s.cupFlow = 0;
+      if (this.isDripping() && r > 0) {
+        s.weight += ((p0 - s.pressure) * tau) / r;
+        s.cupFlow = s.pressure / r;
+      } else {
+        s.cupFlow = 0;
+      }
       return;
     }
     this.lastTarget = _target;

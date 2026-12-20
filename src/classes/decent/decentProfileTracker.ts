@@ -977,11 +977,16 @@ export class DecentProfileTracker {
   private checkTargetWeight(_t: number): DecentStepEndReason | undefined {
     const target = this.profile.target_weight;
     const w = this.currentValues().weight;
+    // ding early enough that the cup ends on the stop weight: what still
+    // comes while the person reacts and once the water is shut
+    const cupFlow = isNum(this.flow) ? this.flow : this.model.state.cupFlow;
+    const coming =
+      Math.max(0, cupFlow ?? 0) * DecentShotModel.stopLead(this.model.machine);
     if (
       target > 0 &&
       _t >= this.options.ignoreTargetWeightFirstSeconds &&
       this.stepIndex >= (this.profile.target_volume_count_start || 0) &&
-      w.value >= target
+      w.value + coming >= target
     ) {
       return w.estimated ? 'estimated' : 'target_weight';
     }
@@ -1225,6 +1230,9 @@ export class DecentProfileTracker {
     let entryP = _entry.pressure;
     let entryF = _entry.flow;
     let finishAt: number;
+    // the step and target running at the double ding
+    let finishStep: IDecentStep;
+    let finishTarget: IDecentTargetPoint;
     let lastTarget: IDecentTargetPoint;
     let guard = 0;
 
@@ -1328,11 +1336,15 @@ export class DecentProfileTracker {
         targetWeight > 0 &&
         t >= _options.ignoreTargetWeightFirstSeconds &&
         i >= countStart &&
-        m.state.weight >= targetWeight
+        m.state.weight +
+          m.state.cupFlow * DecentShotModel.stopLead(m.machine) >=
+          targetWeight
       ) {
         if (target) {
           push({ ...target }, i);
         }
+        finishStep = step;
+        finishTarget = target;
         events.push({
           t: round2(t),
           fromStep: i,
@@ -1349,12 +1361,22 @@ export class DecentProfileTracker {
       push({ ...lastTarget, t: m.state.t }, i);
     }
     if (finishAt !== undefined) {
-      // the machine stops: pressure bleeds off, the last drops fall
-      const stopAt = m.state.t;
-      nextCurveT = Math.min(nextCurveT, stopAt);
-      while (m.state.t < stopAt + CURVE_TAIL_SECONDS) {
+      // the double ding: on a machine followed by hand the water runs on for
+      // the person's reaction time, then the machine stops – pressure bleeds
+      // off, the last drops fall
+      const dingAt = m.state.t;
+      const shutAt = dingAt + (manual ? m.machine.actuationDelay : 0);
+      nextCurveT = Math.min(nextCurveT, dingAt);
+      while (m.state.t < shutAt + CURVE_TAIL_SECONDS) {
         sampleCurve();
-        m.advance(SIMULATION_DT, undefined, emptyPoint(m.state.t));
+        const open = m.state.t < shutAt && finishStep;
+        m.advance(
+          SIMULATION_DT,
+          open ? finishStep : undefined,
+          open
+            ? (finishTarget ?? emptyPoint(m.state.t))
+            : emptyPoint(m.state.t),
+        );
       }
       sampleCurve();
     }

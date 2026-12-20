@@ -5,6 +5,7 @@ import {
   normaliseDecentMachine,
 } from '../decentMachine';
 import { IDecentProfile } from '../decentProfile';
+import { DecentProfileLiveSession } from '../decentProfileLiveSession';
 import { DecentProfileParser } from '../decentProfileParser';
 import { DecentProfileTracker } from '../decentProfileTracker';
 import { DecentShotModel } from '../decentShotModel';
@@ -179,6 +180,116 @@ describe('Following by hand', () => {
     const fillStart = pred.events.find((e) => e.toStep === 1).t;
     const fillEnd = pred.events.find((e) => e.fromStep === 1).t;
     expect(fillEnd - fillStart).toBeLessThan(1);
+  });
+});
+
+describe('After the double ding', () => {
+  it("the puck still drips while the stopped machine's pressure falls", () => {
+    const m = new DecentShotModel(decentMachineFromPreset('lelit_bianca'), {
+      dose: 18,
+      resistance: 1.8,
+    });
+    m.onStepChange(0, 'pressure');
+    const step = { ...milky().steps[2], pump: 'pressure' as const };
+    for (let i = 0; i < 400; i++) {
+      m.advance(0.05, step, {
+        pressure: 7,
+        flow: null,
+        pressureLimit: null,
+        flowLimit: null,
+      });
+    }
+    expect(m.isDripping()).toBeTrue();
+    const before = m.state.weight;
+    for (let i = 0; i < 60; i++) {
+      m.advance(0.05, undefined, {
+        pressure: null,
+        flow: null,
+        pressureLimit: null,
+        flowLimit: null,
+      });
+    }
+    // real Bianca shots gained 0.6–2 g once the pressure dropped
+    expect(m.state.weight - before).toBeGreaterThan(0.5);
+    expect(m.state.weight - before).toBeLessThan(3);
+    expect(m.state.pressure).toBeLessThan(0.1);
+  });
+
+  it('a simulated shot goes on for a few seconds after it', () => {
+    let now = 0;
+    const session = new DecentProfileLiveSession(milky(), {
+      machine: decentMachineFromPreset('lelit_bianca'),
+      simulate: true,
+      getElapsedSeconds: () => now,
+    });
+    const internal = session as unknown as { tick: () => void };
+    // the session's own start creates the simulated machine
+    session.start();
+    let finishedAt: number;
+    let weightAtFinish: number;
+    for (; now <= 60; now = Math.round((now + 0.25) * 100) / 100) {
+      internal.tick();
+      if (finishedAt === undefined && session.state.finished) {
+        finishedAt = now;
+        weightAtFinish = session.state.measured.weight;
+      }
+      if (finishedAt !== undefined && now <= finishedAt + 2.5) {
+        // the advice waits for the last drops
+        expect(session.advice).toBe('');
+      }
+      if (finishedAt !== undefined && now >= finishedAt + 6) {
+        break;
+      }
+    }
+    expect(finishedAt).toBeDefined();
+    // a Bianca: 1 s to react + 2 s for the last drops
+    expect(session.afterFinishSeconds()).toBe(3);
+    const w = session.traces.liveWeight;
+    const lastT =
+      (w.x[w.x.length - 1].getTime() - DecentProfileLiveSession.dayStart()) /
+      1000;
+    expect(lastT).toBeGreaterThan(finishedAt + 2.5);
+    // … and stop there
+    expect(lastT).toBeLessThanOrEqual(finishedAt + 3.3);
+    // the person shuts the water a moment later; the last drops land
+    expect(w.y[w.y.length - 1]).toBeGreaterThan(weightAtFinish + 0.5);
+    // and the chart has room for it
+    expect(session.xEnd).toBeGreaterThanOrEqual(finishedAt + 3);
+    // the advice reads the final measurements
+    expect(session.advice).not.toBe('');
+    session.destroy();
+  });
+});
+
+describe('The double ding', () => {
+  it('sounds early enough that the cup ends on the stop weight', () => {
+    // on the ding the water runs on for the person's reaction time, then
+    // ~0.65 s of the flow still drips (real Bianca shots: 0.49–0.98 s)
+    for (const preset of ['lelit_bianca', 'decent_de1']) {
+      for (const e of BUILT_IN_DECENT_PROFILES) {
+        const p = DecentProfileParser.parseText(e.tcl);
+        p.builtin_id = e.id;
+        const pred = DecentProfileTracker.buildPrediction(p, {
+          machine: decentMachineFromPreset(preset),
+        });
+        const last = pred.curve[pred.curve.length - 1];
+        expect(Math.abs(last.weight - p.target_weight))
+          .withContext(preset + ' ' + e.id)
+          .toBeLessThan(1);
+      }
+    }
+  });
+
+  it('leads by the reaction time plus the last drops', () => {
+    const bianca = decentMachineFromPreset('lelit_bianca');
+    expect(DecentShotModel.stopLead(bianca)).toBeCloseTo(
+      bianca.actuationDelay + DecentShotModel.VENT_TAU,
+      5,
+    );
+    // a DE1 stops by itself: only the last drops
+    expect(
+      DecentShotModel.stopLead(decentMachineFromPreset('decent_de1')),
+    ).toBeCloseTo(DecentShotModel.VENT_TAU, 5);
   });
 });
 

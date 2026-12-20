@@ -50,6 +50,11 @@ export interface IDecentShotSample {
 export interface IDecentShotEnd {
   /** the shot stopped at the profile's stop weight */
   byWeight: boolean;
+  /**
+   * When the shot ended (the double ding, s). The samples may run on past
+   * it – the last drops; without it the last sample ends the shot.
+   */
+  endAt?: number;
 }
 
 const BY_ID: Record<string, DecentDialInId> = {
@@ -337,7 +342,7 @@ function adviceFor(
   _samples: IDecentShotSample[],
   _end: IDecentShotEnd,
 ): string {
-  const s = new ShotFacts(_profile, _samples);
+  const s = new ShotFacts(_profile, _samples, _end.endAt);
   switch (id) {
     case 'dflow':
       return dflowAdvice(_profile, s);
@@ -362,14 +367,20 @@ class ShotFacts {
   public readonly hasF: boolean;
   public readonly hasW: boolean;
   public readonly end: number;
+  /**
+   * `samples` run past the double ding (the water still runs while the
+   * person reacts, then the last drops land): measurements read all of
+   * them, the shot's time and its end flow stop at `_endAt`.
+   */
   constructor(
     public readonly profile: IDecentProfile,
     public readonly samples: IDecentShotSample[],
+    _endAt?: number,
   ) {
     this.hasP = samples.some((x) => Number.isFinite(x.pressure));
     this.hasF = samples.some((x) => Number.isFinite(x.flow));
     this.hasW = samples.some((x) => Number.isFinite(x.weight));
-    this.end = samples[samples.length - 1].t;
+    this.end = _endAt ?? samples[samples.length - 1].t;
   }
   public stepIndex(_name: string, _fallback: number): number {
     const i = (this.profile.steps || []).findIndex(
@@ -397,7 +408,10 @@ class ShotFacts {
   /** mean flow over the last `_seconds` of the shot */
   public endFlow(_seconds: number): number | undefined {
     const pts = this.samples.filter(
-      (x) => x.t >= this.end - _seconds && Number.isFinite(x.flow),
+      (x) =>
+        x.t >= this.end - _seconds &&
+        x.t <= this.end &&
+        Number.isFinite(x.flow),
     );
     return pts.length
       ? pts.reduce((a, x) => a + (x.flow ?? 0), 0) / pts.length

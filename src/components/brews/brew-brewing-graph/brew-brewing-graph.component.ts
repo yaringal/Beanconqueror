@@ -5266,23 +5266,29 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
 
   /**
    * A simulated shot that has finished (stop weight or end of the profile,
-   * the double ding) stops the timer by itself. There is nothing to resume:
-   * the play button stays hidden until the timer is reset (or a sensor
-   * connects, which clears the simulated shot).
+   * the double ding) stops the timer by itself – a few seconds later, as a
+   * real shot goes on while the water is shut and the last drops land
+   * (DecentProfileLiveSession.afterFinishSeconds). There is nothing to
+   * resume: the play button stays hidden until the timer is reset (or a
+   * sensor connects, which clears the simulated shot).
    */
   private decentStopFinishedSimulation() {
     const timer = this.brewComponent?.timer;
-    if (!timer || !this.decentSession?.simulate || this.isDetail) {
+    const session = this.decentSession;
+    if (!timer || !session?.simulate || this.isDetail) {
       return;
     }
     timer.resumeHidden = true;
-    // after the session's tick that reported the finish (pausing runs a
-    // tick of its own)
     setTimeout(() => {
-      if (timer.isTimerRunning() && this.decentSession?.state.finished) {
+      // the same shot, still finished (not reset or changed meanwhile)
+      if (
+        timer.isTimerRunning() &&
+        this.decentSession === session &&
+        session.state.finished
+      ) {
         timer.pauseTimer('decent-finished');
       }
-    }, 0);
+    }, session.afterFinishSeconds() * 1000);
   }
 
   /** First drops in the cup: that is the first drip time. */

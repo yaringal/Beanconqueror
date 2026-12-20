@@ -36,8 +36,10 @@ interface ICandidate {
 /**
  * Adds the Decent profiles that come with Beanconqueror (Decent's
  * recommended profiles plus D-Flow / default) as graphs, so they can be
- * followed straight away. Each is added once; a profile the person deletes
- * is not added again. Names say who made the profile and what it is for.
+ * followed straight away. They are read-only and can't be deleted (the graph
+ * card offers neither): each start keeps their name, note and profile those
+ * of this version, and adds back one that is missing. Names say who made the
+ * profile and what it is for.
  */
 @Injectable({
   providedIn: 'root',
@@ -166,12 +168,21 @@ export class DecentBuiltInProfilesService {
     for (const c of this.candidates()) {
       const existing = byId.get(c.id);
       if (existing) {
-        // added by an earlier version under its bare title: give it the
-        // descriptive name (unless the person renamed it)
-        if (existing.name === existing.decent_profile?.title) {
+        // read-only: it stays as this version has it
+        const sameProfile =
+          JSON.stringify(existing.decent_profile) === JSON.stringify(c.profile);
+        if (
+          existing.name !== c.name ||
+          existing.note !== c.note ||
+          !sameProfile
+        ) {
           existing.name = c.name;
           existing.note = c.note;
+          existing.decent_profile = c.profile;
           try {
+            if (!sameProfile) {
+              await this.savePreview(existing);
+            }
             await this.uiGraphStorage.update(existing);
             changed++;
           } catch (ex) {
@@ -188,11 +199,8 @@ export class DecentBuiltInProfilesService {
           .getAllEntries()
           .some((g) => g.decent_profile?.builtin_id === old),
       );
-      if (
-        seeded.has(c.id) ||
-        keptOld ||
-        (c.id === DFLOW_ID && hasOwnDFlowDefault)
-      ) {
+      // (one deleted before built-ins were read-only comes back)
+      if (keptOld || (c.id === DFLOW_ID && hasOwnDFlowDefault)) {
         continue;
       }
       try {
@@ -202,12 +210,7 @@ export class DecentBuiltInProfilesService {
         graph.decent_profile = c.profile;
         const stored: Graph = await this.uiGraphStorage.add(graph);
         try {
-          stored.flow_profile = await this.uiGraphHelper.saveGraph(
-            stored.config.uuid,
-            DecentProfileGraph.toPreviewBrewFlow(c.profile, {
-              machine: normaliseDecentMachine(undefined),
-            }),
-          );
+          await this.savePreview(stored);
           await this.uiGraphStorage.update(stored);
         } catch (ex) {
           // the preview file is optional – the profile itself is stored
@@ -228,6 +231,16 @@ export class DecentBuiltInProfilesService {
       }
     }
     return added + changed;
+  }
+
+  /** The profile's preview shot, as the graph's flow file. */
+  private async savePreview(_graph: Graph) {
+    _graph.flow_profile = await this.uiGraphHelper.saveGraph(
+      _graph.config.uuid,
+      DecentProfileGraph.toPreviewBrewFlow(_graph.decent_profile, {
+        machine: normaliseDecentMachine(undefined),
+      }),
+    );
   }
 
   private tr(_key: string, _params?: object): string {

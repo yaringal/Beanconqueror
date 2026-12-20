@@ -515,7 +515,13 @@ describe('DecentProfileTracker', () => {
     expect(de1.finishAt).toBeCloseTo(pour.t + 46 / 1.7, -1);
     const last = de1.points[de1.points.length - 1];
     expect(last.pressureLimit).toBe(8.5);
-    expect(last.estWeight).toBeGreaterThanOrEqual(49.9);
+    // the double ding comes ~0.65 s of flow early; the last drops bring
+    // the cup to the stop weight
+    expect(last.estWeight).toBeGreaterThan(48.5);
+    expect(last.estWeight).toBeLessThan(50);
+    const cup = de1.curve[de1.curve.length - 1].weight;
+    expect(cup).toBeGreaterThanOrEqual(49.9);
+    expect(cup).toBeLessThan(51);
     // a Bianca pumps slower (6 ml/s) into a smaller headspace: its fill ends
     // about as soon (a real Bianca opened fully builds 0.5 bar after 4.4 s)
     const bianca = DecentProfileTracker.buildPrediction(profile, BIANCA);

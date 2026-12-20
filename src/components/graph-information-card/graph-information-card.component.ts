@@ -113,6 +113,14 @@ export class GraphInformationCardComponent implements OnInit {
     }
   }
 
+  /**
+   * A profile that comes with Beanconqueror: read-only, and it can't be
+   * deleted (it is kept up to date with the app instead).
+   */
+  public get isBuiltIn(): boolean {
+    return !!this.graph?.decent_profile?.builtin_id;
+  }
+
   private buildGraphActions(): PopoverAction[] {
     return [
       popoverAction({
@@ -124,6 +132,7 @@ export class GraphInformationCardComponent implements OnInit {
         role: GRAPH_ACTION.EDIT,
         translationKey: 'EDIT',
         icon: 'beanconqueror-edit',
+        visible: !this.isBuiltIn,
       }),
       popoverAction({
         role: GRAPH_ACTION.SHARE,
@@ -140,6 +149,7 @@ export class GraphInformationCardComponent implements OnInit {
         role: GRAPH_ACTION.DELETE,
         translationKey: 'DELETE',
         icon: 'beanconqueror-delete',
+        visible: !this.isBuiltIn,
       }),
     ];
   }
@@ -203,6 +213,11 @@ export class GraphInformationCardComponent implements OnInit {
   public async longPressEdit(event) {
     event.stopPropagation();
     event.stopImmediatePropagation();
+    if (this.isBuiltIn) {
+      // read-only: show it instead
+      await this.detail();
+      return;
+    }
     await this.edit();
     this.graphAction.emit([GRAPH_ACTION.EDIT, this.graph]);
   }

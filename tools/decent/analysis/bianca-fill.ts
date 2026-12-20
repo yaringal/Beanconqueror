@@ -1,3 +1,5 @@
+// @ts-nocheck – a development script, run with esbuild from a scratch
+// folder next to the app (see ../README.md); its paths are one machine's.
 import { DecentShotModel } from '../../../home/claude/beanconqueror/src/classes/decent/decentShotModel';
 import { decentMachineFromPreset } from '../../../home/claude/beanconqueror/src/classes/decent/decentMachine';
 // paddle fully open from the start: a pressure step to the pump's maximum

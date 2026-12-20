@@ -40,6 +40,11 @@ export class UIGraphHelper {
   }
 
   public async editGraph(_graph: Graph) {
+    if (_graph?.decent_profile?.builtin_id) {
+      // a profile that comes with Beanconqueror is read-only
+      await this.detailGraph(_graph);
+      return;
+    }
     const editModal = await this.modalController.create({
       component: GraphEditComponent,
       componentProps: { graph: _graph },

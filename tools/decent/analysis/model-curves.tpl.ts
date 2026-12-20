@@ -1,3 +1,5 @@
+// @ts-nocheck – a development script, run with esbuild from a scratch
+// folder next to the app (see ../README.md); its paths are one machine's.
 import * as fs from 'fs';
 import { DecentProfileParser } from 'BASE/decentProfileParser';
 import { DecentProfileTracker } from 'BASE/decentProfileTracker';
