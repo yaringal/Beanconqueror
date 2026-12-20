@@ -329,8 +329,8 @@ puck still drips: about 0.65 s worth of the flow at that moment (real Bianca
 shots: 0.5–1 s – 0.6 to 3.7 g). So the ding sounds when the weight plus the
 flow × (reaction time + 0.65 s) reaches the stop weight – on a Bianca with
 1 s reaction time, 1.65 s of flow early (~7 g at 4 g/s); a DE1, which stops
-by itself, 0.65 s. The measured lines go on for the reaction time + 2 s
-after the ding, then stop; the after-shot advice reads the shot then, with
+by itself, 0.65 s. The measured lines go on for the reaction time + 3 s
+after the ding (the pressure all but gone), then stop; the after-shot advice reads the shot then, with
 the cup's final weight (the shot's time still ends at the ding).
 
 An estimated "flow under" exit waits while the pump is still speeding up:

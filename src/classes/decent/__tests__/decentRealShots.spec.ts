@@ -242,19 +242,21 @@ describe('After the double ding', () => {
       }
     }
     expect(finishedAt).toBeDefined();
-    // a Bianca: 1 s to react + 2 s for the last drops
-    expect(session.afterFinishSeconds()).toBe(3);
+    // a Bianca: 1 s to react + 3 s for the pressure to fall, the last drops
+    expect(session.afterFinishSeconds()).toBe(4);
     const w = session.traces.liveWeight;
     const lastT =
       (w.x[w.x.length - 1].getTime() - DecentProfileLiveSession.dayStart()) /
       1000;
-    expect(lastT).toBeGreaterThan(finishedAt + 2.5);
-    // … and stop there
-    expect(lastT).toBeLessThanOrEqual(finishedAt + 3.3);
+    expect(lastT).toBeGreaterThan(finishedAt + 3.5);
+    // … and stop there, the pressure all but gone
+    expect(lastT).toBeLessThanOrEqual(finishedAt + 4.3);
+    const p = session.traces.livePressure;
+    expect(p.y[p.y.length - 1]).toBeLessThan(0.3);
     // the person shuts the water a moment later; the last drops land
     expect(w.y[w.y.length - 1]).toBeGreaterThan(weightAtFinish + 0.5);
     // and the chart has room for it
-    expect(session.xEnd).toBeGreaterThanOrEqual(finishedAt + 3);
+    expect(session.xEnd).toBeGreaterThanOrEqual(finishedAt + 4);
     // the advice reads the final measurements
     expect(session.advice).not.toBe('');
     session.destroy();

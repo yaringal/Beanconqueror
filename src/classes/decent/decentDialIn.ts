@@ -434,7 +434,8 @@ function dflowAdvice(_profile: IDecentProfile, s: ShotFacts): string {
   if (!(target > 0) || !(limit > 0)) {
     return '';
   }
-  const pts = s.samples.filter((x) => x.step === 2);
+  // the pour, up to the double ding (after it the water is shut)
+  const pts = s.samples.filter((x) => x.step === 2 && x.t <= s.end);
   if (pts.length < 10) {
     return '';
   }
@@ -456,17 +457,30 @@ function dflowAdvice(_profile: IDecentProfile, s: ShotFacts): string {
       : undefined;
   if (s.hasP && s.hasF) {
     const reached = pMax >= limit - 0.4;
-    const firstLimit = atLimit.length ? atLimit[0].t : Infinity;
-    const flowUp = body.some(
-      (x) => x.t >= firstLimit && (x.flow ?? 0) >= target - 0.15,
-    );
-    if (reached && !flowUp) {
+    if (!reached) {
+      return `Too coarse: pressure peaked at ${f1(pMax)} bar, under the ${f1(limit)} bar limit, while the flow sat at ${f1(target)} g/s – a gentle low-pressure shot. Grind finer if you want more body.`;
+    }
+    const firstLimit = atLimit[0].t;
+    const after = body.filter((x) => x.t >= firstLimit);
+    const flowing = (x: IDecentShotSample) => (x.flow ?? 0) >= target - 0.15;
+    if (!after.some(flowing)) {
       return `Too fine: pressure stayed at the ${f1(limit)} bar limit and the flow never reached ${f1(target)} g/s (it stayed around ${f1(flowAtLimit ?? flowAvg)}) – a traditional 9-bar-style shot. Grind coarser for the lever-style shot D-Flow aims for.`;
     }
-    if (reached) {
-      return `Well dialled: pressure reached ${f1(limit)} bar, then eased off as the flow rose to ${f1(target)} g/s – the lever-style shot D-Flow aims for.`;
+    // lever style: once the flow is up, the pressure eases off the limit –
+    // for a good part of the pour, not just its last seconds
+    const eased = after.filter(
+      (x) => flowing(x) && (x.pressure ?? 0) < limit - 0.4,
+    );
+    const pourTime = after[after.length - 1].t - after[0].t;
+    const easedTime = eased.length ? eased[eased.length - 1].t - eased[0].t : 0;
+    const pEnd = after[after.length - 1].pressure ?? 0;
+    if (pourTime > 0 && easedTime >= 0.25 * pourTime) {
+      return `Well dialled: pressure reached ${f1(limit)} bar, then eased off to ${f1(pEnd)} bar while the flow held at ${f1(target)} g/s – the lever-style shot D-Flow aims for.`;
     }
-    return `Too coarse: pressure peaked at ${f1(pMax)} bar, under the ${f1(limit)} bar limit, while the flow sat at ${f1(target)} g/s – a gentle low-pressure shot. Grind finer if you want more body.`;
+    const flowEnd = Math.max(
+      ...after.slice(-Math.min(after.length, 6)).map((x) => x.flow ?? 0),
+    );
+    return `A touch fine: pressure stayed at the ${f1(limit)} bar limit for most of the pour and the flow only reached ${f1(flowEnd)} g/s near the end – close to a traditional flat shot. Grind a little coarser, so the pressure eases off as the flow reaches ${f1(target)} g/s.`;
   }
   if (s.hasP) {
     return pMax >= limit - 0.4

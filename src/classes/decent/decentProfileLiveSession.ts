@@ -228,11 +228,12 @@ export class DecentProfileLiveSession {
   /**
    * How long the measured lines go on after the double ding: the person
    * shuts the water their reaction time later, then the pressure falls and
-   * the last drops land (real shots: recorded 2–4 s after the stop). The
+   * the last drops land – 3 s leaves ~1 % of the pressure (vent time
+   * constant 0.65 s; real shots were recorded 2–4 s past the stop). The
    * advice reads the shot then, with the cup's final weight.
    */
   public afterFinishSeconds(): number {
-    return (this.isManual ? Math.max(0, this.machine.actuationDelay) : 0) + 2;
+    return (this.isManual ? Math.max(0, this.machine.actuationDelay) : 0) + 3;
   }
   private liveSmoothT: number = undefined;
   /** smoothed display times of the predicted step boundaries */

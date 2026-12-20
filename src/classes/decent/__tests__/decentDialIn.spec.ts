@@ -31,6 +31,89 @@ function shot(
   return out;
 }
 
+describe('D-Flow advice', () => {
+  const p = DFlow.defaultProfile();
+  /** infuse until 25 s, then the pour (step 2) */
+  const pour = (
+    _p: (t: number) => number,
+    _f: (t: number) => number,
+    _end = 50,
+  ) =>
+    shot(_end, (t) =>
+      t < 25
+        ? { step: 1, pressure: 3, flow: 0.2, weight: 2 }
+        : { step: 2, pressure: _p(t), flow: _f(t), weight: (t - 25) * 1.6 },
+    );
+  const lerp = (t: number, t0: number, t1: number, a: number, b: number) =>
+    a + (b - a) * Math.min(1, Math.max(0, (t - t0) / (t1 - t0)));
+
+  it('calls a lever-style shot well dialled', () => {
+    // at the limit, then easing off to 6 bar while the flow holds at 1.7
+    const advice = decentDialInAdvice(
+      p,
+      pour(
+        (t) => (t < 32 ? 8.5 : lerp(t, 32, 50, 8.5, 6)),
+        (t) => lerp(t, 25, 32, 1.2, 1.7),
+      ),
+      { byWeight: true },
+    );
+    expect(advice).toContain('Well dialled');
+    expect(advice).toMatch(/eased off to 6\sbar/);
+  });
+
+  it('calls a shot held at the limit a touch fine, even if the flow gets up at the end', () => {
+    // the pressure never leaves 8.5 bar; the flow creeps to 1.6 g/s
+    const advice = decentDialInAdvice(
+      p,
+      pour(
+        () => 8.5,
+        (t) => lerp(t, 25, 50, 1.4, 1.6),
+      ),
+      { byWeight: true },
+    );
+    expect(advice).toContain('A touch fine');
+    expect(advice).not.toContain('Well dialled');
+  });
+
+  it('calls a shot whose flow never comes up too fine', () => {
+    const advice = decentDialInAdvice(
+      p,
+      pour(
+        () => 8.5,
+        () => 1.0,
+      ),
+      { byWeight: true },
+    );
+    expect(advice).toContain('Too fine');
+  });
+
+  it('calls a shot that never reaches the limit too coarse', () => {
+    const advice = decentDialInAdvice(
+      p,
+      pour(
+        () => 6.5,
+        () => 1.7,
+      ),
+      { byWeight: true },
+    );
+    expect(advice).toContain('Too coarse');
+  });
+
+  it("doesn't count the drop after the double ding as easing off", () => {
+    // held at the limit until the ding at 50 s; then the water is shut
+    const samples = pour(
+      (t) => (t <= 50 ? 8.5 : 8.5 * Math.exp(-(t - 50) / 0.65)),
+      (t) => (t <= 50 ? lerp(t, 25, 50, 1.5, 1.7) : 1.7),
+      53,
+    );
+    const advice = decentDialInAdvice(p, samples, {
+      byWeight: true,
+      endAt: 50,
+    });
+    expect(advice).toContain('A touch fine');
+  });
+});
+
 describe('Decent dial-in notes', () => {
   it('has a card for every profile that comes with Beanconqueror', () => {
     const profiles = [
