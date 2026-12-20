@@ -535,7 +535,30 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
     const m = this.state?.measured?.pressure;
     if (p !== undefined && m !== undefined && p > 0)
       return Math.max(0, Math.min(1, m / p));
-    return this.progress();
+    // through the whole phase by its predicted timing: a step's own exits
+    // jump (the first drop against a 0.2 g soak), ignore the stop weight
+    // (a pour shown against its 127 s) or restart at each hidden step
+    const t = this.phaseTimeProgress(_ph);
+    return t !== undefined ? t : this.progress();
+  }
+  /** when the current phase started (seconds into the shot) */
+  private phaseStart?: { ph: number; t: number };
+  private phaseTimeProgress(_ph: number): number | undefined {
+    const plan = this.state?.plan ?? [];
+    if (!this.state?.started || !plan.length) return undefined;
+    const now = plan[0].startsAt + (this.state.stepElapsed ?? 0);
+    if (this.phaseStart?.ph !== _ph) {
+      this.phaseStart = { ph: _ph, t: plan[0].startsAt };
+    }
+    const next = plan.find((e) => this.phaseOf(e.step) !== _ph);
+    const end =
+      next?.startsAt ??
+      (this.state.finishEta !== undefined && this.state.finishEta !== null
+        ? now + this.state.finishEta
+        : undefined);
+    const span = end !== undefined ? end - this.phaseStart.t : 0;
+    if (!(span > 0)) return undefined;
+    return Math.max(0, Math.min(1, (now - this.phaseStart.t) / span));
   }
   public phasePlan(): { ph: number; startsAt: number; current: boolean }[] {
     const plan = this.state?.plan ?? [];
