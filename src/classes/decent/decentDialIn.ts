@@ -138,7 +138,7 @@ function buildGuide(_profile: IDecentProfile): IDecentDialInGuide | undefined {
             text: `pressure stays at ${limit} bar and the flow never reaches ${target} g/s – a traditional 9-bar-style shot. Grind coarser.`,
           },
           {
-            label: 'Lighter side',
+            label: 'Lighter body',
             text: `pressure peaks just under ${limit} bar while the flow holds at ${target} g/s – a good, lighter shot. Grind a touch finer for more body.`,
           },
           {
@@ -472,7 +472,7 @@ function dflowAdvice(_profile: IDecentProfile, s: ShotFacts): string {
       // the flow held and the pressure came close: a sound, lighter shot
       // (Decent's tip for light roasts: go for the flow, even at lower
       // pressure)
-      return `Good, on the lighter side: pressure peaked at ${f1(pMax)} bar, just under the ${f1(limit)} bar limit, while the flow held at ${f1(target)} g/s. Grind a touch finer if you want more body.`;
+      return `Good, lighter body: pressure peaked at ${f1(pMax)} bar, just under the ${f1(limit)} bar limit, while the flow held at ${f1(target)} g/s. Grind a touch finer if you want more body.`;
     }
     if (!reached) {
       return `Too coarse: pressure peaked at ${f1(pMax)} bar, under the ${f1(limit)} bar limit, while the flow sat at ${f1(target)} g/s – a gentle low-pressure shot. Grind finer if you want more body.`;

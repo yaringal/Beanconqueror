@@ -99,7 +99,7 @@ describe('D-Flow advice', () => {
     expect(advice).toContain('Too coarse');
   });
 
-  it('calls a shot just under the limit, flow at target, good on the lighter side', () => {
+  it('calls a shot just under the limit, flow at target, good, lighter body', () => {
     const advice = decentDialInAdvice(
       p,
       pour(
@@ -108,13 +108,13 @@ describe('D-Flow advice', () => {
       ),
       { byWeight: true },
     );
-    expect(advice).toContain('lighter side');
+    expect(advice).toContain('lighter body');
     expect(advice).not.toContain('Too coarse');
   });
 
   it('gives the simulated shots near the ideal grind a good verdict', () => {
     // near the ideal puck (10% coarser to a little finer, on the Bianca)
-    // the shot is good: well dialled or the lighter side
+    // the shot is good: well dialled or lighter body
     const machine = decentMachineFromPreset('lelit_bianca');
     const ideal = new DecentProfileTracker(p, { machine: machine }).puck;
     for (const k of [0.9, 1, 1.04]) {
@@ -140,7 +140,7 @@ describe('D-Flow advice', () => {
       });
       expect(advice)
         .withContext(`resistance ×${k}`)
-        .toMatch(/Well dialled|lighter side/);
+        .toMatch(/Well dialled|lighter body/);
     }
   });
 
