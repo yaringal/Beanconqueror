@@ -141,16 +141,16 @@ function buildGuide(_profile: IDecentProfile): IDecentDialInGuide | undefined {
             text: `pressure reaches ${limit} bar, then eases off as the puck opens up and the flow rises to ${target} g/s – a lever-style shot.`,
           },
           {
-            label: 'Too fine',
-            text: `pressure stays at ${limit} bar and the flow never reaches ${target} g/s – a traditional 9-bar-style shot. Grind coarser.`,
+            label: 'Finer: a flat shot',
+            text: `pressure stays at ${limit} bar and the flow never reaches ${target} g/s – a good traditional 9-bar-style shot, not the lever style. Grind coarser for that.`,
           },
           {
             label: 'Lighter body',
             text: `pressure peaks just under ${limit} bar while the flow holds at ${target} g/s – a good, lighter shot. Grind a touch finer for more body.`,
           },
           {
-            label: 'Too coarse',
-            text: `pressure stays well under ${limit} bar and the flow sits at ${target} g/s from the start – a gentle low-pressure shot. Grind finer.`,
+            label: 'Coarser: sweet and gentle',
+            text: `pressure stays well under ${limit} bar and the flow sits at ${target} g/s from the start – a low-pressure shot. Grind finer for the lever style and more body.`,
           },
           {
             label: 'Then by taste',
@@ -158,7 +158,7 @@ function buildGuide(_profile: IDecentProfile): IDecentDialInGuide | undefined {
           },
           {
             label: 'Light roasts',
-            text: 'go for the flow, even at lower pressure; if the pressure won’t rise after the soak, set the infuse pressure to 0 and soak longer. Medium roasts and milk drinks: grind as coarse as you can while the pressure stays near the limit for most of the pour.',
+            text: 'go for the flow, even at lower pressure; if the pressure won’t rise after the soak, set the infuse pressure to its lowest (1.2 bar) and soak longer. Medium roasts and milk drinks: grind as coarse as you can while the pressure stays near the limit for most of the pour.',
           },
         ],
         taste:
@@ -594,13 +594,13 @@ function dflowAdvice(_profile: IDecentProfile, s: ShotFacts): string {
       return `Good, lighter body: pressure peaked at ${f1(pMax)} bar, just under the ${f1(limit)} bar limit, while the flow held at ${f1(target)} g/s. Grind a touch finer if you want more body.`;
     }
     if (!reached) {
-      return `Too coarse: pressure peaked at ${f1(pMax)} bar, under the ${f1(limit)} bar limit, while the flow sat at ${f1(target)} g/s – a gentle low-pressure shot. Grind finer if you want more body.`;
+      return `Sweet and gentle: pressure peaked at ${f1(pMax)} bar, well under the ${f1(limit)} bar limit, while the flow sat at ${f1(target)} g/s – a low-pressure shot. For the lever-style shot D-Flow aims for, and more body, grind finer.`;
     }
     const firstLimit = atLimit[0].t;
     const after = body.filter((x) => x.t >= firstLimit);
     const flowing = (x: IDecentShotSample) => (x.flow ?? 0) >= target - 0.15;
     if (!after.some(flowing)) {
-      return `Too fine: pressure stayed at the ${f1(limit)} bar limit and the flow never reached ${f1(target)} g/s (it stayed around ${f1(flowAtLimit ?? flowAvg)}) – a traditional 9-bar-style shot. Grind coarser for the lever-style shot D-Flow aims for.`;
+      return `Traditional flat shot: pressure stayed at the ${f1(limit)} bar limit and the flow never reached ${f1(target)} g/s (it stayed around ${f1(flowAtLimit ?? flowAvg)}) – a good 9-bar-style shot, but not the lever style D-Flow aims for. For that, grind coarser.`;
     }
     // lever style: once the flow is up, the pressure eases off the limit –
     // for a good part of the pour (a fifth or more), not just its last

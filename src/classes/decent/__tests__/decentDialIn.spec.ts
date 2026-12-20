@@ -84,7 +84,8 @@ describe('D-Flow advice', () => {
       ),
       { byWeight: true },
     );
-    expect(advice).toContain('Too fine');
+    expect(advice).toContain('Traditional flat shot');
+    expect(advice).toContain('grind coarser');
   });
 
   it('calls a shot that never reaches the limit too coarse', () => {
@@ -96,7 +97,8 @@ describe('D-Flow advice', () => {
       ),
       { byWeight: true },
     );
-    expect(advice).toContain('Too coarse');
+    expect(advice).toContain('Sweet and gentle');
+    expect(advice).toContain('grind finer');
   });
 
   it('calls a shot just under the limit, flow at target, good, lighter body', () => {
@@ -109,7 +111,7 @@ describe('D-Flow advice', () => {
       { byWeight: true },
     );
     expect(advice).toContain('lighter body');
-    expect(advice).not.toContain('Too coarse');
+    expect(advice).not.toContain('Sweet and gentle');
   });
 
   it('gives the simulated shots near the ideal grind a good verdict', () => {

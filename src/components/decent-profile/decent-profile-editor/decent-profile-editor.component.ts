@@ -147,6 +147,8 @@ export class DecentProfileEditorComponent implements OnChanges {
     this.dflowParams = DFlow.clampParams({
       ...this.dflowParams,
       ...DFlow.flavourParams(x),
+      // the ratio moves with the slider (1:2 … 1:2.8 of the dose)
+      ...this.stopWeightFor(DFlow.flavourRatio(x)),
     });
     this.emit();
   }
@@ -167,11 +169,19 @@ export class DecentProfileEditorComponent implements OnChanges {
     this.dflowParams = DFlow.clampParams({
       ...this.dflowParams,
       ..._preset.params,
+      ...this.stopWeightFor(_preset.ratio),
     });
     if (_preset.slider !== undefined) {
       this.flavour = _preset.slider;
     }
     this.emit();
+  }
+
+  /** the stop weight for a ratio, from the dose field (nothing without both) */
+  private stopWeightFor(_ratio: number | undefined): { targetWeight?: number } {
+    return _ratio > 0 && this.dose > 0
+      ? { targetWeight: DFlow.stopWeightFor(this.dose, _ratio) }
+      : {};
   }
 
   public ratio(): string {

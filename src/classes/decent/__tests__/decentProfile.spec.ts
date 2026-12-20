@@ -258,22 +258,39 @@ describe('DFlow', () => {
       pourPressure: 8.5,
     });
     const fruit = DFlow.flavourParams(100);
-    expect(fruit.pourFlow).toBe(2.2);
+    expect(fruit.pourFlow).toBe(2.5);
     expect(fruit.pourPressure).toBe(7);
     const between = DFlow.flavourParams(75);
     expect(between.pourFlow).toBeGreaterThan(1.7);
-    expect(between.pourFlow).toBeLessThan(2.2);
+    expect(between.pourFlow).toBeLessThan(2.5);
     // the default profile sits in the middle
     expect(DFlow.sliderPosition(DFlow.getParams(base))).toBe(50);
   });
 
-  it('allows a zero soak pressure but keeps the fill exit at 1.2 bar', () => {
+  it('keeps the soak pressure at 1.2 bar at least, as the plugin does', () => {
+    // a 0 bar fill would let no water in: the shot would wait 85 s
     const out = DFlow.applyParams(base, {
       ...DFlow.getParams(base),
       infusePressure: 0,
     });
-    expect(out.steps[1].pressure).toBe(0);
+    expect(out.steps[0].pressure).toBe(1.2);
+    expect(out.steps[1].pressure).toBe(1.2);
     expect(out.steps[0].exit.value).toBe(1.2);
+  });
+
+  it('the light-roast preset fills, soaks and pours in time', () => {
+    const light = DFLOW_FLAVOUR_PRESETS.find((p) => p.id === 'light_roast');
+    const profile = DFlow.applyParams(base, {
+      ...DFlow.getParams(base),
+      ...light.params,
+      targetWeight: DFlow.stopWeightFor(18, light.ratio),
+    });
+    const pred = DecentProfileTracker.buildPrediction(profile, BIANCA);
+    const pour = pred.events.find((e) => e.toStep === 2);
+    // the fill builds pressure (not its 25 s time-out)
+    expect(pred.events[0].reason).not.toBe('time');
+    expect(pour.t).toBeLessThan(70);
+    expect(pred.finishAt).toBeLessThan(100);
   });
 });
 
@@ -950,6 +967,34 @@ describe('DecentProfileLiveSession', () => {
       expect(peakPressure).toBeLessThanOrEqual(params.pourPressure + 0.05);
       expect(peakPressure).toBeGreaterThan(params.pourPressure * 0.96);
     }
+  });
+
+  it('the taste presets set the stop weight from the dose', () => {
+    // John Buckman: about 1:2 for dark roasts, 1:2.8–1:3 for very light
+    const ratio = (_id: string) =>
+      DFLOW_FLAVOUR_PRESETS.find((p) => p.id === _id).ratio;
+    expect(ratio('chocolate')).toBe(2);
+    expect(ratio('balanced')).toBe(2.4);
+    expect(ratio('fruit')).toBe(2.8);
+    expect(ratio('light_roast')).toBe(3);
+    // Damian's own profiles bring their own stop weight instead
+    expect(ratio('q')).toBeUndefined();
+    expect(ratio('la_pavoni')).toBeUndefined();
+    // the slider moves the ratio between its presets
+    expect(DFlow.flavourRatio(0)).toBe(2);
+    expect(DFlow.flavourRatio(25)).toBe(2.2);
+    expect(DFlow.flavourRatio(50)).toBe(2.4);
+    expect(DFlow.flavourRatio(100)).toBe(2.8);
+    expect(DFlow.stopWeightFor(18, 2.4)).toBe(43);
+    // fruit: Damian's "for clarity" – 7 bar, a faster pour; light roast:
+    // a longer soak at 0 bar (to ~10 g)
+    const fruit = DFLOW_FLAVOUR_PRESETS.find((p) => p.id === 'fruit');
+    expect(fruit.params.pourFlow).toBe(2.5);
+    expect(fruit.params.pourPressure).toBe(7);
+    const light = DFLOW_FLAVOUR_PRESETS.find((p) => p.id === 'light_roast');
+    expect(light.params.infusePressure).toBe(1.2);
+    expect(light.params.infuseWeight).toBe(10);
+    expect(light.params.pourFlow).toBe(2.2);
   });
 
   it("Damian's Q and La Pavoni presets give his profiles' steps", () => {

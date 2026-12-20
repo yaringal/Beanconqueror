@@ -2049,7 +2049,7 @@
         "PRESET_CHOCOLATE": "Schokolade & Körper",
         "PRESET_BALANCED": "Ausgewogen (D-Flow-Standard)",
         "PRESET_FRUIT": "Frucht & Klarheit",
-        "PRESET_LIGHT_ROAST": "Helle Röstung (ohne Infusionsdruck)",
+        "PRESET_LIGHT_ROAST": "Helle Röstung (niedrigster Infusionsdruck)",
         "PRESET_Q": "Q (Damian’s everyday)",
         "PRESET_LA_PAVONI": "La Pavoni (lever)",
         "INFO_Q": "Damian Brakel’s own everyday profile, shipped with D-Flow. It barely soaks: a quick fill, a 1 s infuse at 6 bar, then straight into a 1.8 g/s pour capped at 10 bar, stopping at 36 g. Damian grinds it about 10 µm coarser than his other profiles and finds more berry notes with the same creaminess. Dial in for a pressure peak between 6 and 9 bar.",
@@ -2073,7 +2073,11 @@
         "GRIND": "Was der Mahlgrad bewirkt:",
         "GRIND_FIX": "zu fein erreicht das Drucklimit (klassischer 9-bar-Shot); richtig erreicht den Druck und pendelt sich dann am Flusslimit ein, während der Puck erodiert (Hebel-Stil); zu grob bleibt bei niedrigem Druck am Flusslimit (sanft und süß).",
         "LIGHT": "Helle Röstungen, die nach der Infusion keinen Druck aufbauen:",
-        "LIGHT_FIX": "Infusionsdruck auf 0 und später beziehen.",
+        "LIGHT_FIX": "Infusionsdruck auf das Minimum (1,2 bar) und später beziehen.",
+        "WATERY": "Watery, and the pressure never built:",
+        "WATERY_FIX": "grind finer.",
+        "MUDDY": "Muddy, lacking clarity:",
+        "MUDDY_FIX": "lower the pressure limit towards a 6–7 bar lever-style shot, or raise the flow (and grind coarser).",
         "SOURCES": "Quellen: D-Flow-Plugin-Hilfe (Damian Brakel); Decent Espresso: „How to dial in D-Flow“, „How to dial in Londonium“, „5 profiles for medium roasted beans“."
     }
 }

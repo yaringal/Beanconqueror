@@ -34,9 +34,11 @@ export interface IDFlowParams {
 export const DFLOW_LIMITS: {
   [K in keyof IDFlowParams]: { min: number; max: number; step: number };
 } = {
-  // 0 = no pressurised soak (Adaptive style), as Decent's D-Flow guide
-  // suggests for light roasts; the fill still exits at ≥ 1.2 bar.
-  infusePressure: { min: 0, max: 12, step: 0.1 },
+  // as the plugin: at least 1.2 bar ("to prevent unexpected behaviour
+  // during high flow"). The fill is a pressure step at the soak pressure,
+  // so 0 would let no water in at all; Decent's guide's "set it to 0" is
+  // the lowest setting – the closest D-Flow gets to Adaptive's soak.
+  infusePressure: { min: 1.2, max: 12, step: 0.1 },
   infuseSeconds: { min: 1, max: 127, step: 1 },
   infuseVolume: { min: 0, max: 127, step: 1 },
   infuseWeight: { min: 0, max: 500, step: 0.2 },
@@ -55,6 +57,11 @@ export const DFLOW_LIMITS: {
  *  - a longer soak adds body but lowers puck resistance;
  *  - typical values: max pressure 8.5–9 bar, max flow 1.7–2.2 ml/s, soak at
  *    ~3 bar until ~4 g.
+ * And from a Decent live session with Damian and John Buckman, and John's
+ * D-Flow video (paraphrased): for clarity Damian drops the limit to 7 bar
+ * and raises the flow to 2.5–3 ml/s; very light roasts soak longer (to
+ * ~10 g, or 0 bar like Adaptive); the ratio runs from about 1:2 for dark
+ * roasts to 1:2.8–1:3 for very light ones.
  * The exact numbers are our interpolation of those ranges, not Decent's.
  */
 /** the dials the flavour slider moves */
@@ -71,6 +78,11 @@ export interface IDFlowFlavourPreset {
   info?: string;
   /** position on the chocolate (0) … fruit (100) slider, if on it */
   slider?: number;
+  /**
+   * brew ratio: the stop weight is set from the dose (dose × ratio); Damian's
+   * own profiles set their stop weight instead
+   */
+  ratio?: number;
   /** the soak time and stop weight are set by Damian's own profiles only */
   params: DFlowFlavourDials &
     Partial<Pick<IDFlowParams, 'infuseSeconds' | 'targetWeight'>>;
@@ -84,6 +96,7 @@ export const DFLOW_FLAVOUR_PRESETS: IDFlowFlavourPreset[] = [
     id: 'chocolate',
     label: 'DFLOW_GUIDE.PRESET_CHOCOLATE',
     slider: 0,
+    ratio: 2,
     params: {
       infusePressure: 3,
       infuseSeconds: DFLOW_DEFAULT_INFUSE_SECONDS,
@@ -96,6 +109,7 @@ export const DFLOW_FLAVOUR_PRESETS: IDFlowFlavourPreset[] = [
     id: 'balanced',
     label: 'DFLOW_GUIDE.PRESET_BALANCED',
     slider: 50,
+    ratio: 2.4,
     params: {
       infusePressure: 3,
       infuseSeconds: DFLOW_DEFAULT_INFUSE_SECONDS,
@@ -108,22 +122,27 @@ export const DFLOW_FLAVOUR_PRESETS: IDFlowFlavourPreset[] = [
     id: 'fruit',
     label: 'DFLOW_GUIDE.PRESET_FRUIT',
     slider: 100,
+    ratio: 2.8,
+    // Damian's "for clarity": a 7 bar limit, a faster pour
     params: {
       infusePressure: 3,
       infuseSeconds: DFLOW_DEFAULT_INFUSE_SECONDS,
       infuseWeight: 2,
-      pourFlow: 2.2,
+      pourFlow: 2.5,
       pourPressure: 7,
     },
   },
   {
     id: 'light_roast',
     label: 'DFLOW_GUIDE.PRESET_LIGHT_ROAST',
-    // Decent: "set Infusion Pressure to 0 and increase Infusion Weight"
+    // Decent: "set Infusion Pressure to 0 and increase Infusion Weight" –
+    // 1.2 bar is the lowest D-Flow allows;
+    // John Buckman: very light roasts drip to ~10 g instead of 4 g
+    ratio: 3,
     params: {
-      infusePressure: 0,
+      infusePressure: 1.2,
       infuseSeconds: DFLOW_DEFAULT_INFUSE_SECONDS,
-      infuseWeight: 6,
+      infuseWeight: 10,
       pourFlow: 2.2,
       pourPressure: 8.5,
     },
@@ -189,6 +208,31 @@ export class DFlow {
       pourFlow: round1(lerp('pourFlow', 0.1)),
       pourPressure: round1(lerp('pourPressure', 0.1)),
     };
+  }
+
+  /**
+   * The brew ratio along the slider (1:2 chocolate … 1:2.8 fruit), one
+   * decimal, between the presets on it.
+   */
+  public static flavourRatio(_slider: number): number {
+    const onSlider = DFLOW_FLAVOUR_PRESETS.filter(
+      (p) => p.slider !== undefined && p.ratio > 0,
+    ).sort((a, b) => a.slider - b.slider);
+    const x = Math.min(100, Math.max(0, _slider));
+    for (let i = 1; i < onSlider.length; i++) {
+      const a = onSlider[i - 1];
+      const b = onSlider[i];
+      if (x <= b.slider) {
+        const f = (x - a.slider) / (b.slider - a.slider);
+        return round1(a.ratio + (b.ratio - a.ratio) * f);
+      }
+    }
+    return onSlider[onSlider.length - 1].ratio;
+  }
+
+  /** The stop weight for a dose and ratio: whole grams. */
+  public static stopWeightFor(_dose: number, _ratio: number): number {
+    return Math.round(_dose * _ratio);
   }
 
   /** Where the current dials sit on the slider (closest match), 0–100. */

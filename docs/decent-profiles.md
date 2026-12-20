@@ -258,9 +258,10 @@ on the shot model's estimate otherwise:
    controlled the same quantity, otherwise from the current (measured or
    modelled) value. The firmware's exact start value is not documented.
 8. **"power" pump mode** steps are shown but not modelled.
-9. **D-Flow soak pressure 0** is allowed (Decent's current dial-in guide
-   recommends it for light roasts); the plugin version we ported (3.1)
-   clamps to 1.2 bar. The fill exit stays ≥ 1.2 bar.
+9. **D-Flow soak pressure** goes down to 1.2 bar, as in the plugin (3.1).
+   Decent's dial-in guide says "set it to 0" for light roasts; the fill is a
+   pressure step at the soak pressure, so 0 would let no water in, and the
+   lowest setting is the closest D-Flow gets.
 10. **D-Flow fill exit.** Like the plugin, the fill exit is recalculated
     from the soak pressure (`p < 2.8 ? p : p/2 + 0.6`, at least 1.2 bar)
     whenever a D-Flow setting changes – so the stock "D-Flow / default"
@@ -538,8 +539,26 @@ D-Flow", "How to dial in Londonium" and "5 profiles for medium roasted
 beans" ("pressure = body, flow = clarity"). The slider interpolates between
 three starting points (chocolate & body / balanced = D-Flow default / fruit
 & clarity); the exact numbers are our interpolation of the ranges in those
-sources, not Decent's. The taste presets leave the stop weight alone (50 g,
-D-Flow's default): the ratio is yours.
+sources, not Decent's.
+
+The taste presets and the slider also set the stop weight, from the dose
+field: about 1:2 for chocolate & body, 1:2.4 balanced, 1:2.8 fruit & clarity
+and 1:3 for the light-roast preset (John Buckman: from about 1:2 for dark
+roasts to 1:2.8–1:3 for very light ones). Fruit & clarity follows Damian's
+"for clarity" – a 7 bar limit and a 2.5 ml/s pour; the light-roast preset
+soaks at the lowest pressure (1.2 bar) until 10 g, John's longer dripping
+for very light roasts (D-Flow's 60 s soak limit may end it first). The
+hints add what Damian and John say about the soak (it wets the whole puck
+before the pressure rises – no doughnut, fewer channels, a more even
+extraction), the soak weight (first drops: clarity; ~4 g: Londinium
+thickness; past 10–12 g it swings back), the 8.5 bar limit (overshoots to
+~8.7–8.9, under the 9 bar where harshness starts), raising the flow (grind
+coarser too), temperature (~94 °C light, ~88 °C dark) and milk (towards
+chocolate & body). Two troubleshooting lines: watery with no pressure –
+finer; muddy – a lower limit or more flow. The D-Flow advice names the
+off-target shots by their style, as John Buckman's D-Flow video does: a
+_traditional flat shot_ (finer than the lever style) and _sweet and
+gentle_ (coarser).
 
 Two more presets are Damian Brakel's own profiles, which D-Flow installs in
 de1app, with their dial values and a note on each:
@@ -562,15 +581,15 @@ slider turns it back into a plain D-Flow.
 Checked against the D-Flow plugin (v3.1,
 [plugin.tcl](https://github.com/Damian-AU/D_Flow_Espresso_Profile/blob/main/plugin.tcl)):
 
-| D-Flow plugin                                                                                                                                                                                                    | Beanconqueror                                                                                                                                                                                                          |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `set_Dflow_default`: Filling 3 bar / 8 ml/s, exit > 1.5 bar or 5 g or 25 s; Infusing 3 bar, 60 s, 100 ml, 4 g; Pouring 1.7 ml/s, limit 8.5 bar (range 0.2), 127 s; stop at 50 g, counted from step 3             | Same (`DFlow.defaultProfile`)                                                                                                                                                                                          |
-| `update_D-Flow`: fill pressure = soak pressure; fill exit = soak pressure below 2.8 bar, else soak/2 + 0.6 (one decimal), at least 1.2 bar; soak pressure / time / volume / weight; pour flow and pressure limit | Same (`DFlow.applyParams`)                                                                                                                                                                                             |
-| Dials: soak pressure 1.2–12 bar, soak time 1–127 s, soak volume up to 127 ml, soak weight 0–500 g (arrows 0.2 g), pour flow 0.1–8 ml/s, pour pressure 1–12 bar, stop weight 0–1000 g                             | Same, except soak pressure may go to 0 (no pressurised soak, as Decent's newer dial-in guide suggests); the fill still exits at ≥ 1.2 bar. The soak-volume dial is not shown (volume is never shown here) but is kept. |
-| Saved as "D-Flow / _name_"                                                                                                                                                                                       | Same                                                                                                                                                                                                                   |
-| Temperatures (fill / pour)                                                                                                                                                                                       | Ignored – Beanconqueror does not control temperature                                                                                                                                                                   |
-| D-Flow / Q and D-Flow / La Pavoni (Damian's profiles, `write_Q_profile`, `write_La_Pavoni_profile`)                                                                                                              | The wizard's Q and La Pavoni presets set the same dials; imported files are recognised by title. Judged by a 6–9 bar peak                                                                                              |
-| Demo graph                                                                                                                                                                                                       | Replaced by the simulated (idealised) shot on your machine                                                                                                                                                             |
+| D-Flow plugin                                                                                                                                                                                                    | Beanconqueror                                                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `set_Dflow_default`: Filling 3 bar / 8 ml/s, exit > 1.5 bar or 5 g or 25 s; Infusing 3 bar, 60 s, 100 ml, 4 g; Pouring 1.7 ml/s, limit 8.5 bar (range 0.2), 127 s; stop at 50 g, counted from step 3             | Same (`DFlow.defaultProfile`)                                                                                             |
+| `update_D-Flow`: fill pressure = soak pressure; fill exit = soak pressure below 2.8 bar, else soak/2 + 0.6 (one decimal), at least 1.2 bar; soak pressure / time / volume / weight; pour flow and pressure limit | Same (`DFlow.applyParams`)                                                                                                |
+| Dials: soak pressure 1.2–12 bar, soak time 1–127 s, soak volume up to 127 ml, soak weight 0–500 g (arrows 0.2 g), pour flow 0.1–8 ml/s, pour pressure 1–12 bar, stop weight 0–1000 g                             | Same. The soak-volume dial is not shown (volume is never shown here) but is kept.                                         |
+| Saved as "D-Flow / _name_"                                                                                                                                                                                       | Same                                                                                                                      |
+| Temperatures (fill / pour)                                                                                                                                                                                       | Ignored – Beanconqueror does not control temperature                                                                      |
+| D-Flow / Q and D-Flow / La Pavoni (Damian's profiles, `write_Q_profile`, `write_La_Pavoni_profile`)                                                                                                              | The wizard's Q and La Pavoni presets set the same dials; imported files are recognised by title. Judged by a 6–9 bar peak |
+| Demo graph                                                                                                                                                                                                       | Replaced by the simulated (idealised) shot on your machine                                                                |
 
 ## Profiles that come with Beanconqueror
 
@@ -635,7 +654,7 @@ and each profile's own notes; each card names its sources.
 
 | Profile                       | What the card aims at                                                                                                                          | What is read after the shot                                                                                                                                                                                                                                                                                                                                                                          |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D-Flow                        | pressure reaches the limit, then eases off as the flow rises to its cap; just under the limit with the flow at its cap is a good, lighter shot | whether the pressure reached the limit (within 1.5 bar: good, lighter body; further under: too coarse), whether it eased off for a fifth of the pour or more, and whether the flow reached its target (pressure sensor and scale); with one sensor, what it can tell                                                                                                                                 |
+| D-Flow                        | pressure reaches the limit, then eases off as the flow rises to its cap; just under the limit with the flow at its cap is a good, lighter shot | whether the pressure reached the limit (within 1.5 bar: good, lighter body; further under: sweet and gentle – grind finer; stuck at the limit with the flow short: a traditional flat shot – grind coarser), whether it eased off for a fifth of the pour or more, and whether the flow reached its target (pressure sensor and scale); with one sensor, what it can tell                            |
 | Adaptive v3                   | ~4 g (±1) dripped before the pressure builds, a peak of 8–9 bar, 25–32 s                                                                       | grams dripped before _Pressurize_; peak pressure (under 7 bar: too coarse)                                                                                                                                                                                                                                                                                                                           |
 | Extractamundo Dos             | 2.5–4 g/s at the end, then the ratio to taste (1:2.2–1:4)                                                                                      | the flow over the last seconds                                                                                                                                                                                                                                                                                                                                                                       |
 | Rao Allongé                   | a peak of 8–9 bar, 1:5, 30–40 s; once close, change the dose by 0.5 g                                                                          | peak pressure, or the time without a pressure sensor                                                                                                                                                                                                                                                                                                                                                 |
