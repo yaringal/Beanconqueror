@@ -5297,11 +5297,11 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     timer.resumeHidden = true;
   }
 
-  /** The finished shot settled: a simulated one stops its timer. */
+  /** The finished shot settled: its timer stops (simulated or real). */
   private decentOnSettled() {
     const timer = this.brewComponent?.timer;
     const session = this.decentSession;
-    if (!timer || !session?.simulate || this.isDetail) {
+    if (!timer || !session || this.isDetail) {
       return;
     }
     // after the session's tick that reported it (pausing runs a tick of its

@@ -633,9 +633,15 @@ function dflowAdvice(_profile: IDecentProfile, s: ShotFacts): string {
       : `Pressure peaked at ${f1(pMax)} bar, below the ${f1(limit)} bar limit – a finer grind adds body.`;
   }
   if (s.hasF) {
-    return flowAvg < target - 0.25
-      ? `The flow averaged ${f1(flowAvg)} g/s, under the ${f1(target)} g/s target – probably too fine (no pressure sensor to confirm).`
-      : `The flow kept up with ${f1(target)} g/s (no pressure sensor to see how close it came to the limit).`;
+    if (flowAvg < target - 0.25) {
+      return `The flow averaged ${f1(flowAvg)} g/s, under the ${f1(target)} g/s target – probably too fine (no pressure sensor to confirm).`;
+    }
+    // by hand the flow can run well ahead of the target (paddle too open,
+    // or a coarse puck): that is not a good shot
+    if (flowAvg > target + 0.5) {
+      return `The flow averaged ${f1(flowAvg)} g/s, well over the ${f1(target)} g/s target – the shot ran fast. Close the paddle more when the flow runs ahead; if it still runs fast with the paddle nearly closed, grind finer.`;
+    }
+    return `The flow averaged ${f1(flowAvg)} g/s, close to the ${f1(target)} g/s target (no pressure sensor to see how close it came to the limit).`;
   }
   return '';
 }

@@ -61,6 +61,25 @@ describe('D-Flow advice', () => {
     expect(advice).toMatch(/eased off to 6\sbar/);
   });
 
+  it('scale only: a pour that runs well over the target flow is not called good', () => {
+    const fast = shot(40, (t) =>
+      t < 25
+        ? { step: 1, flow: 0.2, weight: 2 }
+        : { step: 2, flow: 3.5 + Math.sin(t), weight: (t - 25) * 3.5 },
+    );
+    const advice = decentDialInAdvice(p, fast, { byWeight: true });
+    expect(advice).toContain('well over');
+    expect(advice).not.toContain('close to');
+    const steady = shot(50, (t) =>
+      t < 25
+        ? { step: 1, flow: 0.2, weight: 2 }
+        : { step: 2, flow: 1.7, weight: (t - 25) * 1.7 },
+    );
+    expect(decentDialInAdvice(p, steady, { byWeight: true })).toContain(
+      'close to',
+    );
+  });
+
   it('calls a shot held at the limit a touch fine, even if the flow gets up at the end', () => {
     // the pressure never leaves 8.5 bar; the flow creeps to 1.6 g/s
     const advice = decentDialInAdvice(
