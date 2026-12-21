@@ -20,7 +20,34 @@ import { UIGraphStorage } from './uiGraphStorage.service';
 import { UISettingsStorage } from './uiSettingsStorage';
 
 const SEEDED_KEY = 'beanconqueror_decent_builtin_profiles_seeded';
-const DFLOW_ID = 'dflow-default';
+/**
+ * Retired built-ins that were read-only (never changed by the person): removed
+ * unless a brew uses them.
+ */
+const READ_ONLY_RETIRED_IDS = ['dflow-default'];
+
+/** the three D-Flow built-ins, one per taste preset */
+const DFLOW_BUILT_INS: {
+  id: string;
+  preset: 'chocolate' | 'balanced' | 'fruit';
+  forKey: string;
+}[] = [
+  {
+    id: 'dflow-chocolate',
+    preset: 'chocolate',
+    forKey: 'DECENT_PROFILE.BUILTIN_FOR_DFLOW_CHOCOLATE',
+  },
+  {
+    id: 'dflow-balanced',
+    preset: 'balanced',
+    forKey: 'DECENT_PROFILE.BUILTIN_FOR_DFLOW_BALANCED',
+  },
+  {
+    id: 'dflow-fruit',
+    preset: 'fruit',
+    forKey: 'DECENT_PROFILE.BUILTIN_FOR_DFLOW_FRUIT',
+  },
+];
 /** built-in ids that replace a retired id of the same profile */
 const SUPERSEDES: Record<string, string[]> = {
   'decent-milky-flow': ['buckman-milky'],
@@ -65,18 +92,16 @@ export class DecentBuiltInProfilesService {
 
   private candidates(): ICandidate[] {
     const list: ICandidate[] = [];
-    const dflow = DFlow.defaultProfile();
-    dflow.builtin_id = DFLOW_ID;
-    list.push({
-      id: DFLOW_ID,
-      profile: dflow,
-      name: this.name(
-        dflow.title,
-        'Damian Brakel',
-        'DECENT_PROFILE.BUILTIN_FOR_DFLOW',
-      ),
-      note: this.tr('DECENT_PROFILE.BUILTIN_NOTE_DFLOW'),
-    });
+    for (const d of DFLOW_BUILT_INS) {
+      const dflow = DFlow.presetProfile(d.preset);
+      dflow.builtin_id = d.id;
+      list.push({
+        id: d.id,
+        profile: dflow,
+        name: this.name(dflow.title, 'Damian Brakel', d.forKey),
+        note: this.tr('DECENT_PROFILE.BUILTIN_NOTE_DFLOW'),
+      });
+    }
     for (const entry of BUILT_IN_DECENT_PROFILES) {
       const profile = DecentProfileParser.parseText(entry.tcl);
       if (!profile?.steps?.length) {
@@ -138,7 +163,8 @@ export class DecentBuiltInProfilesService {
       const g = byId.get(id);
       if (
         g &&
-        g.name === g.decent_profile?.title &&
+        (g.name === g.decent_profile?.title ||
+          READ_ONLY_RETIRED_IDS.includes(id)) &&
         !usedUuids.has(g.config.uuid)
       ) {
         try {
@@ -156,13 +182,6 @@ export class DecentBuiltInProfilesService {
         }
       }
     }
-
-    // someone who already made a D-Flow / default does not need a second one
-    const hasOwnDFlowDefault = graphs.some(
-      (g) =>
-        g.decent_profile?.title === 'D-Flow / default' &&
-        !g.decent_profile?.builtin_id,
-    );
 
     let added = 0;
     for (const c of this.candidates()) {
@@ -200,7 +219,7 @@ export class DecentBuiltInProfilesService {
           .some((g) => g.decent_profile?.builtin_id === old),
       );
       // (one deleted before built-ins were read-only comes back)
-      if (keptOld || (c.id === DFLOW_ID && hasOwnDFlowDefault)) {
+      if (keptOld) {
         continue;
       }
       try {

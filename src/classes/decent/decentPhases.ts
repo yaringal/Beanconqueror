@@ -179,6 +179,32 @@ export function decentPhases(
 }
 
 /** What the person aims at during a step, by its phase. */
+/**
+ * The step where the pour starts – the end of pre-infusion, for the brew's
+ * "Bloom time / pre-infusion": the first step after the opening fill that
+ * pumps for the extraction (a flow, or 4 bar or more). Undefined when the
+ * profile opens with no fill (Rao Allongé: no pre-infusion).
+ */
+export function decentPourStartStep(
+  _profile: IDecentProfile,
+  _phases: IDecentPhase[],
+): number | undefined {
+  const first = _phases[0];
+  if (!first || (first.kind !== 'fill' && first.kind !== 'open')) {
+    return undefined;
+  }
+  const after = Math.max(...first.steps) + 1;
+  const steps = _profile.steps || [];
+  for (let i = after; i < steps.length; i++) {
+    const s = steps[i];
+    if (!(s.seconds > 0)) continue;
+    if (s.pump === 'flow' ? s.flow > 0 : s.pressure >= 4) {
+      return i;
+    }
+  }
+  return undefined;
+}
+
 export function decentAims(
   _profile: IDecentProfile,
   _phases: IDecentPhase[],

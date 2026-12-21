@@ -66,8 +66,17 @@ describe('DecentBuiltInProfilesService', () => {
 
   it('adds the profiles that come with Beanconqueror', async () => {
     await service.ensure();
-    // D-Flow / default plus Decent's recommended profiles
-    expect(builtIns().length).toBe(BUILT_IN_DECENT_PROFILES.length + 1);
+    // three D-Flow profiles (chocolate & body, balanced, fruit & clarity)
+    // plus Decent's recommended profiles
+    expect(builtIns().length).toBe(BUILT_IN_DECENT_PROFILES.length + 3);
+    const titles = builtIns().map((g) => g.decent_profile.title);
+    expect(titles).toContain('D-Flow / balanced');
+    expect(titles).not.toContain('D-Flow / default');
+    // balanced: 43 g from 18 g (1:2.4)
+    const balanced = builtIns().find(
+      (g) => g.decent_profile.title === 'D-Flow / balanced',
+    );
+    expect(balanced.decent_profile.target_weight).toBe(43);
   });
 
   it('keeps them as this version has them (read-only)', async () => {

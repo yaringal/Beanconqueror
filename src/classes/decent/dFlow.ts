@@ -88,6 +88,13 @@ export interface IDFlowFlavourPreset {
     Partial<Pick<IDFlowParams, 'infuseSeconds' | 'targetWeight'>>;
 }
 
+/** the built-in D-Flow profiles made from the taste presets */
+export const DFLOW_PRESET_TITLES = {
+  chocolate: 'D-Flow / chocolate & body',
+  balanced: 'D-Flow / balanced',
+  fruit: 'D-Flow / fruit & clarity',
+};
+
 /** D-Flow's maximum soak time (`set_Dflow_default`) */
 const DFLOW_DEFAULT_INFUSE_SECONDS = 60;
 
@@ -228,6 +235,26 @@ export class DFlow {
       }
     }
     return onSlider[onSlider.length - 1].ratio;
+  }
+
+  /**
+   * A D-Flow profile from a taste preset: Damian's default with the preset's
+   * dials, its stop weight from an 18 g dose and the ratio
+   * ("D-Flow / balanced": 43 g).
+   */
+  public static presetProfile(
+    _id: 'chocolate' | 'balanced' | 'fruit',
+    _dose = 18,
+  ): IDecentProfile {
+    const preset = DFLOW_FLAVOUR_PRESETS.find((p) => p.id === _id);
+    const base = DFlow.defaultProfile();
+    const out = DFlow.applyParams(base, {
+      ...DFlow.getParams(base),
+      ...preset.params,
+      targetWeight: DFlow.stopWeightFor(_dose, preset.ratio),
+    });
+    out.title = DFLOW_PRESET_TITLES[_id];
+    return out;
   }
 
   /** The stop weight for a dose and ratio: whole grams. */

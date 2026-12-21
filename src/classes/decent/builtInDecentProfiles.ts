@@ -38,6 +38,8 @@ export interface IBuiltInDecentProfile {
 
 /** Built-in profiles of earlier versions, no longer included. */
 export const RETIRED_BUILT_IN_DECENT_PROFILE_IDS: string[] = [
+  // replaced by D-Flow / chocolate & body, balanced, fruit & clarity
+  'dflow-default',
   'aflow-like-dflow',
   'aflow-medium',
   'aflow-dark',

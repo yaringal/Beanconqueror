@@ -137,12 +137,12 @@ function buildGuide(_profile: IDecentProfile): IDecentDialInGuide | undefined {
           'Soaks the puck until the first drops, then pours at a set flow under a pressure limit – you choose the shot style with the grind.',
         lines: [
           {
-            label: 'Right',
-            text: `pressure reaches ${limit} bar, then eases off as the puck opens up and the flow rises to ${target} g/s – a lever-style shot.`,
-          },
-          {
             label: 'Finer: a flat shot',
             text: `pressure stays at ${limit} bar and the flow never reaches ${target} g/s – a good traditional 9-bar-style shot, not the lever style. Grind coarser for that.`,
+          },
+          {
+            label: 'Right',
+            text: `pressure reaches ${limit} bar, then eases off as the puck opens up and the flow rises to ${target} g/s – a lever-style shot.`,
           },
           {
             label: 'Lighter body',
@@ -158,7 +158,15 @@ function buildGuide(_profile: IDecentProfile): IDecentDialInGuide | undefined {
           },
           {
             label: 'Light roasts',
-            text: 'go for the flow, even at lower pressure; if the pressure won’t rise after the soak, set the infuse pressure to its lowest (1.2 bar) and soak longer. Medium roasts and milk drinks: grind as coarse as you can while the pressure stays near the limit for most of the pour.',
+            text: 'go for the flow, even at lower pressure; if the pressure won’t rise after the soak, set the infuse pressure to its lowest (1.2 bar) and soak longer.',
+          },
+          {
+            label: 'Medium roasts and milk drinks',
+            text: 'grind as coarse as you can while the pressure stays near the limit for most of the pour.',
+          },
+          {
+            label: 'To change the style',
+            text: 'edit the profile: its flavour slider and presets (chocolate & body … fruit & clarity, light roast, Damian’s Q and La Pavoni) set the pressure, flow, soak and stop weight, with a hint on each dial.',
           },
         ],
         taste:

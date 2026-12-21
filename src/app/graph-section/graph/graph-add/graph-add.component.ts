@@ -109,7 +109,8 @@ export class GraphAddComponent {
 
   /** Start from the D-Flow plugin's default profile, no file needed. */
   public createDFlowProfile() {
-    this.setDecentProfile(DFlow.defaultProfile(), true);
+    // a new D-Flow starts from the balanced preset (43 g from 18 g)
+    this.setDecentProfile(DFlow.presetProfile('balanced'), true);
   }
 
   public decentProfileChanged(_profile: IDecentProfile) {

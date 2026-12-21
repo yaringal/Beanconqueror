@@ -193,11 +193,11 @@ describe('Decent hand phases', () => {
       const f = DecentShotModel.applyLimiter(6 / r, 1, 3);
       expect(decentSoftPressure(6, f, soft)).toBeCloseTo(f * r, 6);
     }
-    // the instruction gives the curve
+    // the instruction is short: the pressure and where it starts to ease
     const text = describeDecentStepAction(t, step);
     expect(text).toContain('ACTION_HOLD_SOFT');
-    expect(text).toContain('SOFT_CURVE_FIRST');
-    expect(text).toMatch(/pressure\\?":\\?"4\.8\\?",\\?"flow\\?":\\?"2\\?"/);
+    expect(text).toContain('SOFT_CURVE_START');
+    expect(text).not.toContain('SOFT_CURVE_FIRST');
   });
 
   it('a pressure limit on a flow step is a plain cap', () => {

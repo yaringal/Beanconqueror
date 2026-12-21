@@ -62,12 +62,14 @@ import {
   applyDecentChartLayout,
   applyDecentXRange,
 } from '../../../classes/decent/decentChartLayout';
+import { DecentCrosshair } from '../../../classes/decent/decentCrosshair';
 import {
   playDecentDing,
   playDecentDoneDing,
   unlockDecentAudio,
 } from '../../../classes/decent/decentDing';
 import { normaliseDecentMachine } from '../../../classes/decent/decentMachine';
+import { decentPourStartStep } from '../../../classes/decent/decentPhases';
 import {
   DecentProfileLiveSession,
   IDecentCue,
@@ -3826,6 +3828,8 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** touch the chart: a line with the values at that time */
+  private decentCrosshair: DecentCrosshair = undefined;
   public ngOnDestroy() {
     // We don't deattach the timer subscription in the deattach toscale events, else we couldn't start anymore.
     this.destroy();
@@ -5054,6 +5058,12 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     this.decentGraphUuid = _graph.config.uuid;
     const preparation = this.data?.getPreparation();
     const dose = Number(this.data?.grind_weight);
+    if (!this.decentCrosshair && this.profileDiv?.nativeElement) {
+      this.decentCrosshair = new DecentCrosshair(
+        this.profileDiv.nativeElement,
+        () => this.decentSession,
+      );
+    }
     this.decentSession = new DecentProfileLiveSession(_graph.decent_profile, {
       machine: normaliseDecentMachine(
         preparation?.decent_machine,
@@ -5117,6 +5127,8 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       }
       this.decentSession.destroy();
     }
+    this.decentCrosshair?.destroy();
+    this.decentCrosshair = undefined;
     this.decentSession = undefined;
     this.decentState = undefined;
     this.decentGraphUuid = undefined;
@@ -5239,9 +5251,13 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   private decentOnStepChange(_state: IDecentTrackerState) {
     this.ngZone.run(() => {
       this.decentState = _state;
-      // Pre-infusion ends where the profile starts counting the pour.
-      const pourStart =
-        this.decentSession?.profile.target_volume_count_start || 0;
+      // Pre-infusion ends where the pour starts (after the fill and soak).
+      const pourStart = this.decentSession
+        ? decentPourStartStep(
+            this.decentSession.profile,
+            this.decentSession.phases,
+          )
+        : undefined;
       if (
         _state.started &&
         !_state.finished &&

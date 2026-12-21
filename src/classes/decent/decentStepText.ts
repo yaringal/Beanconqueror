@@ -1,5 +1,4 @@
 import {
-  decentSoftCurvePoints,
   decentSoftFlowLimit,
   IDecentStep,
 } from './decentProfile';
@@ -264,8 +263,9 @@ export function describeDecentStepExits(
 }
 
 /**
- * A soft flow limit as words (decentSoftFlowLimit): "6 bar up to 1 g/s,
- * about 4.8 at 2 g/s, 2.6 at 3 g/s". Empty for any other step.
+ * A soft flow limit as words (decentSoftFlowLimit), short enough to take in
+ * while brewing: "6 bar, less above 1 g/s" (the chart draws the curve).
+ * Empty for any other step.
  */
 export function describeDecentSoftCurve(
   _translate: ITranslate,
@@ -277,19 +277,8 @@ export function describeDecentSoftCurve(
   }
   const t = (key: string, params?: object): string =>
     String(_translate.instant('DECENT_PROFILE.' + key, params));
-  const parts = [
-    t('SOFT_CURVE_START', {
-      pressure: fmt(_step.pressure),
-      flow: fmt(soft.limit),
-    }),
-  ];
-  decentSoftCurvePoints(_step.pressure, soft).forEach((p, i) =>
-    parts.push(
-      t(i === 0 ? 'SOFT_CURVE_FIRST' : 'SOFT_CURVE_POINT', {
-        pressure: fmt(p.pressure),
-        flow: fmt(p.flow),
-      }),
-    ),
-  );
-  return parts.join(', ');
+  return t('SOFT_CURVE_START', {
+    pressure: fmt(_step.pressure),
+    flow: fmt(soft.limit),
+  });
 }
