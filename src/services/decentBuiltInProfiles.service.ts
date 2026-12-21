@@ -134,7 +134,8 @@ export class DecentBuiltInProfilesService {
 
   /** "Rao Allongé · Scott Rao · light roasts, long and fruity" */
   private name(_title: string, _credit: string, _forKey: string): string {
-    return [_title, _credit, this.tr(_forKey)].join(' · ');
+    // "* " marks the profiles that come with Beanconqueror
+    return ['* ' + _title, _credit, this.tr(_forKey)].join(' · ');
   }
 
   private async sync(): Promise<number> {

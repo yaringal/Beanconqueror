@@ -72,6 +72,10 @@ describe('DecentBuiltInProfilesService', () => {
     const titles = builtIns().map((g) => g.decent_profile.title);
     expect(titles).toContain('D-Flow / balanced');
     expect(titles).not.toContain('D-Flow / default');
+    // their names start with "* "
+    for (const g of builtIns()) {
+      expect(g.name.startsWith('* ')).toBeTrue();
+    }
     // balanced: 43 g from 18 g (1:2.4)
     const balanced = builtIns().find(
       (g) => g.decent_profile.title === 'D-Flow / balanced',
