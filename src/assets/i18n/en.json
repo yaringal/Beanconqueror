@@ -2009,7 +2009,7 @@
         "LABEL_LIMIT": "max {{value}}",
         "LABEL_EXIT": "next at {{value}}",
         "FOLLOW_PROFILE": "Follow a profile",
-        "FOLLOW_PROFILE_HINT": "Decent profiles (D-Flow, A-Flow …) or a reference shot",
+        "FOLLOW_PROFILE_HINT": "Decent profiles (D-Flow, Adaptive, Blooming …) or a reference shot",
         "FOLLOWING_PROFILE": "Following: {{name}}",
         "CHANGE_PROFILE": "Change",
         "BUILTIN_NOTE": "Profile by {{credit}}, from {{origin}}: {{source}} – licensed under the GNU GPL v3.0. Comes with Beanconqueror.",
