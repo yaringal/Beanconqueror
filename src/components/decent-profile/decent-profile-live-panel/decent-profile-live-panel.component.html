@@ -178,7 +178,12 @@
   @if (expanded[ph]) {
     <ul class="de1-list">
       @for (s of phaseSteps(ph); track $index) {
-        <li><b>{{ s.name }}</b> – {{ action(s) }} · {{ until(s) }}<span class="raw">DE1: {{ raw(s) }}</span></li>
+        <!-- one step: the phase line above already says it, show only the DE1 line -->
+        @if (phaseSteps(ph).length > 1) {
+          <li><b>{{ s.name }}</b> – {{ action(s) }} · {{ until(s) }}<span class="raw">DE1: {{ raw(s) }}</span></li>
+        } @else {
+          <li class="raw-only"><span class="raw">DE1: {{ raw(s) }}</span></li>
+        }
       }
     </ul>
   }
