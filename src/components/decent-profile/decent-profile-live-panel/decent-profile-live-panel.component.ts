@@ -334,8 +334,40 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
       current: !!this.state?.started && i === this.state.stepIndex,
     }));
   }
+  /** every phase opens to its DE1 steps as programmed */
   public canExpand(_ph: number): boolean {
-    return (this.phases[_ph]?.steps.length ?? 0) > 1;
+    return (this.phases[_ph]?.steps.length ?? 0) > 0;
+  }
+  /**
+   * A DE1 step as the machine runs it, in its own terms (ml/s):
+   * "pressure 3 bar · max 60 s · on at 4 g · 88 °C".
+   */
+  public raw(_s: IDecentStep): string {
+    const n = (v: number) => String(Math.round(v * 10) / 10);
+    const parts: string[] = [];
+    parts.push(
+      (_s.pump === 'pressure'
+        ? `pressure ${n(_s.pressure)} bar`
+        : `flow ${n(_s.flow)} ml/s`) +
+        (_s.transition === 'smooth' ? ' (ramp)' : ''),
+    );
+    if (_s.limiter?.value > 0) {
+      parts.push(
+        _s.pump === 'pressure'
+          ? `flow limit ${n(_s.limiter.value)} ml/s`
+          : `pressure limit ${n(_s.limiter.value)} bar`,
+      );
+    }
+    if (_s.exit) {
+      const unit = _s.exit.type === 'pressure' ? 'bar' : 'ml/s';
+      parts.push(
+        `on when ${_s.exit.type} ${_s.exit.condition} ${n(_s.exit.value)} ${unit}`,
+      );
+    }
+    if (_s.weight > 0) parts.push(`on at ${n(_s.weight)} g`);
+    if (_s.seconds > 0) parts.push(`max ${n(_s.seconds)} s`);
+    if (_s.temperature > 0) parts.push(`${n(_s.temperature)} °C`);
+    return parts.join(' · ');
   }
   public toggleExpand(_ph: number, _ev?: Event) {
     _ev?.stopPropagation();

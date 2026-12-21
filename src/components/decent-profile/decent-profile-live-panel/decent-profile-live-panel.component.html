@@ -178,7 +178,7 @@
   @if (expanded[ph]) {
     <ul class="de1-list">
       @for (s of phaseSteps(ph); track $index) {
-        <li><b>{{ s.name }}</b> – {{ action(s) }} · {{ until(s) }}</li>
+        <li><b>{{ s.name }}</b> – {{ action(s) }} · {{ until(s) }}<span class="raw">DE1: {{ raw(s) }}</span></li>
       }
     </ul>
   }
