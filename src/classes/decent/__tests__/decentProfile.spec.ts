@@ -1,3 +1,4 @@
+import { Graph } from '../../graph/graph';
 import {
   BUILT_IN_DECENT_PROFILES,
   RETIRED_BUILT_IN_DECENT_PROFILE_IDS,
@@ -1148,5 +1149,23 @@ describe('DecentProfileLiveSession', () => {
     expect(session.shotSeconds(now + 400)).toBeCloseTo(end, 1);
     expect(session.displayEnd).toBeLessThan(end + 10);
     session.destroy();
+  });
+});
+
+describe('Graph.newestFirst', () => {
+  it('puts the newest first, same-time entries by name', () => {
+    const g = (name: string, t: number) => {
+      const x = new Graph();
+      x.name = name;
+      x.config.unix_timestamp = t;
+      return x;
+    };
+    const list = [g('b', 5), g('old', 1), g('a', 5), g('new', 9)];
+    expect(list.sort(Graph.newestFirst).map((x) => x.name)).toEqual([
+      'new',
+      'a',
+      'b',
+      'old',
+    ]);
   });
 });

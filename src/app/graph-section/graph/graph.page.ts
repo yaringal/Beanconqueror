@@ -183,7 +183,7 @@ export class GraphPage implements OnInit {
   private __initialize(): void {
     this.graphs = this.uiGraphStorage
       .getAllEntries()
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort(Graph.newestFirst);
 
     this.openGraphs = [];
     this.finishedGraphs = [];

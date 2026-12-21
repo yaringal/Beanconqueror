@@ -232,7 +232,9 @@ export class BrewChooseGraphReferenceComponent implements OnInit {
   }
   private __initializeBrews(): void {
     this.brews = this.uiBrewStorage.getAllEntries();
-    this.graphs = this.uiGraphStorage.getAllEntries();
+    this.graphs = [...this.uiGraphStorage.getAllEntries()].sort(
+      Graph.newestFirst,
+    );
     this.openBrewsView = [];
     this.archiveBrewsView = [];
     this.graphsOpen = [];
