@@ -1930,7 +1930,6 @@
         "PHASE_RAMP_OVER": "{{change}} to {{value}} over about {{seconds}} s",
         "PHASE_LIMIT_BAR": " – don’t exceed {{limit}} bar",
         "PHASE_LIMIT_FLOW": " – don’t exceed {{limit}} g/s",
-        "PHASE_OR_WEIGHT": " oder {{weight}} g in der Tasse",
         "PHASE_UNTIL_GAUGE": "until the gauge passes {{pressure}} bar",
         "PHASE_UNTIL_BAR_OR_TIME": "until {{pressure}} bar or {{seconds}} s",
         "PHASE_DE1_STEPS": "DE1 steps:",

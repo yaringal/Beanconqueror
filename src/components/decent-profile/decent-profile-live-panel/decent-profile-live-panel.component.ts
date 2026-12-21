@@ -550,16 +550,9 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
         cur && ph.steps.includes(this.state.stepIndex)
           ? cur.seconds
           : steps[0].seconds;
-      // the fill also moves on at a weight (D-Flow: 5 g) – the hand
-      // needs that too, not only in the expanded DE1 step
-      const w = steps.filter((s) => s.weight > 0).pop()?.weight;
-      const orWeight = w
-        ? this.tr('DECENT_PROFILE.PHASE_OR_WEIGHT', { weight: fmtT(w) })
-        : '';
       return (
         (ph.kind === 'fill'
-          ? this.tr('DECENT_PROFILE.PHASE_UNTIL_GAUGE', { pressure: fmtT(p) }) +
-            orWeight
+          ? this.tr('DECENT_PROFILE.PHASE_UNTIL_GAUGE', { pressure: fmtT(p) })
           : this.tr('DECENT_PROFILE.PHASE_UNTIL_BAR_OR_TIME', {
               pressure: fmtT(p),
               seconds: Math.round(max),
