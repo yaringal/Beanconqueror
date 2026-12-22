@@ -871,6 +871,80 @@ export class DecentProfileLiveSession {
     this.afterStateChange(t, true);
   }
 
+  /** shot time while a saved shot is replayed (replay()) */
+  private replayT: number = undefined;
+
+  /**
+   * A saved shot (brew details): run its recorded readings through the
+   * profile, so the plan and the exits are drawn as the shot actually ran –
+   * as at the end of the live shot. No cues, no callbacks; the recorded
+   * lines are the brew's own (the replayed live lines are cleared).
+   */
+  public replay(
+    _samples: {
+      t: number;
+      weight?: number;
+      flow?: number;
+      pressure?: number;
+    }[],
+  ) {
+    const samples = (_samples ?? [])
+      .filter((s) => Number.isFinite(s.t) && s.t >= 0)
+      .sort((a, b) => a.t - b.t);
+    if (this.simulate || samples.length < 2) {
+      return;
+    }
+    this.tracker.setSensorAvailability({
+      pressure: samples.some((s) => Number.isFinite(s.pressure)),
+      flow: samples.some((s) => Number.isFinite(s.flow)),
+      weight: samples.some((s) => Number.isFinite(s.weight)),
+    });
+    const options = this.options as IDecentLiveSessionOptions;
+    const saved = {
+      onCue: options.onCue,
+      onFirstDrops: options.onFirstDrops,
+      onSettled: options.onSettled,
+      onStepChange: options.onStepChange,
+      onTracesUpdated: options.onTracesUpdated,
+    };
+    options.onCue = undefined;
+    options.onFirstDrops = undefined;
+    options.onSettled = undefined;
+    options.onStepChange = undefined;
+    options.onTracesUpdated = undefined;
+    try {
+      this.replayT = 0;
+      this.start();
+      this.stopLoop();
+      const step = 0.1;
+      const last = samples[samples.length - 1].t;
+      const end = last + this.afterFinishSeconds() + 1;
+      let i = 0;
+      for (let t = step; t <= end; t = Math.round((t + step) * 1000) / 1000) {
+        this.replayT = t;
+        const latest: { weight?: number; flow?: number; pressure?: number } =
+          {};
+        while (i < samples.length && samples[i].t <= t) {
+          const s = samples[i++];
+          if (Number.isFinite(s.weight)) latest.weight = s.weight;
+          if (Number.isFinite(s.flow)) latest.flow = s.flow;
+          if (Number.isFinite(s.pressure)) latest.pressure = s.pressure;
+        }
+        this.latest = latest;
+        this.tick();
+        if (t > last && this.settledAt !== undefined) {
+          break;
+        }
+      }
+      this.stopLoop();
+      this.clearLive();
+      this.refreshTraces(this.replayT);
+    } finally {
+      this.replayT = undefined;
+      Object.assign(options, saved);
+    }
+  }
+
   public destroy() {
     this.stopLoop();
     clearTimeout(this.highlightTimer);
@@ -1959,6 +2033,9 @@ export class DecentProfileLiveSession {
   }
 
   private elapsed(): number {
+    if (this.replayT !== undefined) {
+      return this.replayT;
+    }
     const t = this.options.getElapsedSeconds();
     return Number.isFinite(t) && t >= 0 ? t : 0;
   }

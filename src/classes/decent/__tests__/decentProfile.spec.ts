@@ -717,6 +717,30 @@ describe('DecentProfileLiveSession', () => {
     session.destroy();
   });
 
+  it('replays a saved shot: exits where it ran, no cues, no live lines', () => {
+    const cues: unknown[] = [];
+    const session = new DecentProfileLiveSession(
+      DFlow.presetProfile('balanced'),
+      {
+        ...BIANCA,
+        getElapsedSeconds: () => 0,
+        onCue: (c) => cues.push(c),
+      },
+    );
+    // a scale-only shot: drops from 8 s, then 1.6 g/s to 43 g
+    const samples = [];
+    for (let t = 0; t <= 40; t = Math.round((t + 0.1) * 10) / 10) {
+      const w = Math.max(0, (t - 8) * 1.6);
+      samples.push({ t, weight: Math.min(w, 44), flow: t > 8 ? 1.6 : 0 });
+    }
+    session.replay(samples);
+    expect(session.tracker.isFinished()).toBeTrue();
+    expect(session.traces.weightExit.y).toContain(4);
+    expect(session.traces.liveWeight.x.length).toBe(0);
+    expect(cues.length).toBe(0);
+    session.destroy();
+  });
+
   it('places labels on the axis as drawn, in pixels', () => {
     const session = new DecentProfileLiveSession(
       builtIn('decent-gentle-sweet'),

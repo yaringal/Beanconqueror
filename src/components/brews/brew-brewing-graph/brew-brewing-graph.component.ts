@@ -5074,13 +5074,15 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
         () => this.decentSession,
       );
     }
+    const recorded = this.isDetail ? this.decentRecordedSamples() : [];
     this.decentSession = new DecentProfileLiveSession(_graph.decent_profile, {
       machine: normaliseDecentMachine(
         preparation?.decent_machine,
         preparation?.type,
       ),
       puck: dose > 0 ? { dose: dose } : {},
-      simulate: this.decentShouldSimulate(),
+      // a saved shot is replayed from its readings, never simulated
+      simulate: recorded.length > 0 ? false : this.decentShouldSimulate(),
       pressureColor: this.traces?.pressureTrace?.line?.color,
       flowColor: this.traces?.realtimeFlowTrace?.line?.color,
       weightColor: this.traces?.weightTrace?.line?.color,
@@ -5115,8 +5117,48 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
         this.decentState = _state;
       },
     );
-    this.updateDecentSensorAvailability();
+    if (recorded.length > 0) {
+      this.decentSession.replay(recorded);
+    } else {
+      this.updateDecentSensorAvailability();
+    }
     this.checkChanges();
+  }
+
+  /** A saved brew's readings (seconds into the shot), for replay(). */
+  private decentRecordedSamples(): {
+    t: number;
+    weight?: number;
+    flow?: number;
+    pressure?: number;
+  }[] {
+    const raw = this.flow_profile_raw;
+    const out: {
+      t: number;
+      weight?: number;
+      flow?: number;
+      pressure?: number;
+    }[] = [];
+    try {
+      for (const w of raw?.weight ?? []) {
+        out.push({ t: Number(w.brew_time), weight: Number(w.actual_weight) });
+      }
+      for (const f of raw?.realtimeFlow ?? []) {
+        out.push({ t: Number(f.brew_time), flow: Number(f.flow_value) });
+      }
+      const isEspresso =
+        this.data?.getPreparation()?.style_type ===
+        PREPARATION_STYLE_TYPE.ESPRESSO;
+      for (const p of isEspresso ? (raw?.pressureFlow ?? []) : []) {
+        out.push({
+          t: Number(p.brew_time),
+          pressure: Number(p.actual_pressure),
+        });
+      }
+    } catch (ex) {
+      return [];
+    }
+    return out.filter((x) => Number.isFinite(x.t));
   }
 
   private clearDecentProfileReference() {
