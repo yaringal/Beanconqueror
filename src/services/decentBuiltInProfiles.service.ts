@@ -6,6 +6,11 @@ import {
   BUILT_IN_DECENT_PROFILES,
   RETIRED_BUILT_IN_DECENT_PROFILE_IDS,
 } from '../classes/decent/builtInDecentProfiles';
+import {
+  DECENT_CALIBRATION_IDS,
+  DecentCalibrationKind,
+  decentCalibrationProfile,
+} from '../classes/decent/decentCalibration';
 import { normaliseDecentMachine } from '../classes/decent/decentMachine';
 import { IDecentProfile } from '../classes/decent/decentProfile';
 import { DecentProfileGraph } from '../classes/decent/decentProfileGraph';
@@ -100,6 +105,22 @@ export class DecentBuiltInProfilesService {
         profile: dflow,
         name: this.name(dflow.title, 'Damian Brakel', d.forKey),
         note: this.tr('DECENT_PROFILE.BUILTIN_NOTE_DFLOW'),
+      });
+    }
+    // calibration runs (decentCalibration): learn the machine and the person
+    for (const kind of ['water', 'blind'] as DecentCalibrationKind[]) {
+      const profile = decentCalibrationProfile(kind);
+      list.push({
+        id: DECENT_CALIBRATION_IDS[kind],
+        profile: profile,
+        name: this.name(
+          profile.title,
+          'Beanconqueror',
+          kind === 'water'
+            ? 'DECENT_PROFILE.BUILTIN_FOR_CALIBRATE_WATER'
+            : 'DECENT_PROFILE.BUILTIN_FOR_CALIBRATE_BLIND',
+        ),
+        note: this.tr('DECENT_PROFILE.BUILTIN_NOTE_CALIBRATE'),
       });
     }
     for (const entry of BUILT_IN_DECENT_PROFILES) {

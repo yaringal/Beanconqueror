@@ -68,9 +68,9 @@ import {
   playDecentDoneDing,
   unlockDecentAudio,
 } from '../../../classes/decent/decentDing';
-import { IDecentStopLearning } from '../../../classes/decent/decentLearning';
 import {
   decentEffectiveMachine,
+  DecentLearnedKey,
   normaliseDecentMachine,
 } from '../../../classes/decent/decentMachine';
 import { decentPourStartStep } from '../../../classes/decent/decentPhases';
@@ -5385,7 +5385,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     if (!timer || !session || this.isDetail) {
       return;
     }
-    this.decentStoreStopLearning(session.learnStop());
+    this.decentLearnFromShot(session);
     // after the session's tick that reported it (pausing runs a tick of its
     // own)
     setTimeout(() => {
@@ -5400,29 +5400,49 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Keep what a real shot's stop said about the person and the machine on
-   * the preparation (the last 8 shots; their median is used once there are
-   * two – decentEffectiveMachine).
+   * Keep what a real shot (or a calibration run) measured about the person
+   * and the machine on the preparation – the last 8 of each; used from the
+   * first (halfway to the setting) – decentEffectiveMachine.
    */
-  private decentStoreStopLearning(_learned: IDecentStopLearning | undefined) {
+  private decentStoreLearning(
+    _values: Partial<Record<DecentLearnedKey, number[]>>,
+  ) {
     const preparation = this.data?.getPreparation();
-    if (!_learned || !preparation || this.isDetail) {
+    const keys = Object.keys(_values ?? {}).filter(
+      (k) => _values[k]?.length,
+    ) as DecentLearnedKey[];
+    if (!keys.length || !preparation || this.isDetail) {
       return;
     }
     const machine = normaliseDecentMachine(
       preparation.decent_machine,
       preparation.type,
     );
-    const keep = (_v: number[] | undefined, _x: number) =>
-      [...(_v ?? []), _x].slice(-8);
-    machine.learnedStops = {
-      delay: keep(machine.learnedStops?.delay, _learned.delay),
-      tau: keep(machine.learnedStops?.tau, _learned.tau),
-    };
+    const learned = { ...(machine.learned ?? {}) };
+    for (const k of keys) {
+      learned[k] = [...(learned[k] ?? []), ..._values[k]].slice(-8);
+    }
+    machine.learned = learned;
     preparation.decent_machine = machine;
     this.uiPreparationStorage.update(preparation).catch((_ex) => {
-      this.uiLog.error('Could not store the learned stop', _ex);
+      this.uiLog.error('Could not store what was learned', _ex);
     });
+  }
+
+  private decentLearnFromShot(_session: DecentProfileLiveSession) {
+    try {
+      if (_session.profile.calibration) {
+        const c = _session.learnCalibration();
+        if (c) this.decentStoreLearning(c);
+        return;
+      }
+      const stop = _session.learnStop();
+      if (stop) {
+        this.decentStoreLearning({ delay: [stop.delay], ventTau: [stop.tau] });
+      }
+    } catch (ex) {
+      this.uiLog.error('Could not learn from the shot', ex);
+    }
   }
 
   /** First drops in the cup: that is the first drip time. */

@@ -185,6 +185,14 @@ export class DecentShotModel {
       : DecentShotModel.VENT_TAU;
   }
 
+  /** How long the flow takes to follow the paddle: learned, else the default. */
+  public static flowLag(_machine: IDecentMachineSettings): number {
+    const learned = (_machine as { learnedFlowLag?: number })?.learnedFlowLag;
+    return Number.isFinite(learned) && learned > 0
+      ? learned
+      : DecentShotModel.FLOW_LAG;
+  }
+
   public static stopLead(_machine: IDecentMachineSettings): number {
     const reaction =
       _machine.control === 'manual' ? Math.max(0, _machine.actuationDelay) : 0;
@@ -453,7 +461,7 @@ export class DecentShotModel {
     const lag =
       _pump === 'pressure' && flow < s.pumpFlow
         ? DecentShotModel.PRESSURE_CUT_LAG
-        : DecentShotModel.FLOW_LAG;
+        : DecentShotModel.flowLag(this.machine);
     flow = s.pumpFlow + (flow - s.pumpFlow) * (1 - Math.exp(-_h / lag));
     // however it is slowing, a pump can't push past its own curve
     flow = Math.min(flow, this.pumpCapacity(s.pressure));

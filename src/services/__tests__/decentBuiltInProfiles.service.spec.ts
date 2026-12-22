@@ -68,7 +68,7 @@ describe('DecentBuiltInProfilesService', () => {
     await service.ensure();
     // three D-Flow profiles (chocolate & body, balanced, fruit & clarity)
     // plus Decent's recommended profiles
-    expect(builtIns().length).toBe(BUILT_IN_DECENT_PROFILES.length + 3);
+    expect(builtIns().length).toBe(BUILT_IN_DECENT_PROFILES.length + 3 + 2); // D-Flow ×3, calibration ×2
     const titles = builtIns().map((g) => g.decent_profile.title);
     expect(titles).toContain('D-Flow / balanced');
     expect(titles).not.toContain('D-Flow / default');

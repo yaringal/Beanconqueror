@@ -75,6 +75,8 @@ export interface IDecentProfile {
   source_format: 'json' | 'tcl';
   /** Set on profiles that come with Beanconqueror (see builtInDecentProfiles). */
   builtin_id?: string;
+  /** a calibration run (decentCalibration), not a coffee profile */
+  calibration?: 'water' | 'blind';
   /**
    * A D-Flow profile set up as one of Damian Brakel's own (the D-Flow
    * wizard's Q or La Pavoni preset): dialled in for a 6–9 bar peak rather

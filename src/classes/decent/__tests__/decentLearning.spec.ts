@@ -1,3 +1,8 @@
+import { decentCalibrationProfile } from '../decentCalibration';
+import {
+  decentCalibrationSteps,
+  decentLearnCalibration,
+} from '../decentLearning';
 import { decentLearnedMedian, decentLearnStop } from '../decentLearning';
 import {
   decentEffectiveMachine,
@@ -65,15 +70,15 @@ describe('decentLearnStop', () => {
 describe('learned stops on the machine', () => {
   const base = normaliseDecentMachine(undefined, undefined);
 
-  it('are used from two shots on, and can be switched off', () => {
+  it('are used from the first shot (halfway), then the median; can be switched off', () => {
     const one = decentEffectiveMachine({
       ...base,
-      learnedStops: { delay: [2], tau: [1.5] },
+      learned: { delay: [2], ventTau: [1.5] },
     });
-    expect(one.actuationDelay).toBe(base.actuationDelay);
+    expect(one.actuationDelay).toBeCloseTo((2 + base.actuationDelay) / 2, 5);
     const two = decentEffectiveMachine({
       ...base,
-      learnedStops: { delay: [1.8, 2.2], tau: [1.4, 1.6] },
+      learned: { delay: [1.8, 2.2], ventTau: [1.4, 1.6] },
     });
     expect(two.actuationDelay).toBeCloseTo(2, 5);
     expect(DecentShotModel.ventTau(two)).toBeCloseTo(1.5, 5);
@@ -84,7 +89,7 @@ describe('learned stops on the machine', () => {
     const off = decentEffectiveMachine({
       ...base,
       useLearned: false,
-      learnedStops: { delay: [1.8, 2.2], tau: [1.4, 1.6] },
+      learned: { delay: [1.8, 2.2], ventTau: [1.4, 1.6] },
     });
     expect(off.actuationDelay).toBe(base.actuationDelay);
   });
@@ -129,6 +134,121 @@ describe('learned stops on the machine', () => {
     expect(l).toBeDefined();
     expect(Math.abs(l.delay - 1)).toBeLessThan(0.3);
     expect(Math.abs(l.tau - 0.9)).toBeLessThan(0.3);
+    session.destroy();
+  });
+});
+
+describe('decentLearnCalibration', () => {
+  // cues at 4 (open), 9 (close), 14 (open), 19 (close); person 0.5 s late;
+  // full flow 9 g/s following with a 0.8 s lag; the cup stops 0.2 s after
+  function waterRun(_delay: number, _lag: number, _flow: number) {
+    const cues = [
+      { at: 4, open: true },
+      { at: 9, open: false },
+      { at: 14, open: true },
+      { at: 19, open: false },
+    ];
+    const samples: { t: number; step: number; weight: number }[] = [];
+    let w = 0;
+    let f = 0;
+    for (let t = 0; t <= 26; t = Math.round((t + 0.1) * 10) / 10) {
+      let target = 0;
+      for (const c of cues) if (t >= c.at + _delay) target = c.open ? _flow : 0;
+      const lag = target > f ? _lag : 0.2;
+      f += (target - f) * (1 - Math.exp(-0.1 / lag));
+      w += f * 0.1;
+      const step = t < 4 ? 0 : t < 9 ? 1 : t < 14 ? 2 : t < 19 ? 3 : 4;
+      samples.push({ t, step, weight: Math.round(w * 10) / 10 });
+    }
+    return samples;
+  }
+
+  it('water: the full flow, its lag and the reaction time', () => {
+    const profile = decentCalibrationProfile('water');
+    const samples = waterRun(0.5, 0.8, 9);
+    const steps = decentCalibrationSteps(profile, samples);
+    expect(steps.map((s) => s.kind)).toEqual([
+      'open',
+      'close',
+      'open',
+      'close',
+    ]);
+    const r = decentLearnCalibration('water', steps, samples, []);
+    expect(r.maxFlow.length).toBe(2);
+    for (const f of r.maxFlow) expect(Math.abs(f - 9)).toBeLessThan(0.6);
+    for (const l of r.flowLag) expect(Math.abs(l - 0.8)).toBeLessThan(0.25);
+    expect(r.delay.length).toBe(4);
+    for (const d of r.delay) expect(Math.abs(d - 0.5)).toBeLessThan(0.3);
+  });
+
+  it('blind basket: the pump pressure and the reaction time', () => {
+    const profile = decentCalibrationProfile('blind');
+    // cues at 4 / 14 / 19 / 29; pressure to 9.5 bar, falling when closed
+    const samples: { t: number; step: number; pressure: number }[] = [];
+    let p = 0;
+    const cues = [
+      { at: 4, open: true },
+      { at: 14, open: false },
+      { at: 19, open: true },
+      { at: 29, open: false },
+    ];
+    for (let t = 0; t <= 36; t = Math.round((t + 0.1) * 10) / 10) {
+      let target = 0;
+      for (const c of cues) if (t >= c.at + 0.6) target = c.open ? 9.5 : 0;
+      p += (target - p) * (1 - Math.exp(-0.1 / (target > p ? 1.2 : 0.5)));
+      const step = t < 4 ? 0 : t < 14 ? 1 : t < 19 ? 2 : t < 29 ? 3 : 4;
+      samples.push({ t, step, pressure: Math.round(p * 10) / 10 });
+    }
+    const r = decentLearnCalibration(
+      'blind',
+      decentCalibrationSteps(profile, samples),
+      [],
+      samples,
+    );
+    expect(r.maxPressure.length).toBe(2);
+    for (const x of r.maxPressure) expect(Math.abs(x - 9.5)).toBeLessThan(0.3);
+    expect(r.delay.length).toBe(4);
+    for (const d of r.delay) expect(Math.abs(d - 0.6)).toBeLessThan(0.4);
+  });
+
+  it('the calibration profile cues only on each change, no warning ding', () => {
+    const p = decentCalibrationProfile('water');
+    expect(p.calibration).toBe('water');
+    expect(p.steps.map((s) => s.flow > 0)).toEqual([
+      false,
+      true,
+      false,
+      true,
+      false,
+    ]);
+  });
+});
+
+describe('calibration run on the brew screen', () => {
+  it('dings on every opening and closing, with no warning ding', () => {
+    let now = 0;
+    const cues: string[] = [];
+    const session = new DecentProfileLiveSession(
+      decentCalibrationProfile('water'),
+      {
+        machine: normaliseDecentMachine(
+          { preset: 'lelit_bianca' } as any,
+          undefined,
+        ),
+        simulate: true,
+        getElapsedSeconds: () => now,
+        onCue: (c) => cues.push(c.kind),
+      },
+    );
+    const internal = session as unknown as { tick: () => void };
+    session.tracker.start(0);
+    for (; now <= 40; now = Math.round((now + 0.1) * 10) / 10) {
+      internal.tick();
+    }
+    expect(session.tracker.isFinished()).toBeTrue();
+    expect(cues.filter((c) => c === 'upcoming').length).toBe(0);
+    // the start, then open, close, open, close
+    expect(cues.filter((c) => c === 'now').length).toBe(5);
     session.destroy();
   });
 });

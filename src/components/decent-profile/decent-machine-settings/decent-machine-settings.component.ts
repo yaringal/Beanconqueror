@@ -1,4 +1,8 @@
 import {
+  DecentLearnedKey,
+  decentEffectiveMachine,
+} from '../../../classes/decent/decentMachine';
+import {
   Component,
   EventEmitter,
   Input,
@@ -88,7 +92,7 @@ export class DecentMachineSettingsComponent implements OnChanges {
 
   public choosePreset(_id: string) {
     const learned = this.value.learnedFillVolume;
-    const stops = this.value.learnedStops;
+    const stops = this.value.learned;
     const useLearned = this.value.useLearned;
     this.value = decentMachineFromPreset(_id);
     // what was learned belongs to this physical machine (and its person) –
@@ -97,7 +101,7 @@ export class DecentMachineSettingsComponent implements OnChanges {
       this.value.learnedFillVolume = learned;
     }
     if (stops) {
-      this.value.learnedStops = stops;
+      this.value.learned = stops;
       this.value.useLearned = useLearned;
     }
     this.emit();
@@ -125,30 +129,27 @@ export class DecentMachineSettingsComponent implements OnChanges {
     this.emit();
   }
 
-  /** What the stops of real shots taught (median of the kept shots). */
-  public learnedStop():
-    | { shots: number; delay: string; tau: string; used: boolean }
-    | undefined {
-    const ls = this.value.learnedStops;
-    const n = ls?.delay?.length ?? 0;
-    if (!n) return undefined;
-    const med = (_v: number[]) => {
-      const v = [..._v].sort((a, b) => a - b);
-      const i = Math.floor(v.length / 2);
-      return v.length % 2 ? v[i] : (v[i - 1] + v[i]) / 2;
+  /** What was measured on this machine, as used (decentEffectiveMachine). */
+  public learnedList(): { key: string; value: string; n: number }[] {
+    const l = this.value.learned;
+    if (!l) return [];
+    const eff = decentEffectiveMachine({ ...this.value, useLearned: true });
+    const rows: { key: string; value: string; n: number }[] = [];
+    const add = (_k: DecentLearnedKey, _v: number, _unit: string) => {
+      const n = l[_k]?.length ?? 0;
+      if (n) rows.push({ key: _k, value: _v.toFixed(1) + ' ' + _unit, n: n });
     };
-    return {
-      shots: n,
-      delay: med(ls.delay).toFixed(1),
-      tau: med(ls.tau).toFixed(1),
-      // used from the second shot on
-      used: n >= 2 && this.value.useLearned !== false,
-    };
+    add('delay', eff.actuationDelay, 's');
+    add('ventTau', eff.learnedVentTau ?? 0, 's');
+    add('flowLag', eff.learnedFlowLag ?? 0, 's');
+    add('maxFlow', eff.maxFlow, 'g/s');
+    add('maxPressure', eff.maxPressure, 'bar');
+    return rows;
   }
 
-  public forgetLearnedStops() {
+  public forgetLearned() {
     const next = { ...this.value };
-    delete next.learnedStops;
+    delete next.learned;
     delete next.useLearned;
     this.value = next;
     this.emit();

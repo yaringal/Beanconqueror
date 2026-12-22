@@ -5,7 +5,13 @@ import {
   decentDialInGuide,
   IDecentDialInGuide,
 } from './decentDialIn';
-import { decentLearnStop, IDecentStopLearning } from './decentLearning';
+import {
+  decentCalibrationSteps,
+  decentLearnCalibration,
+  decentLearnStop,
+  IDecentCalibrationResult,
+  IDecentStopLearning,
+} from './decentLearning';
 import { IDecentMachineSettings } from './decentMachine';
 import {
   decentAims,
@@ -890,7 +896,37 @@ export class DecentProfileLiveSession {
     const pts = this.samples
       .filter((x) => Number.isFinite(x.weight))
       .map((x) => ({ t: x.t, weight: x.weight }));
-    return decentLearnStop(pts, this.finishedAt);
+    return decentLearnStop(pts, this.finishedAt, this.pressureSamples());
+  }
+
+  private pressureSamples() {
+    return this.samples
+      .filter((x) => Number.isFinite(x.pressure))
+      .map((x) => ({ t: x.t, pressure: x.pressure }));
+  }
+
+  /**
+   * A finished calibration run (a real one): each opening and closing of the
+   * paddle as the app cued it, fitted (decentLearnCalibration).
+   */
+  public learnCalibration(): IDecentCalibrationResult | undefined {
+    const kind = this.profile.calibration;
+    if (
+      !kind ||
+      this.simulate ||
+      this.replayT !== undefined ||
+      !this.tracker.isFinished()
+    ) {
+      return undefined;
+    }
+    return decentLearnCalibration(
+      kind,
+      decentCalibrationSteps(this.profile, this.samples),
+      this.samples
+        .filter((x) => Number.isFinite(x.weight))
+        .map((x) => ({ t: x.t, weight: x.weight })),
+      this.pressureSamples(),
+    );
   }
 
   /** shot time while a saved shot is replayed (replay()) */
@@ -1775,6 +1811,10 @@ export class DecentProfileLiveSession {
 
   private maybeCue(_state: IDecentTrackerState) {
     if (!this.isManual || !_state.started || _state.finished) {
+      return;
+    }
+    // a calibration measures the reaction to the ding itself: no warning
+    if (this.profile.calibration) {
       return;
     }
     const np = this.nextPhaseEta(_state);

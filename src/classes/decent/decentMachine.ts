@@ -1,3 +1,5 @@
+import { decentLearnedValue } from './decentLearning';
+
 /**
  * Machine settings used when following a Decent profile on a machine.
  * Stored on the Beanconqueror preparation (the machine), because they are
@@ -40,12 +42,15 @@ export interface IDecentMachineSettings {
   /** Fill volume observed with a pressure sensor (ml), overrides fillVolume. */
   learnedFillVolume?: number;
   /**
-   * Learned at the stop of real shots (decentLearning): the person's delay
-   * from the double ding to the water being shut (s), and the group's
-   * venting time constant after it (s) – the last few shots' values, their
-   * median used. Override actuationDelay / the model's default venting.
+   * Measured on this machine (decentLearning), the last 8 of each:
+   * delay – the person's seconds from a cue to the water changing;
+   * ventTau – how long the cup drips once the water is shut (s);
+   * flowLag – how long the flow takes to follow the paddle (s);
+   * maxFlow – flow with the paddle fully open, no puck (g/s);
+   * maxPressure – the pump's maximum, blind basket (bar).
+   * Used in place of the settings / the model's defaults (decentEffectiveMachine).
    */
-  learnedStops?: { delay: number[]; tau: number[] };
+  learned?: Partial<Record<DecentLearnedKey, number[]>>;
   /** Off: keep the learned values but use the set ones. */
   useLearned?: boolean;
   /**
@@ -353,24 +358,51 @@ export function describeDecentPosition(
  * The machine as a shot runs with it: the person's learned delay in place of
  * the set one, the learned venting (`learnedVentTau`) – unless switched off.
  */
+export type DecentLearnedKey =
+  | 'delay'
+  | 'ventTau'
+  | 'flowLag'
+  | 'maxFlow'
+  | 'maxPressure';
+
 export function decentEffectiveMachine(
   _machine: IDecentMachineSettings,
-): IDecentMachineSettings & { learnedVentTau?: number } {
-  const m: IDecentMachineSettings & { learnedVentTau?: number } = {
-    ..._machine,
-  };
-  if (m.useLearned === false || !m.learnedStops) {
+): IDecentMachineSettings & {
+  learnedVentTau?: number;
+  learnedFlowLag?: number;
+} {
+  const m: IDecentMachineSettings & {
+    learnedVentTau?: number;
+    learnedFlowLag?: number;
+  } = { ..._machine };
+  const l = m.learned;
+  if (m.useLearned === false || !l) {
     return m;
   }
-  const med = (_v: number[]) => {
-    const v = (_v ?? []).filter(Number.isFinite).sort((a, b) => a - b);
-    if (v.length < 2) return undefined; // one shot is not enough
-    const i = Math.floor(v.length / 2);
-    return v.length % 2 ? v[i] : (v[i - 1] + v[i]) / 2;
-  };
-  const delay = med(m.learnedStops.delay);
-  const tau = med(m.learnedStops.tau);
-  if (delay !== undefined) m.actuationDelay = Math.min(4, Math.max(0, delay));
-  if (tau !== undefined) m.learnedVentTau = Math.min(3, Math.max(0.2, tau));
+  const clamp = (v: number, lo: number, hi: number) =>
+    Math.min(hi, Math.max(lo, v));
+  if (l.delay?.length) {
+    m.actuationDelay = clamp(
+      decentLearnedValue(l.delay, m.actuationDelay),
+      0,
+      4,
+    );
+  }
+  if (l.maxFlow?.length) {
+    m.maxFlow = clamp(decentLearnedValue(l.maxFlow, m.maxFlow), 0.5, 30);
+  }
+  if (l.maxPressure?.length) {
+    m.maxPressure = clamp(
+      decentLearnedValue(l.maxPressure, m.maxPressure),
+      1,
+      16,
+    );
+  }
+  if (l.ventTau?.length) {
+    m.learnedVentTau = clamp(decentLearnedValue(l.ventTau, 0.65), 0.2, 3);
+  }
+  if (l.flowLag?.length) {
+    m.learnedFlowLag = clamp(decentLearnedValue(l.flowLag, 1.3), 0.2, 4);
+  }
   return m;
 }
