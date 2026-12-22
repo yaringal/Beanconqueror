@@ -942,6 +942,8 @@ export class DecentProfileLiveSession {
       for (const k of ['livePressure', 'liveFlow', 'liveWeight'] as const) {
         this.traces[k].visible = false;
       }
+      // the time axis as the shot ran, not as first predicted
+      this.chartEnd = undefined;
       this.refreshTraces(this.replayT);
     } finally {
       this.replayT = undefined;
@@ -1694,6 +1696,9 @@ export class DecentProfileLiveSession {
       state.finished !== this.lastFinished;
     this.afterStateChange(t, stepChanged);
     if (settled && !wasSettled) {
+      // the time axis ends with the shot (it only grew while it ran)
+      this.chartEnd = undefined;
+      this.refreshTraces(t);
       this.readAdvice();
       this.options.onSettled?.();
     }

@@ -55,6 +55,8 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
 
   @Input() public chartWidth: number;
   @Input() public chartHeight: number;
+  /** a brew that followed a Decent profile: no per-second smoothed flow */
+  @Input() public hideCalculatedFlow: boolean = false;
 
   @Input() public staticChart: boolean = false;
 
@@ -236,6 +238,9 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
 
       this.graphHelper.fillDataIntoTraces(this.flow_profile_raw, this.traces);
 
+      if (this.hideCalculatedFlow && this.traces.flowPerSecondTrace) {
+        this.traces.flowPerSecondTrace.visible = false;
+      }
       const chartData = [
         this.traces.weightTrace,
         this.traces.flowPerSecondTrace,

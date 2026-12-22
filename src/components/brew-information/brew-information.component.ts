@@ -5,6 +5,7 @@ import {
   ElementRef,
   EventEmitter,
   inject,
+  Injector,
   Input,
   OnChanges,
   OnInit,
@@ -58,6 +59,7 @@ import { BREW_ACTION } from '../../enums/brews/brewAction';
 import { BREW_DISPLAY_IMAGE_TYPE } from '../../enums/brews/brewDisplayImageType';
 import { BREW_FUNCTION_PIPE_ENUM } from '../../enums/brews/brewFunctionPipe';
 import { BREW_QUANTITY_TYPES_ENUM } from '../../enums/brews/brewQuantityTypes';
+import { REFERENCE_GRAPH_TYPE } from '../../enums/brews/referenceGraphType';
 import { PREPARATION_FUNCTION_PIPE_ENUM } from '../../enums/preparations/preparationFunctionPipe';
 import { PREPARATION_STYLE_TYPE } from '../../enums/preparations/preparationStyleTypes';
 import { BeanFunction } from '../../pipes/bean/beanFunction';
@@ -79,6 +81,7 @@ import { UIBrewHelper } from '../../services/uiBrewHelper';
 import { UIBrewStorage } from '../../services/uiBrewStorage';
 import { UIFileHelper } from '../../services/uiFileHelper';
 import { UIGraphHelper } from '../../services/uiGraphHelper';
+import { UIGraphStorage } from '../../services/uiGraphStorage.service';
 import { UIHealthKit } from '../../services/uiHealthKit';
 import { UIHelper } from '../../services/uiHelper';
 import { UIImage } from '../../services/uiImage';
@@ -137,6 +140,22 @@ export class BrewInformationComponent implements OnInit, OnChanges {
   private readonly uiSettingsStorage = inject(UISettingsStorage);
   readonly uiBrewHelper = inject(UIBrewHelper);
   private readonly uiBrewStorage = inject(UIBrewStorage);
+  // looked up when needed (not every host of this card provides it)
+  private readonly injector = inject(Injector);
+
+  /** The brew followed a Decent profile (its chart hides the smoothed flow). */
+  public followedDecentProfile(): boolean {
+    const ref = this.brew?.reference_flow_profile;
+    if (!ref || ref.type !== REFERENCE_GRAPH_TYPE.GRAPH || !ref.uuid) {
+      return false;
+    }
+    try {
+      return !!this.injector.get(UIGraphStorage).getEntryByUUID(ref.uuid)
+        ?.decent_profile?.steps?.length;
+    } catch (ex) {
+      return false;
+    }
+  }
   private readonly uiToast = inject(UIToast);
   private readonly uiAnalytics = inject(UIAnalytics);
   private readonly uiAlert = inject(UIAlert);

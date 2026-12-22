@@ -1051,6 +1051,8 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       // a tap or drag on a Decent chart shows the crosshair: no Plotly zoom
       // box (the grey shading) under the finger
       (layout as any).dragmode = false;
+      // and no Plotly hover label beside it
+      (layout as any).hovermode = false;
     }
     return layout;
   }
@@ -4409,7 +4411,10 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
 
     if (
       prep.style_type === PREPARATION_STYLE_TYPE.ESPRESSO &&
-      flowObj.weight >= this.settings.bluetooth_scale_first_drip_threshold
+      flowObj.weight >= this.settings.bluetooth_scale_first_drip_threshold &&
+      // following a Decent profile: its own first drops (0.5 g) set it – a
+      // 0.1 g knock on the scale is not the first drip
+      !this.decentSession
     ) {
       // If the drip timer is showing, we can set the first drip and not doing a reference to the normal weight.
       if (
@@ -5077,7 +5082,11 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     if (!this.decentCrosshair && this.profileDiv?.nativeElement) {
       this.decentCrosshair = new DecentCrosshair(
         this.profileDiv.nativeElement,
-        () => this.decentSession,
+        // full screen of a saved brew: the time slider's labels instead
+        () =>
+          this.isDetail && this.brewComponent?.maximizeFlowGraphIsShown
+            ? undefined
+            : this.decentSession,
       );
     }
     const recorded = this.isDetail ? this.decentRecordedSamples() : [];
