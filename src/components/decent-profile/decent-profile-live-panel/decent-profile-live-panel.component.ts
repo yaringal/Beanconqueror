@@ -422,6 +422,10 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
       this.state?.started && ph.steps.includes(this.state.stepIndex)
         ? this.profile.steps[this.state.stepIndex]
         : steps[0];
+    // a step that says what to do (calibration, cleaning): that, as written
+    if (cur?.say) {
+      return cur.say;
+    }
     if (ph.kind === 'fill') {
       return this.open(this.phaseOpenFlow(_ph));
     }

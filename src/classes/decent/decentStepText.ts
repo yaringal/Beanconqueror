@@ -119,6 +119,10 @@ export function describeDecentStepAction(
   _translate: ITranslate,
   _step: IDecentStep,
 ): string {
+  // a step that says what to do (calibration, cleaning): that, as written
+  if (_step.say) {
+    return _step.say;
+  }
   const t = (key: string, params?: object): string =>
     String(_translate.instant('DECENT_PROFILE.' + key, params));
   const exit = _step.exit;
@@ -153,10 +157,6 @@ export function describeDecentStepAction(
     _step.transition === 'fast'
   ) {
     return t('ACTION_OPEN_FULLY') + limit;
-  }
-  // a calibration step says itself
-  if (_step.say) {
-    return _step.say;
   }
   // Pause: no water.
   if (

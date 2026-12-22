@@ -15,6 +15,7 @@ import {
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
 import { DecentProfileParser } from '../decentProfileParser';
 import { DecentShotModel } from '../decentShotModel';
+import { describeDecentStepAction } from '../decentStepText';
 import { DFlow } from '../dFlow';
 
 /** a pour at `flow` g/s, the ding at `ding`, shut `delay` s later, venting `tau` */
@@ -348,5 +349,16 @@ describe('calibration chart', () => {
     expect(names).toContain('Weight');
     expect(names.some((n) => /Expected|target/i.test(n ?? ''))).toBeFalse();
     session.destroy();
+  });
+});
+
+describe('calibration step texts', () => {
+  it('say what the step asks, not what its chart flow would mean', () => {
+    const t = { instant: (k: string) => k } as any;
+    const p = decentCalibrationProfile('water');
+    const threeQ = p.steps.find((s) => s.calibrationAt === 0.75);
+    expect(describeDecentStepAction(t, threeQ)).toBe('Paddle to ¾ open');
+    const off = p.steps[p.steps.length - 1];
+    expect(describeDecentStepAction(t, off)).toBe('Lower the lever');
   });
 });
