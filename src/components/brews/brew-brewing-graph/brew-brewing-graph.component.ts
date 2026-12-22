@@ -76,6 +76,7 @@ import {
   IDecentHighlight,
 } from '../../../classes/decent/decentProfileLiveSession';
 import { IDecentTrackerState } from '../../../classes/decent/decentProfileTracker';
+import { decentRecordedSamples } from '../../../classes/decent/decentRecorded';
 import {
   BluetoothScale,
   SCALE_TIMER_COMMAND,
@@ -5164,55 +5165,20 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       flow?: number;
       pressure?: number;
     }[] = [];
-    // "brew_time" is "<second>.<reading in that second>" ("12.15" is the
-    // 15th reading in second 12, not 12.15 s): the time comes from each
-    // reading's clock time instead, from the first reading's second on
-    const clock = (_ts: string): number => {
-      const m = /^(\d+):(\d+):(\d+)(?:\.(\d+))?/.exec(String(_ts ?? ''));
-      if (!m) return NaN;
-      const ms = m[4] ? Number((m[4] + '00').slice(0, 3)) : 0;
-      return (
-        (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000 + ms
-      );
-    };
-    const second = (_bt: string): number =>
-      Math.floor(Number(String(_bt ?? '').split('.')[0]));
     try {
       const isEspresso =
         this.data?.getPreparation()?.style_type ===
         PREPARATION_STYLE_TYPE.ESPRESSO;
-      const series: [
-        any[],
-        (e: any) => Partial<{ weight: number; flow: number; pressure: number }>,
-      ][] = [
-        [raw?.weight ?? [], (e) => ({ weight: Number(e.actual_weight) })],
-        [raw?.realtimeFlow ?? [], (e) => ({ flow: Number(e.flow_value) })],
-        [
-          isEspresso ? (raw?.pressureFlow ?? []) : [],
-          (e) => ({ pressure: Number(e.actual_pressure) }),
-        ],
-      ];
-      // the earliest reading with a clock time anchors all series
-      let t0Clock = Infinity;
-      let t0Second = 0;
-      for (const [list] of series) {
-        const first = list[0];
-        const c = clock(first?.timestamp);
-        if (Number.isFinite(c) && c < t0Clock) {
-          t0Clock = c;
-          t0Second = second(first?.brew_time) || 0;
-        }
-      }
-      for (const [list, read] of series) {
-        for (const e of list) {
-          const c = clock(e?.timestamp);
-          const t =
-            Number.isFinite(c) && Number.isFinite(t0Clock)
-              ? t0Second + (c - t0Clock) / 1000
-              : second(e?.brew_time);
-          out.push({ t, ...read(e) });
-        }
-      }
+      out.push(
+        ...decentRecordedSamples([
+          [raw?.weight ?? [], (e) => ({ weight: Number(e.actual_weight) })],
+          [raw?.realtimeFlow ?? [], (e) => ({ flow: Number(e.flow_value) })],
+          [
+            isEspresso ? (raw?.pressureFlow ?? []) : [],
+            (e) => ({ pressure: Number(e.actual_pressure) }),
+          ],
+        ]),
+      );
     } catch (ex) {
       return [];
     }
