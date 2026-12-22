@@ -5104,6 +5104,19 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     this.clearDecentProfileReference();
     this.decentGraphUuid = _graph.config.uuid;
     this.decentFollowedName = _graph.name;
+    // a calibration or cleaning run uses no coffee: no dose (so none is
+    // taken off the bean's stock)
+    const bev = _graph.decent_profile?.beverage_type;
+    if (
+      !this.isDetail &&
+      !this.isEdit &&
+      this.data &&
+      (_graph.decent_profile?.calibration ||
+        bev === 'calibrate' ||
+        bev === 'cleaning')
+    ) {
+      this.data.grind_weight = 0;
+    }
     this.decentReplayed = false;
     const preparation = this.data?.getPreparation();
     const dose = Number(this.data?.grind_weight);
