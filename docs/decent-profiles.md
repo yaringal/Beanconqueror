@@ -556,8 +556,8 @@ first two, so that on a real shot only the puck is left to work out.
 ### Running a calibration
 
 Calibrations are profiles like any other. In a brew choose **Follow a
-profile** and pick **\* Calibrate · water (no coffee, no portafilter)** or
-**\* Calibrate · blind basket (no coffee)**. Start the timer and on each ding
+profile** and pick **\* Calibrate (flow)** (no coffee, no portafilter) or
+**\* Calibrate (pressure)** (no coffee, blind basket). Start the timer and on each ding
 do what the panel says (open the paddle fully, ½, close it, lift or lower
 the lever) as quickly as you can. **No coffee in either.**
 

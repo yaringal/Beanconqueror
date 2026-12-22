@@ -117,12 +117,12 @@ export function decentCalibrationProfile(
   const p =
     _kind === 'water'
       ? build(
-          'Calibrate · water (no coffee, no portafilter)',
+          'Calibrate (flow)',
           'No coffee and no portafilter: a large cup (300 ml or more) on the scale under the group. Needs the scale. On each ding move the paddle or the lever as asked, as quickly as you can. Measures the flow at each paddle position, how fast the flow follows the paddle, and your reaction time.',
           WATER,
         )
       : build(
-          'Calibrate · blind basket (no coffee)',
+          'Calibrate (pressure)',
           'No coffee: a blind basket in the portafilter. Needs the pressure sensor; run the water calibration first. On each ding move the paddle or the lever as asked, as quickly as you can. Measures the pump pressure, the water and air in the group, and how fast it vents.',
           BLIND,
         );
