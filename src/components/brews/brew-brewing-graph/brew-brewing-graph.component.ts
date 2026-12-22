@@ -5092,7 +5092,9 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
             : this.decentSession,
       );
     }
-    const recorded = this.isDetail ? this.decentRecordedSamples() : [];
+    // a saved shot (details, or editing it) is replayed from its readings
+    const recorded =
+      this.isDetail || this.isEdit ? this.decentRecordedSamples() : [];
     this.decentSession = new DecentProfileLiveSession(_graph.decent_profile, {
       machine: normaliseDecentMachine(
         preparation?.decent_machine,
@@ -5136,7 +5138,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       },
     );
     if (recorded.length > 0) {
-      this.decentSession.replay(recorded);
+      this.decentSession.replay(recorded, !this.isDetail);
     } else {
       this.updateDecentSensorAvailability();
     }

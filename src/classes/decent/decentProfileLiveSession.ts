@@ -887,6 +887,7 @@ export class DecentProfileLiveSession {
       flow?: number;
       pressure?: number;
     }[],
+    _keepLiveLines = false,
   ) {
     const samples = (_samples ?? [])
       .filter((s) => Number.isFinite(s.t) && s.t >= 0)
@@ -939,8 +940,11 @@ export class DecentProfileLiveSession {
       this.stopLoop();
       // the brew draws its own recorded lines: keep these hidden, for the
       // crosshair's readings only
-      for (const k of ['livePressure', 'liveFlow', 'liveWeight'] as const) {
-        this.traces[k].visible = false;
+      // (editing a brew: no recorded lines of its own – keep ours)
+      if (!_keepLiveLines) {
+        for (const k of ['livePressure', 'liveFlow', 'liveWeight'] as const) {
+          this.traces[k].visible = false;
+        }
       }
       // the time axis as the shot ran, not as first predicted
       this.chartEnd = undefined;

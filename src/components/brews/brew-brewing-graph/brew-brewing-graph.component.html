@@ -2,6 +2,13 @@
 
 @if (isDetail && decentSession && decentFollowedName) {
   <div class="decent-followed ion-padding-horizontal">{{ "DECENT_PROFILE.FOLLOWING_PROFILE" | translate: { name: decentFollowedName } }}</div>
+  @if (decentSession.advice) {
+    <div class="decent-advice ion-margin-horizontal">{{ decentSession.advice }}
+      @if (decentSession.dialInGuide?.taste) {
+        <div class="decent-advice-taste">{{ decentSession.dialInGuide.taste }}</div>
+      }
+    </div>
+  }
 }
 
 @if(isDetail === false && settings.bluetooth_scale_espresso_just_one_cup === true && brewComponent.choosenPreparation.style_type === PREPARATION_STYLE_TYPE.ESPRESSO)
