@@ -176,11 +176,13 @@
     }
   }
 
+  /* what comes next: big enough to read at arm's length while brewing */
   .next {
-    padding: 6px 8px;
+    padding: 8px 10px;
     border-radius: 8px;
     background: rgba(128, 128, 128, 0.08);
-    font-size: 13px;
+    font-size: 16px;
+    line-height: 1.35;
     transition: background-color 0.3s ease;
 
     &.cue {
