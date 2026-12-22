@@ -761,12 +761,27 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
     this.annotationGraphHelper.updateSliderLineAndAnnotations(
       graphEl.profileDiv.nativeElement,
       graphEl.lastChartLayout,
-      graphEl.chartData,
+      this.sliderChartData(graphEl),
       graphEl.traces,
       graphEl.traceReferences,
       this.sliderValue,
       this.minTimeMs,
     );
+  }
+
+  /**
+   * The lines the time slider labels: following a Decent profile, only
+   * what was measured (weight, flow, pressure …) – not the profile's
+   * targets, limits, exits and expectations, which the chart already shows.
+   */
+  private sliderChartData(_graphEl: any): any[] {
+    const data: any[] = _graphEl?.chartData ?? [];
+    const session = _graphEl?.decentSession;
+    if (!session?.traces) {
+      return data;
+    }
+    const profileLines = new Set<unknown>(Object.values(session.traces));
+    return data.filter((t) => !profileLines.has(t));
   }
 
   protected readonly BREW_FUNCTION_PIPE_ENUM = BREW_FUNCTION_PIPE_ENUM;
