@@ -393,6 +393,13 @@
               <ion-text>{{brew | brewFunctionPipe: BREW_FUNCTION_PIPE_ENUM.FORMATTED_TOTAL_COFFEE_FIRST_DRIP_TIME }}</ion-text>
             </ion-col>
           }
+          @if (followedGraphName(); as followedName) {
+            <ion-col size='12'>
+              <ion-label class='card-headline'>{{ "DECENT_PROFILE.FOLLOWED" | translate }}</ion-label>
+              <br />
+              <ion-text>{{ followedName }}</ion-text>
+            </ion-col>
+          }
           @if (brew?.water !== '' && (settings | brewFieldVisiblePipe: [settings.visible_list_view_parameters.water,
             preparation?.visible_list_view_parameters.water,
             preparation?.use_custom_parameters])) {

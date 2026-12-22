@@ -254,6 +254,8 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   public decentColors: { pressure?: string; flow?: string; weight?: string } =
     {};
   private decentGraphUuid: string = undefined;
+  /** the followed profile's name (shown on a saved brew) */
+  public decentFollowedName: string = undefined;
   private decentStateSubscription: Subscription = undefined;
 
   public pressureDeviceSubscription: Subscription = undefined;
@@ -5077,6 +5079,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     }
     this.clearDecentProfileReference();
     this.decentGraphUuid = _graph.config.uuid;
+    this.decentFollowedName = _graph.name;
     const preparation = this.data?.getPreparation();
     const dose = Number(this.data?.grind_weight);
     if (!this.decentCrosshair && this.profileDiv?.nativeElement) {

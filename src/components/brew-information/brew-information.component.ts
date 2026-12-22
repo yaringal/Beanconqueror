@@ -143,6 +143,21 @@ export class BrewInformationComponent implements OnInit, OnChanges {
   // looked up when needed (not every host of this card provides it)
   private readonly injector = inject(Injector);
 
+  /** The name of the graph or Decent profile the brew followed, if any. */
+  public followedGraphName(): string {
+    const ref = this.brew?.reference_flow_profile;
+    if (!ref || ref.type !== REFERENCE_GRAPH_TYPE.GRAPH || !ref.uuid) {
+      return '';
+    }
+    try {
+      return (
+        this.injector.get(UIGraphStorage).getEntryByUUID(ref.uuid)?.name ?? ''
+      );
+    } catch (ex) {
+      return '';
+    }
+  }
+
   /** The brew followed a Decent profile (its chart hides the smoothed flow). */
   public followedDecentProfile(): boolean {
     const ref = this.brew?.reference_flow_profile;

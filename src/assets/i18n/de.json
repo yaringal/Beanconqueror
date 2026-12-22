@@ -2039,6 +2039,7 @@
         "LABEL_EXIT": "weiter bei {{value}}",
         "FOLLOW_PROFILE": "Profil folgen",
         "FOLLOW_PROFILE_HINT": "Decent-Profile (D-Flow, Adaptive, Blooming …) oder ein Referenzbezug",
+        "FOLLOWED": "Gefolgtes Profil",
         "FOLLOWING_PROFILE": "Folge: {{name}}",
         "CHANGE_PROFILE": "Ändern",
         "BUILTIN_NOTE": "Profil von {{credit}}, aus {{origin}}: {{source}} – lizenziert unter der GNU GPL v3.0. Wird mit Beanconqueror geliefert.",
