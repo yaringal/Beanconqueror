@@ -154,6 +154,10 @@ export function describeDecentStepAction(
   ) {
     return t('ACTION_OPEN_FULLY') + limit;
   }
+  // a calibration step says itself
+  if (_step.say) {
+    return _step.say;
+  }
   // Pause: no water.
   if (
     (_step.pump === 'flow' && _step.flow <= 0 && _step.transition === 'fast') ||

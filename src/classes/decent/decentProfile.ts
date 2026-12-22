@@ -48,6 +48,10 @@ export interface IDecentStep {
   temperature?: number;
   /** Set when the step uses a pump mode we can not represent (e.g. power). */
   unsupported?: string;
+  /** what to tell the person in place of the action worked out from the step (calibration runs) */
+  say?: string;
+  /** calibration: the paddle position the step asks for (0 closed … 1 fully open), −1 pump off */
+  calibrationAt?: number;
 }
 
 export type DecentProfileFamily = 'D-Flow' | 'A-Flow' | undefined;

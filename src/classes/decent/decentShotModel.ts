@@ -193,6 +193,24 @@ export class DecentShotModel {
       : DecentShotModel.FLOW_LAG;
   }
 
+  /** How long the flow takes to drop as the paddle closes: learned, else as it rises. */
+  public static flowCutLag(_machine: IDecentMachineSettings): number {
+    const learned = (_machine as { learnedFlowCutLag?: number })
+      ?.learnedFlowCutLag;
+    return Number.isFinite(learned) && learned > 0
+      ? learned
+      : DecentShotModel.flowLag(_machine);
+  }
+
+  /** The air trapped in the group (ml at 1 bar): learned (blind basket), else the default. */
+  public get air(): number {
+    const learned = (this.machine as { learnedAirVolume?: number })
+      ?.learnedAirVolume;
+    return Number.isFinite(learned) && learned > 0
+      ? learned
+      : DecentShotModel.AIR_VOLUME;
+  }
+
   public static stopLead(_machine: IDecentMachineSettings): number {
     const reaction =
       _machine.control === 'manual' ? Math.max(0, _machine.actuationDelay) : 0;
@@ -203,14 +221,20 @@ export class DecentShotModel {
   private static readonly MAX_DT = 0.02;
 
   /** Water the group holds above the fill at pressure `_p` (ml). */
-  public static airTakenUp(_p: number): number {
+  public static airTakenUp(
+    _p: number,
+    _air: number = DecentShotModel.AIR_VOLUME,
+  ): number {
     const p = Math.max(0, _p);
-    return (DecentShotModel.AIR_VOLUME * p) / (1 + p);
+    return (_air * p) / (1 + p);
   }
 
   /** Pressure with `_extra` ml beyond the fill (bar). */
-  private static pressureFor(_extra: number): number {
-    const air = DecentShotModel.AIR_VOLUME;
+  private static pressureFor(
+    _extra: number,
+    _air: number = DecentShotModel.AIR_VOLUME,
+  ): number {
+    const air = _air;
     const x = Math.min(Math.max(0, _extra), air * 0.995);
     return x / (air - x);
   }
@@ -391,7 +415,7 @@ export class DecentShotModel {
       s.pressure = Math.max(0, p0 * decay);
       s.volume = Math.min(
         s.volume,
-        this.fillVolume + DecentShotModel.airTakenUp(s.pressure),
+        this.fillVolume + DecentShotModel.airTakenUp(s.pressure, this.air),
       );
       s.pumpFlow = 0;
       if (this.isDripping() && r > 0) {
@@ -458,10 +482,13 @@ export class DecentShotModel {
     flow = Math.min(Math.max(0, flow), this.pumpCapacity(s.pressure));
     this.commandedFlow = flow;
     // the pump gets there with a lag
+    // (slowing on a flow step: the paddle closing – learned separately)
     const lag =
       _pump === 'pressure' && flow < s.pumpFlow
         ? DecentShotModel.PRESSURE_CUT_LAG
-        : DecentShotModel.flowLag(this.machine);
+        : flow < s.pumpFlow
+          ? DecentShotModel.flowCutLag(this.machine)
+          : DecentShotModel.flowLag(this.machine);
     flow = s.pumpFlow + (flow - s.pumpFlow) * (1 - Math.exp(-_h / lag));
     // however it is slowing, a pump can't push past its own curve
     flow = Math.min(flow, this.pumpCapacity(s.pressure));
@@ -469,7 +496,10 @@ export class DecentShotModel {
     s.pumped += flow * _h;
     s.stepPumped += flow * _h;
     s.volume = Math.max(0, s.volume + (flow - puckFlow) * _h);
-    s.pressure = DecentShotModel.pressureFor(s.volume - this.fillVolume);
+    s.pressure = DecentShotModel.pressureFor(
+      s.volume - this.fillVolume,
+      this.air,
+    );
     if (
       !this.pressureObserved &&
       !this.isFilled() &&
@@ -502,7 +532,8 @@ export class DecentShotModel {
       s.pressure = Math.max(0, _m.pressure);
       // the water in the group that this pressure means
       if (s.pressure > 0.05) {
-        s.volume = this.fillVolume + DecentShotModel.airTakenUp(s.pressure);
+        s.volume =
+          this.fillVolume + DecentShotModel.airTakenUp(s.pressure, this.air);
         this.pumpFromReading();
       } else {
         s.volume = Math.min(s.volume, this.fillVolume);
@@ -512,7 +543,7 @@ export class DecentShotModel {
         // the fill is what was pumped before the air began to compress
         this.observedFillVolume = Math.max(
           0,
-          s.pumped - DecentShotModel.airTakenUp(_m.pressure),
+          s.pumped - DecentShotModel.airTakenUp(_m.pressure, this.air),
         );
         s.filledAt = s.t;
       }

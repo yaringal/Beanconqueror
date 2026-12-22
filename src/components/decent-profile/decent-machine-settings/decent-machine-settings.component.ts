@@ -1,8 +1,4 @@
 import {
-  DecentLearnedKey,
-  decentEffectiveMachine,
-} from '../../../classes/decent/decentMachine';
-import {
   Component,
   EventEmitter,
   Input,
@@ -26,8 +22,11 @@ import {
 
 import { TranslatePipe } from '@ngx-translate/core';
 
+import { decentLearnedValue } from '../../../classes/decent/decentLearning';
 import {
   DECENT_MACHINE_USER_PRESETS,
+  decentEffectiveMachine,
+  DecentLearnedKey,
   decentMachineFromPreset,
   IDecentMachineSettings,
   normaliseDecentMachine,
@@ -139,11 +138,22 @@ export class DecentMachineSettingsComponent implements OnChanges {
       const n = l[_k]?.length ?? 0;
       if (n) rows.push({ key: _k, value: _v.toFixed(1) + ' ' + _unit, n: n });
     };
+    const pos = (_at: number) =>
+      eff.positions?.find((p) => p.at === _at)?.flow ?? 0;
+    const med = (_k: DecentLearnedKey) => decentLearnedValue(l[_k], NaN);
     add('delay', eff.actuationDelay, 's');
-    add('ventTau', eff.learnedVentTau ?? 0, 's');
-    add('flowLag', eff.learnedFlowLag ?? 0, 's');
     add('maxFlow', eff.maxFlow, 'g/s');
+    add('pos75', pos(0.75), 'g/s');
+    add('pos50', pos(0.5), 'g/s');
+    add('pos25', pos(0.25), 'g/s');
+    add('minFlow', eff.minFlow, 'g/s');
+    add('flowLag', eff.learnedFlowLag ?? 0, 's');
+    add('flowCutLag', eff.learnedFlowCutLag ?? 0, 's');
     add('maxPressure', eff.maxPressure, 'bar');
+    add('airVolume', eff.learnedAirVolume ?? 0, 'ml');
+    add('deadVolume', med('deadVolume'), 'ml');
+    add('groupVent', med('groupVent'), 's');
+    add('ventTau', eff.learnedVentTau ?? 0, 's');
     return rows;
   }
 

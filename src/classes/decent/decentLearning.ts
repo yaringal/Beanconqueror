@@ -174,46 +174,71 @@ export function decentPressureFallAt(
   return undefined;
 }
 
-/** One opening or closing of the paddle in a calibration run. */
+/** One change in a calibration run: the paddle (or the pump) as cued. */
 export interface IDecentCalibrationStep {
-  /** when the app said so (the step's start) */
+  /** when the app cued it (the step's start) */
   at: number;
-  /** until the next step */
+  /** until the next cue */
   until: number;
-  kind: 'open' | 'close';
+  /** paddle position before / asked for: 0 closed … 1 fully open, −1 pump off */
+  from: number;
+  to: number;
 }
 
-/** What a calibration run measured (each value per opening / closing). */
-export interface IDecentCalibrationResult {
-  delay: number[];
-  flowLag: number[];
-  maxFlow: number[];
-  maxPressure: number[];
-}
+/** What a calibration run measured (each value once per change). */
+export type IDecentCalibrationResult = Partial<
+  Record<
+    | 'delay'
+    | 'flowLag'
+    | 'flowCutLag'
+    | 'maxFlow'
+    | 'minFlow'
+    | 'pos25'
+    | 'pos50'
+    | 'pos75'
+    | 'maxPressure'
+    | 'airVolume'
+    | 'deadVolume'
+    | 'groupVent',
+    number[]
+  >
+>;
+
+const POSITION_KEY: Record<string, keyof IDecentCalibrationResult> = {
+  '0': 'minFlow',
+  '0.25': 'pos25',
+  '0.5': 'pos50',
+  '0.75': 'pos75',
+  '1': 'maxFlow',
+};
 
 /**
- * A calibration run: the paddle opened fully and closed again on cue.
+ * A calibration run: the person moves the paddle / the lever on each cue.
  *
- * Water, no portafilter (scale under the group): each opening fills the cup
- * as W = F·[(t − t1) − τ·(1 − e^−(t−t1)/τ)] from t1 = cue + delay – the
- * flow F with the paddle fully open, the flow's lag τ, the person's delay.
- * Each closing: the flow stops `delay` after its cue.
+ * Water, no portafilter (the scale under the group): each change takes the
+ * cup's flow from F1 to F2 – `delay` after the cue (the person), then
+ * exponentially with a lag τ (the valve and pump):
+ *   W = W0 + F1·(t − cue)                                   until cue + delay
+ *   W = W(cue+delay) + F2·u + (F1 − F2)·τ·(1 − e^(−u/τ))    after, u = t − cue − delay
+ * F2, the flow at the asked position, is the cup's flow at the end of it.
  *
- * Blind basket (pressure sensor): each opening builds pressure to the
- * pump's maximum (the OPV), from `delay` after the cue; a closing that lets
- * the pressure fall gives one more delay.
+ * Blind basket (the pressure sensor; `_known` from the water run): with the
+ * pump on and the paddle fully open the group first fills (no pressure yet:
+ * fill time × full flow = the water it takes), then compresses its trapped
+ * air: P = V/(V − F·u) − 1 bar, up to the pump's maximum; with the pump off
+ * the group vents. A second start (the basket still full) shows the
+ * reaction time directly.
  */
 export function decentLearnCalibration(
   _kind: 'water' | 'blind',
   _steps: IDecentCalibrationStep[],
   _weight: IDecentWeightSample[],
   _pressure: { t: number; pressure: number }[],
+  _known?: { delay: number; maxFlow: number },
 ): IDecentCalibrationResult {
-  const out: IDecentCalibrationResult = {
-    delay: [],
-    flowLag: [],
-    maxFlow: [],
-    maxPressure: [],
+  const out: IDecentCalibrationResult = {};
+  const add = (k: keyof IDecentCalibrationResult, v: number) => {
+    if (Number.isFinite(v)) (out[k] = out[k] ?? []).push(round2(v));
   };
   const w = (_weight ?? [])
     .filter((x) => Number.isFinite(x.t) && Number.isFinite(x.weight))
@@ -221,97 +246,138 @@ export function decentLearnCalibration(
   const p = (_pressure ?? [])
     .filter((x) => Number.isFinite(x.t) && Number.isFinite(x.pressure))
     .sort((a, b) => a.t - b.t);
+  let firstStart = true;
   for (const st of _steps) {
-    if (_kind === 'water' && st.kind === 'open') {
-      const win = w.filter((x) => x.t >= st.at - 0.5 && x.t <= st.until);
-      if (win.length < 15) continue;
-      const w0 = median(
-        w.filter((x) => x.t >= st.at - 1 && x.t <= st.at).map((x) => x.weight),
-      );
-      if (!Number.isFinite(w0)) continue;
-      let best = { d: 0, tau: 1, f: 0, sse: Infinity };
+    if (_kind === 'water') {
+      const pre = w.filter((x) => x.t >= st.at - 1.5 && x.t <= st.at);
+      const end = w.filter((x) => x.t >= st.until - 1.5 && x.t <= st.until);
+      const win = w.filter((x) => x.t >= st.at - 1 && x.t <= st.until);
+      if (pre.length < 5 || end.length < 5 || win.length < 15) continue;
+      const before = line(pre);
+      const f1 = Math.max(0, before.slope);
+      const f2 = Math.max(0, line(end).slope);
+      if (st.to >= 0) add(POSITION_KEY[String(st.to)], f2);
+      if (Math.abs(f2 - f1) < 1) continue; // too small a change to time
+      const w0 = before.at(st.at);
+      let best = { d: 0, tau: 1, sse: Infinity };
       for (let d = 0; d <= 3.0001; d += 0.05) {
-        for (let tau = 0.1; tau <= 4.0001; tau += 0.05) {
-          // F by least squares for this delay and lag
-          let num = 0;
-          let den = 0;
-          const shape = (t: number) => {
-            const u = t - st.at - d;
-            return u <= 0 ? 0 : u - tau * (1 - Math.exp(-u / tau));
-          };
-          for (const x of win) {
-            const g = shape(x.t);
-            num += g * (x.weight - w0);
-            den += g * g;
-          }
-          if (den <= 0) continue;
-          const f = num / den;
-          let sse = 0;
-          for (const x of win) {
-            const e = x.weight - w0 - f * shape(x.t);
-            sse += e * e;
-          }
-          if (sse < best.sse) best = { d, tau, f, sse };
-        }
-      }
-      const rms = Math.sqrt(best.sse / win.length);
-      if (best.f > 0.5 && rms < 1.5) {
-        out.delay.push(round2(best.d));
-        out.flowLag.push(round2(best.tau));
-        out.maxFlow.push(round2(best.f));
-      }
-    } else if (_kind === 'water' && st.kind === 'close') {
-      // the cup stops filling `delay` after the cue: fit the bend
-      const win = w.filter((x) => x.t >= st.at - 1.5 && x.t <= st.until);
-      if (win.length < 15) continue;
-      const before = win.filter((x) => x.t <= st.at);
-      if (before.length < 5) continue;
-      const fit = line(before);
-      if (!(fit.slope > 1)) continue;
-      let best = { d: 0, tau: 0.3, sse: Infinity };
-      for (let d = 0; d <= 3.0001; d += 0.05) {
-        for (let tau = 0.05; tau <= 2.0001; tau += 0.05) {
+        for (let tau = 0.05; tau <= 4.0001; tau += 0.05) {
           let sse = 0;
           for (const x of win) {
             const tc = st.at + d;
+            const u = x.t - tc;
             const m =
               x.t <= tc
-                ? fit.at(x.t)
-                : fit.at(tc) +
-                  fit.slope * tau * (1 - Math.exp(-(x.t - tc) / tau));
-            const e = x.weight - m;
-            sse += e * e;
+                ? w0 + f1 * (x.t - st.at)
+                : w0 +
+                  f1 * d +
+                  f2 * u +
+                  (f1 - f2) * tau * (1 - Math.exp(-u / tau));
+            sse += (x.weight - m) ** 2;
           }
           if (sse < best.sse) best = { d, tau, sse };
         }
       }
-      if (Math.sqrt(best.sse / win.length) < 1.5) {
-        out.delay.push(round2(best.d));
+      if (Math.sqrt(best.sse / win.length) > 1) continue;
+      add('delay', best.d);
+      // the paddle moving (the pump running before and after)
+      if (st.from >= 0 && st.to >= 0) {
+        add(f2 > f1 ? 'flowLag' : 'flowCutLag', best.tau);
       }
-    } else if (_kind === 'blind' && st.kind === 'open') {
-      const win = p.filter((x) => x.t >= st.at - 0.5 && x.t <= st.until);
-      if (win.length < 10) continue;
+    } else if (st.to >= 0 && st.from < 0) {
+      // blind basket, the pump starts
       const p0 = median(
         p
           .filter((x) => x.t >= st.at - 1 && x.t <= st.at)
           .map((x) => x.pressure),
       );
+      const win = p.filter((x) => x.t > st.at && x.t <= st.until);
+      if (win.length < 10 || !Number.isFinite(p0)) continue;
       const plateau = median(
         win.filter((x) => x.t >= st.until - 2).map((x) => x.pressure),
       );
-      if (!Number.isFinite(plateau) || plateau - (p0 || 0) < 3) continue;
-      out.maxPressure.push(round2(plateau));
-      // the pressure starts to rise: 0.5 bar above where it was
-      const rise = win.find((x) => x.t > st.at && x.pressure > (p0 || 0) + 0.5);
-      if (rise) out.delay.push(round2(Math.max(0, rise.t - st.at)));
-    } else if (_kind === 'blind' && st.kind === 'close') {
-      const fall = decentPressureFallAt(p, st.at);
-      if (fall !== undefined && fall <= st.until) {
-        out.delay.push(round2(Math.max(0, fall - st.at)));
+      if (!(plateau - p0 > 3)) continue;
+      add('maxPressure', plateau);
+      // only the first start, fully open, with the water run's numbers: the
+      // group is empty; later the basket is still full (and the flow at ½
+      // open against pressure is not known)
+      if (!firstStart) continue;
+      firstStart = false;
+      if (st.to !== 1 || !_known || !(_known.maxFlow > 0)) continue;
+      const q = _known.maxFlow;
+      const start = st.at + Math.max(0, _known.delay);
+      const rise = win.filter((x) => x.pressure < 0.95 * plateau);
+      if (rise.length < 6) continue;
+      // fit the water it takes before pressure builds, and the air it then
+      // compresses: P = V/(V − x) − 1 bar for x ml beyond the fill
+      let best = { fill: 0, v: 10, sse: Infinity };
+      for (let fill = 0; fill <= 80.0001; fill += 0.5) {
+        for (let v = 1; v <= 80.0001; v += 0.5) {
+          let sse = 0;
+          for (const x of rise) {
+            const extra = q * Math.max(0, x.t - start) - fill;
+            const m =
+              extra <= 0
+                ? 0
+                : extra >= v * 0.99
+                  ? plateau
+                  : Math.min(plateau, v / (v - extra) - 1);
+            sse += (x.pressure - p0 - m) ** 2;
+          }
+          if (sse < best.sse) best = { fill, v, sse };
+        }
       }
+      if (Math.sqrt(best.sse / rise.length) < 0.8) {
+        add('deadVolume', best.fill);
+        add('airVolume', best.v);
+      }
+    } else if (st.to < 0 && st.from >= 0) {
+      // blind basket, the pump stops: the group vents
+      const fall = decentPressureFallAt(p, st.at);
+      if (fall === undefined || fall > st.until) continue;
+      add('delay', fall - st.at);
+      const p0 = median(
+        p
+          .filter((x) => x.t >= st.at - 1 && x.t <= st.at)
+          .map((x) => x.pressure),
+      );
+      const low = p.find((x) => x.t > fall && x.pressure < 0.37 * p0);
+      // from 85% to 37% of an exponential: 0.83 time constants
+      if (low && low.t <= st.until) add('groupVent', (low.t - fall) / 0.83);
     }
   }
   return out;
+}
+
+/**
+ * A calibration run's changes from its recorded readings: each step's start
+ * (when the app cued it) until the next one, the last until the readings
+ * end; with the paddle position before and after (`calibrationAt`).
+ */
+export function decentCalibrationSteps(
+  _profile: { steps: { calibrationAt?: number }[] },
+  _samples: { t: number; step: number }[],
+): IDecentCalibrationStep[] {
+  const steps: IDecentCalibrationStep[] = [];
+  let last = -1;
+  for (const x of _samples ?? []) {
+    if (x.step === last || x.step < 0) continue;
+    if (steps.length) steps[steps.length - 1].until = x.t;
+    const from = _profile.steps[last]?.calibrationAt;
+    const to = _profile.steps[x.step]?.calibrationAt;
+    last = x.step;
+    if (x.step > 0 && Number.isFinite(to) && Number.isFinite(from)) {
+      steps.push({ at: x.t, until: x.t, from: from, to: to });
+    }
+  }
+  const end = _samples?.[_samples.length - 1]?.t;
+  if (steps.length && Number.isFinite(end)) {
+    steps[steps.length - 1].until = Math.max(
+      steps[steps.length - 1].until,
+      end,
+    );
+  }
+  return steps;
 }
 
 /**
@@ -336,34 +402,4 @@ function median(_v: number[]): number {
   if (!v.length) return NaN;
   const i = Math.floor(v.length / 2);
   return v.length % 2 ? v[i] : (v[i - 1] + v[i]) / 2;
-}
-
-/**
- * A calibration run's openings and closings from its recorded readings:
- * each step's start (when the app cued it) until the next one; the last
- * until the readings end. The first step (getting ready) is not one.
- */
-export function decentCalibrationSteps(
-  _profile: { steps: { flow: number }[] },
-  _samples: { t: number; step: number }[],
-): IDecentCalibrationStep[] {
-  const steps: IDecentCalibrationStep[] = [];
-  let last = -1;
-  for (const x of _samples ?? []) {
-    if (x.step === last || x.step < 0) continue;
-    if (steps.length) steps[steps.length - 1].until = x.t;
-    last = x.step;
-    const s = _profile.steps[x.step];
-    if (x.step > 0 && s) {
-      steps.push({ at: x.t, until: x.t, kind: s.flow > 0 ? 'open' : 'close' });
-    }
-  }
-  const end = _samples?.[_samples.length - 1]?.t;
-  if (steps.length && Number.isFinite(end)) {
-    steps[steps.length - 1].until = Math.max(
-      steps[steps.length - 1].until,
-      end,
-    );
-  }
-  return steps;
 }

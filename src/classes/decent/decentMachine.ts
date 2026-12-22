@@ -362,19 +362,29 @@ export type DecentLearnedKey =
   | 'delay'
   | 'ventTau'
   | 'flowLag'
+  | 'flowCutLag'
   | 'maxFlow'
-  | 'maxPressure';
+  | 'minFlow'
+  | 'pos25'
+  | 'pos50'
+  | 'pos75'
+  | 'maxPressure'
+  | 'airVolume'
+  | 'deadVolume'
+  | 'groupVent';
+
+/** The machine with what was learned that has no setting of its own. */
+export type IDecentEffectiveMachine = IDecentMachineSettings & {
+  learnedVentTau?: number;
+  learnedFlowLag?: number;
+  learnedFlowCutLag?: number;
+  learnedAirVolume?: number;
+};
 
 export function decentEffectiveMachine(
   _machine: IDecentMachineSettings,
-): IDecentMachineSettings & {
-  learnedVentTau?: number;
-  learnedFlowLag?: number;
-} {
-  const m: IDecentMachineSettings & {
-    learnedVentTau?: number;
-    learnedFlowLag?: number;
-  } = { ..._machine };
+): IDecentEffectiveMachine {
+  const m: IDecentEffectiveMachine = { ..._machine };
   const l = m.learned;
   if (m.useLearned === false || !l) {
     return m;
@@ -403,6 +413,31 @@ export function decentEffectiveMachine(
   }
   if (l.flowLag?.length) {
     m.learnedFlowLag = clamp(decentLearnedValue(l.flowLag, 1.3), 0.2, 4);
+  }
+  if (l.flowCutLag?.length) {
+    m.learnedFlowCutLag = clamp(decentLearnedValue(l.flowCutLag, 1.3), 0.05, 4);
+  }
+  if (l.minFlow?.length) {
+    m.minFlow = clamp(decentLearnedValue(l.minFlow, m.minFlow), 0, m.maxFlow);
+  }
+  if (l.airVolume?.length) {
+    m.learnedAirVolume = clamp(decentLearnedValue(l.airVolume, 10), 1, 80);
+  }
+  // the paddle positions: measured flows (closed / fully open as above)
+  if (m.positions?.length) {
+    const at: Record<string, DecentLearnedKey> = {
+      '0.25': 'pos25',
+      '0.5': 'pos50',
+      '0.75': 'pos75',
+    };
+    m.positions = m.positions.map((p) => {
+      if (p.at <= 0) return { ...p, flow: m.minFlow };
+      if (p.at >= 1) return { ...p, flow: m.maxFlow };
+      const k = at[String(p.at)];
+      return k && l[k]?.length
+        ? { ...p, flow: clamp(decentLearnedValue(l[k], p.flow), 0, m.maxFlow) }
+        : p;
+    });
   }
   return m;
 }

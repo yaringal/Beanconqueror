@@ -537,6 +537,41 @@ valve and puck responding take longer, so 1 s is a starting point to adjust.
 Machines differ (pump setting, gicleur, paddle calibration), so measuring
 your own fully-open flow is worth the 20 seconds.
 
+## Learning the machine and you (decent-learning branch)
+
+The shot model has three kinds of unknowns. The aim is to measure the
+first two, so that on a real shot only the puck is left to work out.
+
+| Kind | What | Measured by |
+|---|---|---|
+| You | reaction time from a ding to the paddle / lever moving | water calibration (6 changes), every real shot's stop |
+| Machine | flow at each paddle position (closed, ¼, ½, ¾, fully open) | water calibration |
+| Machine | how fast the flow follows the paddle opening / closing | water calibration |
+| Machine | pump pressure (OPV) | blind basket calibration |
+| Machine | water the group takes before pressure builds, air trapped in it | blind basket calibration (after the water one) |
+| Machine | how fast the group vents when the pump stops | blind basket calibration |
+| Machine + puck | how long the cup drips after the water is shut | every real shot's stop (weight; the pressure sensor times the shut-off) |
+| Puck | resistance, wetting, erosion | worked out live on each shot |
+
+### Running a calibration
+
+Calibrations are profiles like any other. In a brew choose **Follow a
+profile** and pick **\* Calibrate · water (no coffee, no portafilter)** or
+**\* Calibrate · blind basket (no coffee)**. Start the timer and on each ding
+do what the panel says (open the paddle fully, ½, close it, lift or lower
+the lever) as quickly as you can. **No coffee in either.**
+
+- **Water** needs the scale: no portafilter, a large cup (300 ml or more) on
+  the scale under the group.
+- **Blind basket** needs the pressure sensor (on the group head), and uses
+  the water run's flow and reaction time – run the water one first.
+
+Without the sensor a calibration doesn't start. The run is saved as a brew
+(delete it if you like); what it measured is kept with the preparation's
+machine settings (**Learned on this machine**), with a switch to stop using
+it and **Forget**. A measured value is used straight away – halfway to the
+setting after one measurement, the median of the last 8 from two on.
+
 ## D-Flow guidance
 
 The dial hints, flavour slider and troubleshooting are based on the D-Flow

@@ -58,6 +58,7 @@ import {
   IBrewWeightFlow,
 } from '../../../classes/brew/brewFlow';
 import { ReferenceGraph } from '../../../classes/brew/referenceGraph';
+import { DECENT_CALIBRATION_NEEDS } from '../../../classes/decent/decentCalibration';
 import {
   applyDecentChartLayout,
   applyDecentXRange,
@@ -2479,6 +2480,22 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       // still inside the start tap: later (after the scale's tare and the
       // command delays) the browser may no longer let audio start
       unlockDecentAudio();
+      // a calibration run measures with its sensor: without it, don't run
+      const missing = this.decentCalibrationMissingSensor();
+      if (missing) {
+        setTimeout(() => this.brewComponent?.timer?.resetWithoutEmit(), 0);
+        this.uiAlert
+          .showMessage(
+            missing === 'scale'
+              ? 'DECENT_PROFILE.CALIBRATE_NEEDS_SCALE'
+              : 'DECENT_PROFILE.CALIBRATE_NEEDS_PRESSURE',
+            undefined,
+            undefined,
+            true,
+          )
+          .catch(() => {});
+        return;
+      }
     }
     if (this.brewComponent.timer.isTimerRunning()) {
       //Maybe we got temperature threshold, bar threshold, and weight threshold, it could be three triggers. so we ignore that one
@@ -5404,9 +5421,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
    * and the machine on the preparation – the last 8 of each; used from the
    * first (halfway to the setting) – decentEffectiveMachine.
    */
-  private decentStoreLearning(
-    _values: Partial<Record<DecentLearnedKey, number[]>>,
-  ) {
+  private decentStoreLearning(_values: Partial<Record<string, number[]>>) {
     const preparation = this.data?.getPreparation();
     const keys = Object.keys(_values ?? {}).filter(
       (k) => _values[k]?.length,
@@ -5427,6 +5442,18 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     this.uiPreparationStorage.update(preparation).catch((_ex) => {
       this.uiLog.error('Could not store what was learned', _ex);
     });
+  }
+
+  /** A calibration run whose sensor isn't connected: which one. */
+  private decentCalibrationMissingSensor(): 'scale' | 'pressure' | undefined {
+    const kind = this.decentSession?.profile?.calibration;
+    if (!kind) return undefined;
+    const need = DECENT_CALIBRATION_NEEDS[kind];
+    if (need === 'scale' && !this.smartScaleConnected()) return 'scale';
+    if (need === 'pressure' && !this.pressureDeviceConnected()) {
+      return 'pressure';
+    }
+    return undefined;
   }
 
   private decentLearnFromShot(_session: DecentProfileLiveSession) {

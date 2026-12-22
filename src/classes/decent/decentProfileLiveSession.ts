@@ -926,6 +926,8 @@ export class DecentProfileLiveSession {
         .filter((x) => Number.isFinite(x.weight))
         .map((x) => ({ t: x.t, weight: x.weight })),
       this.pressureSamples(),
+      // the water run's flow and reaction time, for the blind basket's fill
+      { delay: this.machine.actuationDelay, maxFlow: this.machine.maxFlow },
     );
   }
 
