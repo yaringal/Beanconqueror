@@ -904,6 +904,12 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       }
 
       this.chartData.push(this.traces.weightTrace);
+      if (this.decentSession && this.traces.flowPerSecondTrace) {
+        // following a Decent profile: no per-second "smoothed" flow (it
+        // drops to 0 on seconds it does not trust); the realtime flow and
+        // the profile's own lines say more
+        this.traces.flowPerSecondTrace.visible = false;
+      }
       this.chartData.push(this.traces.flowPerSecondTrace);
       this.chartData.push(this.traces.realtimeFlowTrace);
 

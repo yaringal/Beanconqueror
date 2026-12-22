@@ -738,6 +738,9 @@ describe('DecentProfileLiveSession', () => {
     expect(session.traces.weightExit.y).toContain(4);
     expect(session.traces.liveWeight.x.length).toBe(0);
     expect(cues.length).toBe(0);
+    // every step that ran is labelled, at its start
+    const texts = session.traces.labelWeight?.text ?? [];
+    expect(texts.join(' ')).toContain('next at 4');
     session.destroy();
   });
 

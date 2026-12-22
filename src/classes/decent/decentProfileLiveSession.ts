@@ -1284,6 +1284,13 @@ export class DecentProfileLiveSession {
           : this.profile.steps.findIndex((s) => s.seconds > 0),
       );
     }
+    // the finished shot (also a replayed one): every step that ran, to
+    // look back at
+    if (this.tracker.isFinished() && this.tracker.isStarted()) {
+      for (const x of this.samples) {
+        if (x.step >= 0) steps.add(x.step);
+      }
+    }
     if (this.highlightReq?.step !== undefined) {
       steps.add(this.highlightReq.step);
     }
@@ -1374,7 +1381,10 @@ export class DecentProfileLiveSession {
       // share of the chart width to the right. The value is read there too
       // (a ramp's value now, not where it ends), so it agrees with the
       // readout and sits the same height above its ring for every target.
-      const end = Math.max(pts[0].t, _now);
+      // the finished shot: at the start of each step (not all at the end)
+      const end = this.tracker.isFinished()
+        ? pts[0].t
+        : Math.max(pts[0].t, _now);
       const at = end;
       const p = valueAt(pts, 'pressure', at) ?? lastOf(pts, 'pressure');
       const f = valueAt(pts, 'flow', at) ?? lastOf(pts, 'flow');
