@@ -1009,13 +1009,17 @@ export class DecentProfileLiveSession {
         : (smoothed.finishAt ?? now);
     // once finished: up to the last measured sample (the lines go on after
     // the ding until the last drops are in)
-    const lastLive = this.traces.livePressure.x.length
-      ? (this.traces.livePressure.x[
-          this.traces.livePressure.x.length - 1
-        ].getTime() -
-          dayStart) /
-        1000
-      : 0;
+    // (any measured line: a scale-only shot has no pressure line)
+    let lastLive = 0;
+    for (const k of ['livePressure', 'liveFlow', 'liveWeight'] as const) {
+      const xs = this.traces[k].x;
+      if (xs.length) {
+        lastLive = Math.max(
+          lastLive,
+          (xs[xs.length - 1].getTime() - dayStart) / 1000,
+        );
+      }
+    }
     this.displayEnd = Math.max(end, now, finished ? lastLive : 0);
     // the chart's time axis: during a shot it only grows – the prediction
     // wobbles from tick to tick, and the axis should not – and at the
@@ -1699,6 +1703,7 @@ export class DecentProfileLiveSession {
       // the time axis ends with the shot (it only grew while it ran)
       this.chartEnd = undefined;
       this.refreshTraces(t);
+      this.options.onTracesUpdated?.();
       this.readAdvice();
       this.options.onSettled?.();
     }

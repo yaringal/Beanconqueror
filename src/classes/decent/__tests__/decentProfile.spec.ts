@@ -740,6 +740,10 @@ describe('DecentProfileLiveSession', () => {
     expect(session.traces.liveWeight.x.length).toBeGreaterThan(0);
     expect(session.traces.liveWeight.visible).toBeFalse();
     expect(cues.length).toBe(0);
+    // the axis ends with the shot as it ran (stop ~35 s, settled after),
+    // not the first prediction
+    expect(session.xEnd).toBeGreaterThanOrEqual(35);
+    expect(session.xEnd).toBeLessThan(46);
     // every step that ran is labelled, at its start
     const texts = session.traces.labelWeight?.text ?? [];
     expect(texts.join(' ')).toContain('next at 4');
