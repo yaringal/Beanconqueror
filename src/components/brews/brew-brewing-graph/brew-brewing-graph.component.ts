@@ -1041,6 +1041,11 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       this.traceReferences,
     );
 
+    if (this.decentSession) {
+      // a tap or drag on a Decent chart shows the crosshair: no Plotly zoom
+      // box (the grey shading) under the finger
+      (layout as any).dragmode = false;
+    }
     return layout;
   }
 
