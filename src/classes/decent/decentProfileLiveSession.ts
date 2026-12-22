@@ -1804,8 +1804,27 @@ export class DecentProfileLiveSession {
     // the exits of the current phase and the next one – by phase, not by
     // step: a short first step (Extractamundo's 2 s "preinfusion start")
     // must not hide the next phase's exit
-    const lastPhase =
-      spans.length > 0 ? this.phaseOfStep[spans[0].step] + 1 : -1;
+    let lastPhase = spans.length > 0 ? this.phaseOfStep[spans[0].step] + 1 : -1;
+    // the finished shot: every step's exits over the time it actually ran,
+    // to look back at (during the shot only what is next, to focus)
+    if (this.tracker.isFinished() && started) {
+      spans.length = 0;
+      for (const x of this.samples) {
+        const last = spans[spans.length - 1];
+        if (x.t > (this.finishedAt ?? Infinity) || x.step < 0) {
+          continue;
+        }
+        if (last && last.step === x.step) {
+          last.to = x.t;
+        } else {
+          spans.push({ step: x.step, from: last ? last.to : x.t, to: x.t });
+        }
+      }
+      if (this.finishedAt !== undefined && spans.length) {
+        spans[spans.length - 1].to = this.finishedAt;
+      }
+      lastPhase = Infinity;
+    }
     for (const s of spans) {
       if (this.phaseOfStep[s.step] > lastPhase) {
         break;

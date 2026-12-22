@@ -685,6 +685,38 @@ describe('DecentProfileLiveSession', () => {
     session.destroy();
   });
 
+  it('draws every exit over the finished shot, only the next ones during it', () => {
+    let now = 0;
+    const session = new DecentProfileLiveSession(
+      DFlow.presetProfile('balanced'),
+      { ...BIANCA, simulate: true, getElapsedSeconds: () => now },
+    );
+    const internal = session as unknown as { tick: () => void };
+    session.tracker.start(0);
+    let soakShownLate = false;
+    for (
+      ;
+      now <= 90 && !session.tracker.isFinished();
+      now = Math.round((now + 0.25) * 100) / 100
+    ) {
+      internal.tick();
+      // in the pour the soak's 4 g exit is past: not drawn
+      if (
+        session.tracker.getState().stepIndex === 2 &&
+        !session.tracker.isFinished() &&
+        now > 40
+      ) {
+        soakShownLate =
+          soakShownLate || session.traces.weightExit.y.includes(4);
+      }
+    }
+    expect(session.tracker.isFinished()).toBeTrue();
+    expect(soakShownLate).toBeFalse();
+    // finished: the soak's exit is back, where it ran
+    expect(session.traces.weightExit.y).toContain(4);
+    session.destroy();
+  });
+
   it('places labels on the axis as drawn, in pixels', () => {
     const session = new DecentProfileLiveSession(
       builtIn('decent-gentle-sweet'),
