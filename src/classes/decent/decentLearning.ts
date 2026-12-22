@@ -199,7 +199,8 @@ export type IDecentCalibrationResult = Partial<
     | 'maxPressure'
     | 'airVolume'
     | 'deadVolume'
-    | 'groupVent',
+    | 'groupVent'
+    | 'skipped',
     number[]
   >
 >;
@@ -278,7 +279,10 @@ export function decentLearnCalibration(
           if (sse < best.sse) best = { d, tau, sse };
         }
       }
-      if (Math.sqrt(best.sse / win.length) > 1) continue;
+      if (Math.sqrt(best.sse / win.length) > 1) {
+        add('skipped', 1); // the curve doesn't fit this change
+        continue;
+      }
       add('delay', best.d);
       // the paddle moving (the pump running before and after)
       if (st.from >= 0 && st.to >= 0) {
@@ -330,6 +334,8 @@ export function decentLearnCalibration(
       if (Math.sqrt(best.sse / rise.length) < 0.8) {
         add('deadVolume', best.fill);
         add('airVolume', best.v);
+      } else {
+        add('skipped', 1);
       }
     } else if (st.to < 0 && st.from >= 0) {
       // blind basket, the pump stops: the group vents
@@ -402,4 +408,58 @@ function median(_v: number[]): number {
   if (!v.length) return NaN;
   const i = Math.floor(v.length / 2);
   return v.length % 2 ? v[i] : (v[i - 1] + v[i]) / 2;
+}
+
+const SUMMARY: [keyof IDecentCalibrationResult, string, string][] = [
+  ['delay', 'reaction time', 's'],
+  ['maxFlow', 'fully open', 'g/s'],
+  ['pos75', '¾ open', 'g/s'],
+  ['pos50', '½ open', 'g/s'],
+  ['pos25', '¼ open', 'g/s'],
+  ['minFlow', 'closed', 'g/s'],
+  ['flowLag', 'flow follows opening in', 's'],
+  ['flowCutLag', 'flow drops on closing in', 's'],
+  ['maxPressure', 'pump pressure', 'bar'],
+  ['deadVolume', 'water before pressure', 'ml'],
+  ['airVolume', 'trapped air', 'ml'],
+  ['groupVent', 'group vents in', 's'],
+];
+
+/**
+ * What a calibration run measured, to show after it: each value as the
+ * median of the run's measurements with their range and count, and how many
+ * changes were left out because the curve didn't fit them.
+ */
+export function decentCalibrationSummary(
+  _r: IDecentCalibrationResult | undefined,
+): string {
+  const parts: string[] = [];
+  for (const [k, label, unit] of SUMMARY) {
+    const v = (_r?.[k] ?? []).filter(Number.isFinite);
+    if (!v.length) continue;
+    parts.push(`${label} ${decentSpreadText(v, unit)}`);
+  }
+  if (!parts.length) {
+    return 'Measured nothing: the readings did not follow the cues (was the sensor reading? did you move the paddle on each ding?).';
+  }
+  const skipped = _r?.skipped?.length ?? 0;
+  return (
+    'Measured: ' +
+    parts.join(' · ') +
+    (skipped
+      ? ` · ${skipped} change(s) left out: the curve didn't fit them`
+      : '')
+  );
+}
+
+/** "0.6 s (0.4–0.9, 8)": the median, the range and the count. */
+export function decentSpreadText(_v: number[], _unit: string): string {
+  const v = _v.filter(Number.isFinite);
+  if (!v.length) return '';
+  const lo = Math.min(...v);
+  const hi = Math.max(...v);
+  const f = (x: number) => x.toFixed(1);
+  return v.length === 1
+    ? `${f(v[0])} ${_unit}`
+    : `${f(median(v))} ${_unit} (${f(lo)}–${f(hi)}, ${v.length})`;
 }

@@ -136,7 +136,14 @@ export class DecentMachineSettingsComponent implements OnChanges {
     const rows: { key: string; value: string; n: number }[] = [];
     const add = (_k: DecentLearnedKey, _v: number, _unit: string) => {
       const n = l[_k]?.length ?? 0;
-      if (n) rows.push({ key: _k, value: _v.toFixed(1) + ' ' + _unit, n: n });
+      if (!n) return;
+      // as used, then the range of what was measured
+      const m = (l[_k] ?? []).filter(Number.isFinite);
+      const range =
+        m.length > 1
+          ? ` (${Math.min(...m).toFixed(1)}–${Math.max(...m).toFixed(1)})`
+          : '';
+      rows.push({ key: _k, value: _v.toFixed(1) + ' ' + _unit + range, n: n });
     };
     const pos = (_at: number) =>
       eff.positions?.find((p) => p.at === _at)?.flow ?? 0;

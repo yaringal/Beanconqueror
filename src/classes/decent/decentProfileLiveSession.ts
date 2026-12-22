@@ -7,6 +7,7 @@ import {
 } from './decentDialIn';
 import {
   decentCalibrationSteps,
+  decentCalibrationSummary,
   decentLearnCalibration,
   decentLearnStop,
   IDecentCalibrationResult,
@@ -919,6 +920,15 @@ export class DecentProfileLiveSession {
     ) {
       return undefined;
     }
+    return this.measureCalibration();
+  }
+
+  /** The calibration run's measurements (also for a replayed one: shown). */
+  private measureCalibration(): IDecentCalibrationResult | undefined {
+    const kind = this.profile.calibration;
+    if (!kind || this.simulate) {
+      return undefined;
+    }
     return decentLearnCalibration(
       kind,
       decentCalibrationSteps(this.profile, this.samples),
@@ -1728,6 +1738,13 @@ export class DecentProfileLiveSession {
       return;
     }
     this.adviceRead = true;
+    if (this.profile.calibration) {
+      // a calibration run: what it measured, in place of grind advice
+      this.advice = this.simulate
+        ? 'A simulated run measures nothing: connect the sensor and run it for real.'
+        : decentCalibrationSummary(this.measureCalibration());
+      return;
+    }
     this.advice = decentDialInAdvice(this.profile, this.samples, {
       byWeight: this.state.finishReason === 'target_weight',
       endAt: this.finishedAt,

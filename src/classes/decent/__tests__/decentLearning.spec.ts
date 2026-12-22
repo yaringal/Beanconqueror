@@ -1,6 +1,7 @@
 import { decentCalibrationProfile } from '../decentCalibration';
 import {
   decentCalibrationSteps,
+  decentCalibrationSummary,
   decentLearnCalibration,
   decentLearnedMedian,
   decentLearnStop,
@@ -278,5 +279,19 @@ describe('calibration run on the brew screen', () => {
       decentCalibrationProfile('water').steps.length,
     );
     session.destroy();
+  });
+});
+
+describe('decentCalibrationSummary', () => {
+  it('lists each measured value with its range, and what was left out', () => {
+    const text = decentCalibrationSummary({
+      delay: [0.4, 0.6, 0.9],
+      maxFlow: [9],
+      skipped: [1],
+    });
+    expect(text).toContain('reaction time 0.6 s (0.4–0.9, 3)');
+    expect(text).toContain('fully open 9.0 g/s');
+    expect(text).toContain('1 change(s) left out');
+    expect(decentCalibrationSummary({})).toContain('Measured nothing');
   });
 });

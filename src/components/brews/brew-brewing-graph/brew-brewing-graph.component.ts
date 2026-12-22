@@ -5423,8 +5423,9 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
    */
   private decentStoreLearning(_values: Partial<Record<string, number[]>>) {
     const preparation = this.data?.getPreparation();
+    // ('skipped' only says how many changes didn't fit: not kept)
     const keys = Object.keys(_values ?? {}).filter(
-      (k) => _values[k]?.length,
+      (k) => k !== 'skipped' && _values[k]?.length,
     ) as DecentLearnedKey[];
     if (!keys.length || !preparation || this.isDetail) {
       return;
