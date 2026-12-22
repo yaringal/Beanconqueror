@@ -727,6 +727,23 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
     this.minTimeMs = range.minTimeMs;
     this.maxTimeMs = range.maxTimeMs;
     this.maxSliderTime = range.maxSliderTime;
+    // following a Decent profile: the slider spans the chart's own time
+    // axis (the profile's lines start at 0 s; the traces' first and last
+    // points do not mark the shot's start and end)
+    const xr = graphEl?.decentSession
+      ? (graphEl.lastChartLayout as any)?.xaxis?.range
+      : undefined;
+    if (Array.isArray(xr) && xr.length === 2) {
+      const toMs = (v: unknown) =>
+        v instanceof Date ? v.getTime() : new Date(v as string).getTime();
+      const a = toMs(xr[0]);
+      const b = toMs(xr[1]);
+      if (Number.isFinite(a) && Number.isFinite(b) && b > a) {
+        this.minTimeMs = a;
+        this.maxTimeMs = b;
+        this.maxSliderTime = (b - a) / 1000;
+      }
+    }
     this.sliderValue = 0;
     this.sliderValueString = '0.0s';
   }
