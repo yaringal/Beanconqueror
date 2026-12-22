@@ -572,6 +572,21 @@ machine settings (**Learned on this machine**), with a switch to stop using
 it and **Forget**. A measured value is used straight away – halfway to the
 setting after one measurement, the median of the last 8 from two on.
 
+### Stop the same way every time
+
+The drip after the double ding is learned from how you usually stop a shot,
+so stop the same way each time. On an E61 there are two ways:
+
+- **Close the paddle, lever up:** the water stops, but the pressure stays in
+  the group and drains slowly through the puck – a long drip (about 1.5 s
+  of the flow at the stop on a Bianca).
+- **Lower the lever:** the 3-way valve vents the group to the drip tray –
+  the drip stops sooner.
+
+Either works. If you change from one to the other, tap **Forget** under
+**Learned on this machine** first (and run the flow calibration again), so
+the old drip time doesn't mix with the new one and ding at the wrong moment.
+
 ## D-Flow guidance
 
 The dial hints, flavour slider and troubleshooting are based on the D-Flow
