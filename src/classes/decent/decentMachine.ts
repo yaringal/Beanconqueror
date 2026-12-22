@@ -40,6 +40,15 @@ export interface IDecentMachineSettings {
   /** Fill volume observed with a pressure sensor (ml), overrides fillVolume. */
   learnedFillVolume?: number;
   /**
+   * Learned at the stop of real shots (decentLearning): the person's delay
+   * from the double ding to the water being shut (s), and the group's
+   * venting time constant after it (s) – the last few shots' values, their
+   * median used. Override actuationDelay / the model's default venting.
+   */
+  learnedStops?: { delay: number[]; tau: number[] };
+  /** Off: keep the learned values but use the set ones. */
+  useLearned?: boolean;
+  /**
    * Which shot model the fill volumes were set for (DECENT_FILL_MODEL).
    * Missing: saved before the model learned from real shots.
    */
@@ -338,4 +347,30 @@ export function describeDecentPosition(
     label: best.label.replace(/ open$/, ''),
     fraction: best.at,
   };
+}
+
+/**
+ * The machine as a shot runs with it: the person's learned delay in place of
+ * the set one, the learned venting (`learnedVentTau`) – unless switched off.
+ */
+export function decentEffectiveMachine(
+  _machine: IDecentMachineSettings,
+): IDecentMachineSettings & { learnedVentTau?: number } {
+  const m: IDecentMachineSettings & { learnedVentTau?: number } = {
+    ..._machine,
+  };
+  if (m.useLearned === false || !m.learnedStops) {
+    return m;
+  }
+  const med = (_v: number[]) => {
+    const v = (_v ?? []).filter(Number.isFinite).sort((a, b) => a - b);
+    if (v.length < 2) return undefined; // one shot is not enough
+    const i = Math.floor(v.length / 2);
+    return v.length % 2 ? v[i] : (v[i - 1] + v[i]) / 2;
+  };
+  const delay = med(m.learnedStops.delay);
+  const tau = med(m.learnedStops.tau);
+  if (delay !== undefined) m.actuationDelay = Math.min(4, Math.max(0, delay));
+  if (tau !== undefined) m.learnedVentTau = Math.min(3, Math.max(0.2, tau));
+  return m;
 }

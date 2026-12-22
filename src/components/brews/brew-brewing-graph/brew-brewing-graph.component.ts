@@ -68,7 +68,11 @@ import {
   playDecentDoneDing,
   unlockDecentAudio,
 } from '../../../classes/decent/decentDing';
-import { normaliseDecentMachine } from '../../../classes/decent/decentMachine';
+import { IDecentStopLearning } from '../../../classes/decent/decentLearning';
+import {
+  decentEffectiveMachine,
+  normaliseDecentMachine,
+} from '../../../classes/decent/decentMachine';
 import { decentPourStartStep } from '../../../classes/decent/decentPhases';
 import {
   DecentProfileLiveSession,
@@ -5100,9 +5104,9 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     const recorded =
       this.isDetail || this.isEdit ? this.decentRecordedSamples() : [];
     this.decentSession = new DecentProfileLiveSession(_graph.decent_profile, {
-      machine: normaliseDecentMachine(
-        preparation?.decent_machine,
-        preparation?.type,
+      // learned delay and venting in place of the set ones
+      machine: decentEffectiveMachine(
+        normaliseDecentMachine(preparation?.decent_machine, preparation?.type),
       ),
       puck: dose > 0 ? { dose: dose } : {},
       // a saved shot is replayed from its readings, never simulated
@@ -5381,6 +5385,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     if (!timer || !session || this.isDetail) {
       return;
     }
+    this.decentStoreStopLearning(session.learnStop());
     // after the session's tick that reported it (pausing runs a tick of its
     // own)
     setTimeout(() => {
@@ -5392,6 +5397,32 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
         timer.pauseTimer('decent-finished');
       }
     }, 0);
+  }
+
+  /**
+   * Keep what a real shot's stop said about the person and the machine on
+   * the preparation (the last 8 shots; their median is used once there are
+   * two – decentEffectiveMachine).
+   */
+  private decentStoreStopLearning(_learned: IDecentStopLearning | undefined) {
+    const preparation = this.data?.getPreparation();
+    if (!_learned || !preparation || this.isDetail) {
+      return;
+    }
+    const machine = normaliseDecentMachine(
+      preparation.decent_machine,
+      preparation.type,
+    );
+    const keep = (_v: number[] | undefined, _x: number) =>
+      [...(_v ?? []), _x].slice(-8);
+    machine.learnedStops = {
+      delay: keep(machine.learnedStops?.delay, _learned.delay),
+      tau: keep(machine.learnedStops?.tau, _learned.tau),
+    };
+    preparation.decent_machine = machine;
+    this.uiPreparationStorage.update(preparation).catch((_ex) => {
+      this.uiLog.error('Could not store the learned stop', _ex);
+    });
   }
 
   /** First drops in the cup: that is the first drip time. */

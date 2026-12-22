@@ -17,6 +17,7 @@ import {
   IonSegmentButton,
   IonSelect,
   IonSelectOption,
+  IonToggle,
 } from '@ionic/angular/standalone';
 
 import { TranslatePipe } from '@ngx-translate/core';
@@ -48,6 +49,7 @@ type NumericKey =
     IonItem,
     IonLabel,
     IonNote,
+    IonToggle,
     IonInput,
     IonSelect,
     IonSelectOption,
@@ -86,10 +88,17 @@ export class DecentMachineSettingsComponent implements OnChanges {
 
   public choosePreset(_id: string) {
     const learned = this.value.learnedFillVolume;
+    const stops = this.value.learnedStops;
+    const useLearned = this.value.useLearned;
     this.value = decentMachineFromPreset(_id);
-    // a learned fill volume belongs to this physical machine – keep it
+    // what was learned belongs to this physical machine (and its person) –
+    // keep it
     if (learned !== undefined) {
       this.value.learnedFillVolume = learned;
+    }
+    if (stops) {
+      this.value.learnedStops = stops;
+      this.value.useLearned = useLearned;
     }
     this.emit();
   }
@@ -113,6 +122,40 @@ export class DecentMachineSettingsComponent implements OnChanges {
       i === _i ? { ...p, flow: n } : p,
     );
     this.value = { ...this.value, positions: positions };
+    this.emit();
+  }
+
+  /** What the stops of real shots taught (median of the kept shots). */
+  public learnedStop():
+    | { shots: number; delay: string; tau: string; used: boolean }
+    | undefined {
+    const ls = this.value.learnedStops;
+    const n = ls?.delay?.length ?? 0;
+    if (!n) return undefined;
+    const med = (_v: number[]) => {
+      const v = [..._v].sort((a, b) => a - b);
+      const i = Math.floor(v.length / 2);
+      return v.length % 2 ? v[i] : (v[i - 1] + v[i]) / 2;
+    };
+    return {
+      shots: n,
+      delay: med(ls.delay).toFixed(1),
+      tau: med(ls.tau).toFixed(1),
+      // used from the second shot on
+      used: n >= 2 && this.value.useLearned !== false,
+    };
+  }
+
+  public forgetLearnedStops() {
+    const next = { ...this.value };
+    delete next.learnedStops;
+    delete next.useLearned;
+    this.value = next;
+    this.emit();
+  }
+
+  public setUseLearned(_on: boolean) {
+    this.value = { ...this.value, useLearned: _on };
     this.emit();
   }
 

@@ -5,6 +5,7 @@ import {
   decentDialInGuide,
   IDecentDialInGuide,
 } from './decentDialIn';
+import { decentLearnStop, IDecentStopLearning } from './decentLearning';
 import { IDecentMachineSettings } from './decentMachine';
 import {
   decentAims,
@@ -869,6 +870,27 @@ export class DecentProfileLiveSession {
     // the person moved on themselves: no ding for this step
     this.cuedStep = this.state.stepIndex;
     this.afterStateChange(t, true);
+  }
+
+  /**
+   * What the stop of this finished real shot says about the person and the
+   * machine (decentLearnStop): only a shot that stopped at the stop weight,
+   * with a scale, not simulated or replayed.
+   */
+  public learnStop(): IDecentStopLearning | undefined {
+    if (
+      this.simulate ||
+      this.replayT !== undefined ||
+      !this.tracker.isFinished() ||
+      this.state.finishReason !== 'target_weight' ||
+      this.finishedAt === undefined
+    ) {
+      return undefined;
+    }
+    const pts = this.samples
+      .filter((x) => Number.isFinite(x.weight))
+      .map((x) => ({ t: x.t, weight: x.weight }));
+    return decentLearnStop(pts, this.finishedAt);
   }
 
   /** shot time while a saved shot is replayed (replay()) */

@@ -1,5 +1,10 @@
 apply plugin: 'com.android.application'
 
+// the decent-learning branch builds a separate app ("Beanconqueror
+// Learning"), installed next to the decent-profiles one
+def decentLearning = (System.getenv("GITHUB_REF_NAME") ?: "") == "decent-learning" ||
+    project.hasProperty("decentLearning")
+
 // short commit id for test builds ("8.8.2-decent-1a2b3c4")
 def decentGitSha = { ->
     try {
@@ -37,13 +42,16 @@ android {
             keyPassword 'android'
         }
     }
+    if (decentLearning) {
+        sourceSets.debug.res.srcDirs += 'src/learning/res'
+    }
     buildTypes {
         debug {
             signingConfig signingConfigs.decentDebug
             // Test builds install next to the Play Store app
-            applicationIdSuffix ".decent"
+            applicationIdSuffix decentLearning ? ".decent.learning" : ".decent"
             // the commit it was built from, shown in Settings › About
-            versionNameSuffix "-decent-" + decentGitSha
+            versionNameSuffix (decentLearning ? "-learning-" : "-decent-") + decentGitSha
         }
         release {
             minifyEnabled true

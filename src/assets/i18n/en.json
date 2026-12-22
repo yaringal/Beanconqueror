@@ -2071,6 +2071,8 @@
         "MAX_PRESSURE": "Maximum pump pressure / OPV (bar)",
         "FILL_VOLUME": "Water before pressure builds (ml)",
         "ACTUATION_DELAY": "Your reaction time incl. valve (s)",
+        "LEARNED_STOP": "Learned from {{shots}} shot(s): you shut the paddle {{delay}} s after the stop ding, and the cup drips for about {{tau}} s after. Used from the second shot on, so the ding comes early enough to end on the stop weight.",
+        "USE_LEARNED": "Use what was learned",
         "LEARNED_FILL": "Measured with your pressure sensor: {{value}} ml before pressure builds",
         "FORGET": "Forget",
         "PRESET_LELIT_BIANCA": "Lelit Bianca (paddle)",

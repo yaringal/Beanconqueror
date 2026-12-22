@@ -177,10 +177,18 @@ export class DecentShotModel {
    * plus the drops that land once the water is shut – so the cup ends on
    * the stop weight.
    */
+  /** The venting time constant: learned on this machine, else the default. */
+  public static ventTau(_machine: IDecentMachineSettings): number {
+    const learned = (_machine as { learnedVentTau?: number })?.learnedVentTau;
+    return Number.isFinite(learned) && learned > 0
+      ? learned
+      : DecentShotModel.VENT_TAU;
+  }
+
   public static stopLead(_machine: IDecentMachineSettings): number {
     const reaction =
       _machine.control === 'manual' ? Math.max(0, _machine.actuationDelay) : 0;
-    return reaction + DecentShotModel.VENT_TAU;
+    return reaction + DecentShotModel.ventTau(_machine);
   }
 
   /** Largest integration step (s): the compressed air is a stiff spring. */
@@ -367,7 +375,7 @@ export class DecentShotModel {
       // the machine stopped: the group vents and the pressure falls away,
       // while the puck still drips what that pressure pushes through
       // (VENT_TAU seconds of the flow at the stop, as on real shots)
-      const tau = DecentShotModel.VENT_TAU;
+      const tau = DecentShotModel.ventTau(this.machine);
       const r = this.resistance();
       const p0 = s.pressure;
       const decay = Math.exp(-_dt / tau);

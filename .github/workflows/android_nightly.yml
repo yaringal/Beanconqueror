@@ -5,6 +5,7 @@ on:
     branches:
       - develop
       - decent-profiles
+      - decent-learning
   workflow_dispatch:
 
 jobs:

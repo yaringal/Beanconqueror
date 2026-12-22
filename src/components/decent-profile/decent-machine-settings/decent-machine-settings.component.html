@@ -56,3 +56,14 @@
     <ion-button slot="end" fill="clear" size="small" (click)="forgetLearnedFill()">{{ "DECENT_MACHINE.FORGET" | translate }}</ion-button>
   </ion-item>
 }
+@if (learnedStop(); as l) {
+  <ion-item lines="none">
+    <ion-label class="ion-text-wrap">
+      <p>{{ "DECENT_MACHINE.LEARNED_STOP" | translate: l }}</p>
+    </ion-label>
+    <ion-button slot="end" fill="clear" size="small" (click)="forgetLearnedStops()">{{ "DECENT_MACHINE.FORGET" | translate }}</ion-button>
+  </ion-item>
+  <ion-item lines="none">
+    <ion-toggle [checked]="value.useLearned !== false" (ionChange)="setUseLearned($event.detail.checked)">{{ "DECENT_MACHINE.USE_LEARNED" | translate }}</ion-toggle>
+  </ion-item>
+}

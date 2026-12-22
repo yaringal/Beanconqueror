@@ -2071,6 +2071,8 @@
         "MAX_PRESSURE": "Maximaler Pumpendruck / OPV (bar)",
         "FILL_VOLUME": "Wasser bis Druckaufbau (ml)",
         "ACTUATION_DELAY": "Deine Reaktionszeit inkl. Ventil (s)",
+        "LEARNED_STOP": "Gelernt aus {{shots}} Bezug/Bezügen: Du schließt den Hebel {{delay}} s nach dem Stopp-Signal, danach tropft es etwa {{tau}} s nach. Ab dem zweiten Bezug verwendet.",
+        "USE_LEARNED": "Gelerntes verwenden",
         "LEARNED_FILL": "Mit deinem Drucksensor gemessen: {{value}} ml, bevor Druck aufgebaut wird",
         "FORGET": "Vergessen",
         "PRESET_LELIT_BIANCA": "Lelit Bianca (Paddel)",
