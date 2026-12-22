@@ -29,6 +29,18 @@ export class DecentCrosshair {
       this.safeShow(e.clientX);
     }
   };
+  // a finger: once the page starts to pan, the browser cancels the pointer
+  // and sends no more pointer moves – but touch moves still come, so the
+  // line follows the finger smoothly; the touch's end hides it
+  private readonly onTouchMove = (e: TouchEvent) => {
+    const x = e.touches?.[0]?.clientX;
+    if (this.touching && Number.isFinite(x)) {
+      this.safeShow(x);
+    }
+  };
+  private readonly onCancel = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch') this.onUp();
+  };
   private readonly onUp = () => {
     if (!this.touching) return;
     this.touching = false;
@@ -65,7 +77,13 @@ export class DecentCrosshair {
     document.addEventListener('pointerdown', this.onDown, true);
     document.addEventListener('pointermove', this.onMove, true);
     document.addEventListener('pointerup', this.onUp, true);
-    document.addEventListener('pointercancel', this.onUp, true);
+    document.addEventListener('pointercancel', this.onCancel, true);
+    document.addEventListener('touchmove', this.onTouchMove, {
+      capture: true,
+      passive: true,
+    });
+    document.addEventListener('touchend', this.onUp, true);
+    document.addEventListener('touchcancel', this.onUp, true);
   }
 
   public destroy() {
@@ -73,7 +91,10 @@ export class DecentCrosshair {
     document.removeEventListener('pointerdown', this.onDown, true);
     document.removeEventListener('pointermove', this.onMove, true);
     document.removeEventListener('pointerup', this.onUp, true);
-    document.removeEventListener('pointercancel', this.onUp, true);
+    document.removeEventListener('pointercancel', this.onCancel, true);
+    document.removeEventListener('touchmove', this.onTouchMove, true);
+    document.removeEventListener('touchend', this.onUp, true);
+    document.removeEventListener('touchcancel', this.onUp, true);
     this.line.remove();
     this.box.remove();
   }

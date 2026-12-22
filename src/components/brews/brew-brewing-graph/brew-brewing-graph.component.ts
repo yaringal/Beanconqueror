@@ -2453,6 +2453,11 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   }
 
   public async timerStarted(_event) {
+    if (this.decentSession) {
+      // still inside the start tap: later (after the scale's tare and the
+      // command delays) the browser may no longer let audio start
+      unlockDecentAudio();
+    }
     if (this.brewComponent.timer.isTimerRunning()) {
       //Maybe we got temperature threshold, bar threshold, and weight threshold, it could be three triggers. so we ignore that one
       return;

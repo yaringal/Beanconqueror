@@ -66,5 +66,12 @@ export function playDecentDoneDing() {
 
 /** Browsers only allow audio after a tap: call this from the start tap. */
 export function unlockDecentAudio() {
-  audio();
+  const ctx = audio();
+  // not allowed yet (no tap in reach): the next tap anywhere starts it
+  if (ctx && ctx.state !== 'running' && typeof document !== 'undefined') {
+    document.addEventListener('pointerdown', () => audio(), {
+      capture: true,
+      once: true,
+    });
+  }
 }
