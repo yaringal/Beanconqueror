@@ -248,46 +248,12 @@ export function decentLearnCalibration(
     .filter((x) => Number.isFinite(x.t) && Number.isFinite(x.pressure))
     .sort((a, b) => a.t - b.t);
   let firstStart = true;
+  if (_kind === 'water') {
+    decentLearnWaterChanges(_steps, w, add);
+  }
   for (const st of _steps) {
     if (_kind === 'water') {
-      const pre = w.filter((x) => x.t >= st.at - 1.5 && x.t <= st.at);
-      const end = w.filter((x) => x.t >= st.until - 1.5 && x.t <= st.until);
-      const win = w.filter((x) => x.t >= st.at - 1 && x.t <= st.until);
-      if (pre.length < 5 || end.length < 5 || win.length < 15) continue;
-      const before = line(pre);
-      const f1 = Math.max(0, before.slope);
-      const f2 = Math.max(0, line(end).slope);
-      if (st.to >= 0) add(POSITION_KEY[String(st.to)], f2);
-      if (Math.abs(f2 - f1) < 1) continue; // too small a change to time
-      const w0 = before.at(st.at);
-      let best = { d: 0, tau: 1, sse: Infinity };
-      for (let d = 0; d <= 3.0001; d += 0.05) {
-        for (let tau = 0.05; tau <= 4.0001; tau += 0.05) {
-          let sse = 0;
-          for (const x of win) {
-            const tc = st.at + d;
-            const u = x.t - tc;
-            const m =
-              x.t <= tc
-                ? w0 + f1 * (x.t - st.at)
-                : w0 +
-                  f1 * d +
-                  f2 * u +
-                  (f1 - f2) * tau * (1 - Math.exp(-u / tau));
-            sse += (x.weight - m) ** 2;
-          }
-          if (sse < best.sse) best = { d, tau, sse };
-        }
-      }
-      if (Math.sqrt(best.sse / win.length) > 1) {
-        add('skipped', 1); // the curve doesn't fit this change
-        continue;
-      }
-      add('delay', best.d);
-      // the paddle moving (the pump running before and after)
-      if (st.from >= 0 && st.to >= 0) {
-        add(f2 > f1 ? 'flowLag' : 'flowCutLag', best.tau);
-      }
+      continue;
     } else if (st.to >= 0 && st.from < 0) {
       // blind basket, the pump starts
       const p0 = median(
@@ -462,4 +428,88 @@ export function decentSpreadText(_v: number[], _unit: string): string {
   return v.length === 1
     ? `${f(v[0])} ${_unit}`
     : `${f(median(v))} ${_unit} (${f(lo)}–${f(hi)}, ${v.length})`;
+}
+
+/**
+ * The water run's changes, fitted together: each change has its own
+ * reaction time, but the valve and pump lag the same way every time – one
+ * lag for opening, one for closing, shared by all the run's changes. (Fitted
+ * one by one, a later start with a quicker rise looks much like an earlier
+ * start with a slower one.)
+ */
+function decentLearnWaterChanges(
+  _steps: IDecentCalibrationStep[],
+  _w: IDecentWeightSample[],
+  _add: (k: keyof IDecentCalibrationResult, v: number) => void,
+) {
+  interface IChange {
+    at: number;
+    f1: number;
+    f2: number;
+    w0: number;
+    win: IDecentWeightSample[];
+    paddle: boolean;
+  }
+  const changes: IChange[] = [];
+  for (const st of _steps) {
+    const pre = _w.filter((x) => x.t >= st.at - 1.5 && x.t <= st.at);
+    const end = _w.filter((x) => x.t >= st.until - 1.5 && x.t <= st.until);
+    const win = _w.filter((x) => x.t >= st.at - 1 && x.t <= st.until);
+    if (pre.length < 5 || end.length < 5 || win.length < 15) continue;
+    const before = line(pre);
+    const f1 = Math.max(0, before.slope);
+    const f2 = Math.max(0, line(end).slope);
+    if (st.to >= 0) _add(POSITION_KEY[String(st.to)], f2);
+    if (Math.abs(f2 - f1) < 1) continue; // too small a change to time
+    changes.push({
+      at: st.at,
+      f1,
+      f2,
+      w0: before.at(st.at),
+      win,
+      paddle: st.from >= 0 && st.to >= 0,
+    });
+  }
+  // a change's misfit for a lag: its best reaction time
+  const fitOne = (c: IChange, tau: number) => {
+    let best = { d: 0, sse: Infinity };
+    for (let d = 0; d <= 3.0001; d += 0.05) {
+      let sse = 0;
+      for (const x of c.win) {
+        const tc = c.at + d;
+        const u = x.t - tc;
+        const m =
+          x.t <= tc
+            ? c.w0 + c.f1 * (x.t - c.at)
+            : c.w0 +
+              c.f1 * d +
+              c.f2 * u +
+              (c.f1 - c.f2) * tau * (1 - Math.exp(-u / tau));
+        sse += (x.weight - m) ** 2;
+      }
+      if (sse < best.sse) best = { d, sse };
+    }
+    return best;
+  };
+  for (const opening of [true, false]) {
+    const group = changes.filter((c) => c.f2 > c.f1 === opening);
+    if (!group.length) continue;
+    let best = { tau: 1, sse: Infinity };
+    for (let tau = 0.05; tau <= 3.0001; tau += 0.05) {
+      const sse = group.reduce((a, c) => a + fitOne(c, tau).sse, 0);
+      if (sse < best.sse) best = { tau, sse };
+    }
+    let fitted = 0;
+    for (const c of group) {
+      const one = fitOne(c, best.tau);
+      if (Math.sqrt(one.sse / c.win.length) > 1) {
+        _add('skipped', 1); // the curve doesn't fit this change
+        continue;
+      }
+      _add('delay', one.d);
+      if (c.paddle) fitted++;
+    }
+    // one lag per run (a run is one measurement of it)
+    if (fitted) _add(opening ? 'flowLag' : 'flowCutLag', best.tau);
+  }
 }

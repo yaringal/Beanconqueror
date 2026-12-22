@@ -501,6 +501,11 @@ export class DecentProfileLiveSession {
   /** Back to front: highlights, constraints, idealised shot, measurements. */
   public getPlotTraces(): IPlotTrace[] {
     const t = this.traces;
+    // a calibration run: no puck, so no predicted coffee curves, targets or
+    // labels – only what is measured (the panel says what to do when)
+    if (this.profile.calibration) {
+      return [t.nowCursor, t.liveWeight, t.liveFlow, t.livePressure];
+    }
     return [
       t.nowCursor,
       t.hlWeight,

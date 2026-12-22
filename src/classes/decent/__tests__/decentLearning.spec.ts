@@ -334,3 +334,19 @@ describe('the cleaning built-in', () => {
     expect(entry.says.pressure).toContain('lift the lever');
   });
 });
+
+describe('calibration chart', () => {
+  it('draws only what is measured: no predicted coffee curves or targets', () => {
+    const session = new DecentProfileLiveSession(
+      decentCalibrationProfile('water'),
+      {
+        machine: normaliseDecentMachine(undefined, undefined),
+        getElapsedSeconds: () => 0,
+      },
+    );
+    const names = session.getPlotTraces().map((t) => t.name);
+    expect(names).toContain('Weight');
+    expect(names.some((n) => /Expected|target/i.test(n ?? ''))).toBeFalse();
+    session.destroy();
+  });
+});
