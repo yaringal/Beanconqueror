@@ -3,7 +3,8 @@
     <ion-row>
 
       <ion-col size="11">
-        <div style="margin-left:4px;">
+        <!-- following a Decent profile: its own measured lines, no toggles -->
+        <div style="margin-left:4px;" [hidden]="brewComponent.brewBrewingGraphEl.decentSession">
           @if( brewComponent.brewBrewingGraphEl.uiSmartScaleConnected || ( brewComponent.brewBrewingGraphEl.uiPreparationDeviceConnected &&  brewComponent.brewBrewingGraphEl.uiPreparationDeviceType === PREPARATION_DEVICE_TYPE_ENUM.METICULOUS) || (isDetail === true && brewComponent.brewBrewingGraphEl.traces.weightTrace?.x?.length >0)) {
             <ion-chip (click)="brewComponent.brewBrewingGraphEl.toggleChartLines('weight')" [outline]="!brewComponent.brewBrewingGraphEl.traces.weightTrace?.visible" class="trace-chip" [class.trace-active]="brewComponent.brewBrewingGraphEl.traces.weightTrace?.visible" [style.--chip-color]="brewComponent.brewBrewingGraphEl.traces.weightTrace?.line?.color">{{'BREW_FLOW_WEIGHT' | translate}}</ion-chip>
             @if (!brewComponent.brewBrewingGraphEl.decentSession) {

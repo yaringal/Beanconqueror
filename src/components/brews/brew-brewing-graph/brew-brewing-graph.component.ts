@@ -256,6 +256,8 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   private decentGraphUuid: string = undefined;
   /** the followed profile's name (shown on a saved brew) */
   public decentFollowedName: string = undefined;
+  /** a saved shot replayed from its readings: drawn as the live shot was */
+  public decentReplayed = false;
   private decentStateSubscription: Subscription = undefined;
 
   public pressureDeviceSubscription: Subscription = undefined;
@@ -5080,6 +5082,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     this.clearDecentProfileReference();
     this.decentGraphUuid = _graph.config.uuid;
     this.decentFollowedName = _graph.name;
+    this.decentReplayed = false;
     const preparation = this.data?.getPreparation();
     const dose = Number(this.data?.grind_weight);
     if (!this.decentCrosshair && this.profileDiv?.nativeElement) {
@@ -5138,7 +5141,9 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       },
     );
     if (recorded.length > 0) {
-      this.decentSession.replay(recorded, !this.isDetail);
+      // our measured lines, as live – the same chart everywhere
+      this.decentSession.replay(recorded, true);
+      this.decentReplayed = true;
     } else {
       this.updateDecentSensorAvailability();
     }
@@ -5285,7 +5290,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       },
     );
     this.decentColors = colors;
-    if (this.isDetail === false) {
+    if (this.isDetail === false || this.decentReplayed) {
       for (const trace of [
         this.traces.weightTrace,
         this.traces.flowPerSecondTrace,
@@ -5296,7 +5301,8 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
           trace.visible = false;
         }
       }
-    } else {
+    }
+    if (this.isDetail) {
       // recorded shot: make sure the recorded time fits too
       const recorded = this.data?.brew_time || 0;
       applyDecentXRange(layout, this.decentSession, recorded);

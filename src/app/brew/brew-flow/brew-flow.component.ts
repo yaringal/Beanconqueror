@@ -780,8 +780,15 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
     if (!session?.traces) {
       return data;
     }
+    // its measured lines are labelled (a replayed saved shot draws those in
+    // place of the brew's own); its targets, limits and exits are not
+    const measured = new Set<unknown>([
+      session.traces.livePressure,
+      session.traces.liveFlow,
+      session.traces.liveWeight,
+    ]);
     const profileLines = new Set<unknown>(Object.values(session.traces));
-    return data.filter((t) => !profileLines.has(t));
+    return data.filter((t) => measured.has(t) || !profileLines.has(t));
   }
 
   protected readonly BREW_FUNCTION_PIPE_ENUM = BREW_FUNCTION_PIPE_ENUM;
