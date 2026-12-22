@@ -46,6 +46,7 @@ type NumericKey =
 @Component({
   selector: 'decent-machine-settings',
   templateUrl: './decent-machine-settings.component.html',
+  styleUrl: './decent-machine-settings.component.scss',
   imports: [
     FormsModule,
     TranslatePipe,
@@ -162,6 +163,41 @@ export class DecentMachineSettingsComponent implements OnChanges {
     add('groupVent', med('groupVent'), 's');
     add('ventTau', eff.learnedVentTau ?? 0, 's');
     return rows;
+  }
+
+  /**
+   * The learned value used in place of a setting (switch on and measured),
+   * e.g. "6.2 g/s" – the setting stays as the fallback.
+   */
+  public learnedInUse(_key: NumericKey): string {
+    const key: Partial<Record<NumericKey, DecentLearnedKey>> = {
+      maxFlow: 'maxFlow',
+      minFlow: 'minFlow',
+      maxPressure: 'maxPressure',
+      actuationDelay: 'delay',
+    };
+    const k = key[_key];
+    const l = this.value.learned;
+    if (!k || this.value.useLearned === false || !l?.[k]?.length) return '';
+    const eff = decentEffectiveMachine(this.value);
+    const unit =
+      _key === 'actuationDelay' ? 's' : _key === 'maxPressure' ? 'bar' : 'g/s';
+    return `${(eff[_key] as number).toFixed(1)} ${unit}`;
+  }
+
+  public learnedPositionInUse(_at: number): string {
+    const k = (
+      { 0.25: 'pos25', 0.5: 'pos50', 0.75: 'pos75' } as Record<
+        number,
+        DecentLearnedKey
+      >
+    )[_at];
+    const l = this.value.learned;
+    if (!k || this.value.useLearned === false || !l?.[k]?.length) return '';
+    const p = decentEffectiveMachine(this.value).positions?.find(
+      (x) => x.at === _at,
+    );
+    return p ? `${p.flow.toFixed(1)} g/s` : '';
   }
 
   public forgetLearned() {

@@ -2091,6 +2091,7 @@
         "LEARNED_airVolume": "Air trapped in the group",
         "LEARNED_deadVolume": "Water the group takes (blind basket)",
         "LEARNED_groupVent": "Group vents (pump off) in",
+        "LEARNED_IN_USE": "learned {{value}} in use",
         "LEARNED_N": "{{n}} measured",
         "USE_LEARNED": "Use what was learned",
         "LEARNED_FILL": "Measured with your pressure sensor: {{value}} ml before pressure builds",

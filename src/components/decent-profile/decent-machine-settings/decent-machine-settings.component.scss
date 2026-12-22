@@ -1,0 +1,9 @@
+
+/* a setting a learned value replaces: dimmed, the learned one beside it */
+.learned-overridden ion-input {
+  opacity: 0.45;
+}
+.learned-in-use {
+  color: var(--ion-color-primary);
+  font-size: 13px;
+}
