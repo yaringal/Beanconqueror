@@ -34,6 +34,12 @@ export interface IBuiltInDecentProfile {
   stopWeightReason?: string;
   /** the profile file, verbatim (de1app TCL format) */
   tcl: string;
+  /**
+   * What to tell the person at each step in place of the action worked out
+   * from it: `pressure` for a step that builds pressure, `pause` for one
+   * with no water (a cleaning profile on an E61: lever up / down).
+   */
+  says?: { pressure: string; pause: string };
 }
 
 /** Built-in profiles of earlier versions, no longer included. */
@@ -120,5 +126,28 @@ export const BUILT_IN_DECENT_PROFILES: IBuiltInDecentProfile[] = [
       'https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/Gentle%20and%20sweet.tcl',
     license: 'GPL-3.0',
     tcl: 'advanced_shot {}\nespresso_temperature_steps_enabled 1\nauthor Decent\nread_only 1\nespresso_hold_time 16\npreinfusion_time 20\nespresso_pressure 6.0\nespresso_decline_time 30\npressure_end 4.0\nespresso_temperature 88.0\nespresso_temperature_0 88.0\nespresso_temperature_1 88.0\nespresso_temperature_2 88.0\nespresso_temperature_3 88.0\nsettings_profile_type settings_2a\nflow_profile_preinfusion 4\nflow_profile_preinfusion_time 5\nflow_profile_hold 2\nflow_profile_hold_time 8\nflow_profile_decline 1.2\nflow_profile_decline_time 17\nflow_profile_minimum_pressure 4\npreinfusion_flow_rate 8.0\nprofile_notes {This is a very easy espresso to successfully make and is suggested if you are having difficulty making good drinks.  The pressure rises to only 6 bar and then slowly descends to 4 bar.  The resulting espresso should be free of channeling, have low acidity and quite pleasant to drink straight or with milk.}\nfinal_desired_shot_volume 36\nfinal_desired_shot_weight 36\nfinal_desired_shot_weight_advanced 135\ntank_desired_water_temperature 0\nfinal_desired_shot_volume_advanced 135\nprofile_title {Gentle and sweet}\nprofile_language en\npreinfusion_stop_pressure 4.0\nprofile_hide 0\nfinal_desired_shot_volume_advanced_count_start 0\nbeverage_type espresso\nmaximum_pressure 0\nmaximum_pressure_range_advanced 0.6\nmaximum_flow_range_advanced 0.6\nmaximum_flow 4.0\nmaximum_pressure_range_default 0.9\nmaximum_flow_range_default 1.0\n\n',
+  },
+];
+
+/**
+ * Not coffee: kept apart from the coffee profiles (no dial-in, no stop
+ * weight), listed after them.
+ */
+export const BUILT_IN_DECENT_CLEANING: IBuiltInDecentProfile[] = [
+  {
+    id: 'decent-cleaning-flush-x5',
+    credit: 'Decent',
+    forKey: 'DECENT_PROFILE.BUILTIN_FOR_CLEANING',
+    origin: 'de1app (Decent Espresso)',
+    source:
+      'https://github.com/decentespresso/de1app/blob/main/de1plus/profiles/Cleaning_forward_flush_x5.tcl',
+    license: 'GPL-3.0',
+    // the E61 way: pump on builds pressure on the blind basket, pump off
+    // (the lever down) flushes it back through the group
+    says: {
+      pressure: 'Paddle fully open, lift the lever',
+      pause: 'Lower the lever (the group flushes)',
+    },
+    tcl: 'advanced_shot {{exit_if 0 flow 4.00 volume 500 max_flow_or_pressure_range 0.6 transition fast popup {} exit_flow_under 0 temperature 85.00 weight 0.0 name {Pressure rise 1 start} pressure 9.999999999999993 pump pressure sensor coffee exit_type pressure_over exit_flow_over 6 exit_pressure_over 0 max_flow_or_pressure 0.0 exit_pressure_under 0 seconds 2} {exit_if 0 flow 4.00 volume 500 max_flow_or_pressure_range 0.6 transition fast popup {} exit_flow_under 0 temperature 85.00 weight 0.0 name {Pressure rise 1} pressure 9.999999999999993 pump pressure sensor coffee exit_type pressure_over exit_flow_over 6 exit_pressure_over 0 max_flow_or_pressure 0.0 seconds 18.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pause 1} pressure 0 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0.0 seconds 15.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pressure rise 2} pressure 9.999999999999993 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0.0 seconds 15.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pause 2} pressure -3.885780586188048e-16 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0 seconds 15.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pressure rise 3} pressure 9.999999999999993 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0 seconds 15.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pause 3} pressure -5.717648576819556e-15 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0 seconds 15.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pressure rise 4} pressure 9.999999999999993 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0 seconds 15.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pause 4} pressure -5.717648576819556e-15 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0 seconds 15.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pressure rise 5} pressure 9.999999999999993 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0 seconds 15.00 exit_pressure_under 0}}\nauthor Decent\nbeverage_type cleaning\nespresso_decline_time 30\nespresso_hold_time 10\nespresso_pressure 8.4\nespresso_temperature 85.0\nespresso_temperature_0 85.0\nespresso_temperature_1 85.0\nespresso_temperature_2 85.0\nespresso_temperature_3 85.0\nespresso_temperature_steps_enabled 0\nfinal_desired_shot_volume 0.0\nfinal_desired_shot_volume_advanced 0\nfinal_desired_shot_volume_advanced_count_start 2\nfinal_desired_shot_weight 0.0\nfinal_desired_shot_weight_advanced 0.0\nflow_profile_decline 1.0\nflow_profile_decline_time 23\nflow_profile_hold 4.0\nflow_profile_hold_time 2\nflow_profile_minimum_pressure 6\nflow_profile_preinfusion 4.2\nflow_profile_preinfusion_time 6\nmaximum_flow 0\nmaximum_flow_range_advanced 0.6\nmaximum_flow_range_default 1.0\nmaximum_pressure 0\nmaximum_pressure_range_advanced 0.6\nmaximum_pressure_range_default 0.9\npreinfusion_flow_rate 3.5\npreinfusion_stop_pressure 4.0\npreinfusion_time 20\npressure_end 6.0\nprofile_hide 1\nprofile_language en\nprofile_notes {A convenient way to 5 times flush and clean your group head.  (1) Put a blind basket in your portafilter  (2) Put 3g (1/2 teaspoon) of espresso machine detergent in the blind basket  (3) Run this profile  (4) When it is done, remove the portafilter off Flush the DE1 until the water goes clear  (5) Put the portafilter back without detergent and run this profile again  (6) Finally, run FLUSH for 20 seconds.}\nprofile_title {Cleaning/Forward Flush x5}\nread_only 1\nsettings_profile_type settings_2c\ntank_desired_water_temperature 0\n\n',
   },
 ];

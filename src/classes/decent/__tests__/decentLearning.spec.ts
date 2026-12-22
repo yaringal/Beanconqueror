@@ -1,3 +1,5 @@
+import { Graph } from '../../graph/graph';
+import { BUILT_IN_DECENT_CLEANING } from '../builtInDecentProfiles';
 import { decentCalibrationProfile } from '../decentCalibration';
 import {
   decentCalibrationSteps,
@@ -11,6 +13,7 @@ import {
   normaliseDecentMachine,
 } from '../decentMachine';
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
+import { DecentProfileParser } from '../decentProfileParser';
 import { DecentShotModel } from '../decentShotModel';
 import { DFlow } from '../dFlow';
 
@@ -293,5 +296,41 @@ describe('decentCalibrationSummary', () => {
     expect(text).toContain('fully open 9.0 g/s');
     expect(text).toContain('1 change(s) left out');
     expect(decentCalibrationSummary({})).toContain('Measured nothing');
+  });
+});
+
+describe('calibration and cleaning in lists', () => {
+  it('come after the coffee profiles, however new', () => {
+    const g = (name: string, t: number, type = 'espresso') => {
+      const x = new Graph();
+      x.name = name;
+      x.config.unix_timestamp = t;
+      x.decent_profile = { beverage_type: type } as any;
+      return x;
+    };
+    const list = [
+      g('* Calibrate (flow)', 9, 'calibrate'),
+      g('* Cleaning', 9, 'cleaning'),
+      g('* D-Flow', 1),
+      g('mine', 5),
+    ];
+    expect(list.sort(Graph.newestFirst).map((x) => x.name)).toEqual([
+      'mine',
+      '* D-Flow',
+      '* Calibrate (flow)',
+      '* Cleaning',
+    ]);
+  });
+});
+
+describe('the cleaning built-in', () => {
+  it('tells an E61 what to do at each step: lever up, lever down', () => {
+    const entry = BUILT_IN_DECENT_CLEANING.find(
+      (e) => e.id === 'decent-cleaning-flush-x5',
+    );
+    const profile = DecentProfileParser.parseText(entry.tcl);
+    expect(profile.beverage_type).toBe('cleaning');
+    expect(profile.steps.length).toBeGreaterThan(5);
+    expect(entry.says.pressure).toContain('lift the lever');
   });
 });

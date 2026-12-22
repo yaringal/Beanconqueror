@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { TranslateService } from '@ngx-translate/core';
 
 import {
+  BUILT_IN_DECENT_CLEANING,
   BUILT_IN_DECENT_PROFILES,
   RETIRED_BUILT_IN_DECENT_PROFILE_IDS,
 } from '../classes/decent/builtInDecentProfiles';
@@ -123,12 +124,20 @@ export class DecentBuiltInProfilesService {
         note: this.tr('DECENT_PROFILE.BUILTIN_NOTE_CALIBRATE'),
       });
     }
-    for (const entry of BUILT_IN_DECENT_PROFILES) {
+    for (const entry of [
+      ...BUILT_IN_DECENT_PROFILES,
+      ...BUILT_IN_DECENT_CLEANING,
+    ]) {
       const profile = DecentProfileParser.parseText(entry.tcl);
       if (!profile?.steps?.length) {
         continue;
       }
       profile.builtin_id = entry.id;
+      if (entry.says) {
+        for (const step of profile.steps) {
+          step.say = step.pressure > 0 ? entry.says.pressure : entry.says.pause;
+        }
+      }
       let note = this.tr('DECENT_PROFILE.BUILTIN_NOTE', {
         credit: entry.credit,
         origin: entry.origin,

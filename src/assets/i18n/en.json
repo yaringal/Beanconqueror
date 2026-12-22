@@ -2016,6 +2016,7 @@
         "BUILTIN_NOTE_CALIBRATE": "A calibration run, not a coffee: follow it on the brew screen, opening the paddle fully or closing it on each ding as quickly as you can. What it measures is kept with this machine's settings and used for every profile.",
         "CALIBRATE_NEEDS_SCALE": "This calibration measures with the scale: connect it first.",
         "CALIBRATE_NEEDS_PRESSURE": "This calibration measures with the pressure sensor: connect it first.",
+        "BUILTIN_FOR_CLEANING": "backflushes the group with detergent on a blind basket, 5 times",
         "FOLLOWING_PROFILE": "Following: {{name}}",
         "CHANGE_PROFILE": "Change",
         "BUILTIN_NOTE": "Profile by {{credit}}, from {{origin}}: {{source}} – licensed under the GNU GPL v3.0. Comes with Beanconqueror.",

@@ -2045,6 +2045,7 @@
         "BUILTIN_NOTE_CALIBRATE": "Ein Kalibrierungslauf, kein Kaffee: Auf dem Brühbildschirm folgen und den Hebel bei jedem Signal so schnell wie möglich ganz öffnen oder schließen.",
         "CALIBRATE_NEEDS_SCALE": "Diese Kalibrierung misst mit der Waage: zuerst verbinden.",
         "CALIBRATE_NEEDS_PRESSURE": "Diese Kalibrierung misst mit dem Drucksensor: zuerst verbinden.",
+        "BUILTIN_FOR_CLEANING": "spült die Gruppe 5-mal mit Reiniger über ein Blindsieb zurück",
         "FOLLOWING_PROFILE": "Folge: {{name}}",
         "CHANGE_PROFILE": "Ändern",
         "BUILTIN_NOTE": "Profil von {{credit}}, aus {{origin}}: {{source}} – lizenziert unter der GNU GPL v3.0. Wird mit Beanconqueror geliefert.",

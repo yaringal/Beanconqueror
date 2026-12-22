@@ -11,6 +11,13 @@ export class Graph implements IGraph {
   /** Sort order for graph lists: newest first, then by name (same-second
    *  entries such as the built-ins keep a stable order). */
   public static newestFirst(a: Graph, b: Graph): number {
+    // calibration and cleaning runs at the end of the list
+    const last = (g: Graph) =>
+      ['calibrate', 'cleaning'].includes(g?.decent_profile?.beverage_type)
+        ? 1
+        : 0;
+    const byKind = last(a) - last(b);
+    if (byKind) return byKind;
     const ta = a?.config?.unix_timestamp ?? 0;
     const tb = b?.config?.unix_timestamp ?? 0;
     return tb - ta || (a?.name ?? '').localeCompare(b?.name ?? '');
