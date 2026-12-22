@@ -115,7 +115,12 @@ export class PreparationEditComponent implements OnInit {
       PREPARATION_TRACKING.ACTIONS.EDIT,
     );
     if (this.preparation !== undefined) {
-      this.data.initializeByObject(this.preparation);
+      // the stored one: the list's copy can be older (e.g. machine values a
+      // shot or a calibration learned since the list was loaded)
+      const stored = this.preparation.config?.uuid
+        ? this.uiPreparationStorage.getByUUID(this.preparation.config.uuid)
+        : undefined;
+      this.data.initializeByObject(stored ?? this.preparation);
     }
   }
 
