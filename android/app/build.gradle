@@ -43,7 +43,8 @@ android {
         }
     }
     if (decentLearning) {
-        sourceSets.debug.res.srcDirs += 'src/learning/res'
+        // in place of src/debug/res ("Beanconqueror Decent")
+        sourceSets.debug.res.srcDirs = ['src/learning/res']
     }
     buildTypes {
         debug {
