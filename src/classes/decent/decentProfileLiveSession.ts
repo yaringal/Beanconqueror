@@ -937,7 +937,11 @@ export class DecentProfileLiveSession {
         }
       }
       this.stopLoop();
-      this.clearLive();
+      // the brew draws its own recorded lines: keep these hidden, for the
+      // crosshair's readings only
+      for (const k of ['livePressure', 'liveFlow', 'liveWeight'] as const) {
+        this.traces[k].visible = false;
+      }
       this.refreshTraces(this.replayT);
     } finally {
       this.replayT = undefined;

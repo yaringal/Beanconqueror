@@ -717,7 +717,7 @@ describe('DecentProfileLiveSession', () => {
     session.destroy();
   });
 
-  it('replays a saved shot: exits where it ran, no cues, no live lines', () => {
+  it('replays a saved shot: exits where it ran, no cues, live lines hidden', () => {
     const cues: unknown[] = [];
     const session = new DecentProfileLiveSession(
       DFlow.presetProfile('balanced'),
@@ -736,7 +736,9 @@ describe('DecentProfileLiveSession', () => {
     session.replay(samples);
     expect(session.tracker.isFinished()).toBeTrue();
     expect(session.traces.weightExit.y).toContain(4);
-    expect(session.traces.liveWeight.x.length).toBe(0);
+    // kept for the crosshair, hidden (the brew draws its own lines)
+    expect(session.traces.liveWeight.x.length).toBeGreaterThan(0);
+    expect(session.traces.liveWeight.visible).toBeFalse();
     expect(cues.length).toBe(0);
     // every step that ran is labelled, at its start
     const texts = session.traces.labelWeight?.text ?? [];

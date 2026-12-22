@@ -121,8 +121,11 @@ export class DecentCrosshair {
     const t = ax.p2l(_clientX - r.left) as number;
     const seconds = Math.max(0, Math.round((t - ax.p2l(0)) / 1000));
     const tr = s.traces;
+    // a finished shot shows what was measured only – nothing beyond its end
+    const done = s.tracker.isFinished();
     const pick = (_live: IXY, _expected: IXY) =>
-      DecentCrosshair.at(_live, t) ?? DecentCrosshair.at(_expected, t);
+      DecentCrosshair.at(_live, t) ??
+      (done ? undefined : DecentCrosshair.at(_expected, t));
     const p = pick(tr.livePressure, tr.idealPressure);
     const f = pick(tr.liveFlow, tr.idealFlow);
     const w = pick(tr.liveWeight, tr.idealWeight);

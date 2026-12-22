@@ -194,9 +194,13 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
      * - https://github.com/plotly/plotly.js/issues/2333 -
      * */
 
-    let chartWidth: number = this.canvaContainer.nativeElement.offsetWidth - 10;
+    const ownWidth: number = this.canvaContainer.nativeElement.offsetWidth - 10;
+    let chartWidth: number = ownWidth;
     if (this.chartWidth && this.chartWidth > 0) {
-      chartWidth = this.chartWidth;
+      // the given width can be stale (measured before a rotation, e.g. in
+      // the landscape full screen): never wider than the card itself
+      chartWidth =
+        ownWidth > 0 ? Math.min(this.chartWidth, ownWidth) : this.chartWidth;
     }
     let chartHeight: number = 150;
     if (this.chartHeight) {
