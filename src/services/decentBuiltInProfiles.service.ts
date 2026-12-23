@@ -5,6 +5,7 @@ import { TranslateService } from '@ngx-translate/core';
 import {
   BUILT_IN_DECENT_CLEANING,
   BUILT_IN_DECENT_PROFILES,
+  DECENT_REFERENCE_DOSE,
   RETIRED_BUILT_IN_DECENT_PROFILE_IDS,
 } from '../classes/decent/builtInDecentProfiles';
 import {
@@ -150,6 +151,20 @@ export class DecentBuiltInProfilesService {
           this.tr('DECENT_PROFILE.BUILTIN_NOTE_STOP_WEIGHT', {
             weight: entry.stopWeight,
             reason: entry.stopWeightReason,
+          });
+      }
+      // the stop weight from the ratio, for Decent's usual dose: another
+      // dose keeps the ratio (decentStopWeightForDose)
+      if (entry.ratio > 0) {
+        profile.dose = DECENT_REFERENCE_DOSE;
+        profile.target_weight = Math.round(DECENT_REFERENCE_DOSE * entry.ratio);
+        note +=
+          '\n' +
+          this.tr('DECENT_PROFILE.BUILTIN_NOTE_RATIO', {
+            ratio: entry.ratio,
+            weight: profile.target_weight,
+            dose: DECENT_REFERENCE_DOSE,
+            source: entry.ratioSource,
           });
       }
       list.push({

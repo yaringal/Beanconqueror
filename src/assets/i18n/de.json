@@ -2052,6 +2052,7 @@
         "CHANGE_PROFILE": "Ändern",
         "BUILTIN_NOTE": "Profil von {{credit}}, aus {{origin}}: {{source}} – lizenziert unter der GNU GPL v3.0. Wird mit Beanconqueror geliefert.",
         "BUILTIN_NOTE_DFLOW": "D-Flow ist ein Profil-Editor für die Decent DE1 von Damian Brakel. Dieses D-Flow-Standardprofil wird mit Beanconqueror geliefert.",
+        "BUILTIN_NOTE_RATIO": "Stoppt bei 1:{{ratio}} der Dosis – {{weight}} g bei {{dose}} g ({{source}}).",
         "BUILTIN_NOTE_STOP_WEIGHT": "Stopp bei {{weight}} g wurde von Beanconqueror ergänzt ({{reason}}); das Originalprofil hat kein Stoppgewicht.",
         "BUILTIN_FOR_DFLOW": "leicht anzupassen, am besten mit Waage",
         "BUILTIN_FOR_DFLOW_CHOCOLATE": "Schokolade & Körper: 9 bar, 1,5 g/s, 1:2",

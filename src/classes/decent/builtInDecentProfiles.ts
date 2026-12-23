@@ -32,6 +32,14 @@ export interface IBuiltInDecentProfile {
    */
   stopWeight?: number;
   stopWeightReason?: string;
+  /**
+   * Brew ratio the stop weight is set from (dose × ratio, the dose the
+   * brew's own): the de1app files store a fixed weight, for Decent's usual
+   * 18 g basket (DECENT_REFERENCE_DOSE). `ratioSource` says where the
+   * ratio comes from.
+   */
+  ratio?: number;
+  ratioSource?: string;
   /** the profile file, verbatim (de1app TCL format) */
   tcl: string;
   /**
@@ -59,6 +67,8 @@ export const RETIRED_BUILT_IN_DECENT_PROFILE_IDS: string[] = [
 export const BUILT_IN_DECENT_PROFILES: IBuiltInDecentProfile[] = [
   {
     id: 'decent-adaptive-v3',
+    ratio: 2,
+    ratioSource: "1:2 – the file's 36 g for an 18 g dose",
     credit: 'Decent',
     forKey: 'DECENT_PROFILE.BUILTIN_FOR_ADAPTIVE',
     origin: 'de1app (Decent Espresso)',
@@ -69,6 +79,9 @@ export const BUILT_IN_DECENT_PROFILES: IBuiltInDecentProfile[] = [
   },
   {
     id: 'joe-d-extractamundo-dos',
+    ratio: 2.2,
+    ratioSource:
+      "1:2.2 – the file's 40 g for 18 g; Decent's profile guide: 1:2.2 to 1:4",
     credit: 'Joe D',
     forKey: 'DECENT_PROFILE.BUILTIN_FOR_EXTRACTAMUNDO',
     origin: 'de1app (Decent Espresso)',
@@ -79,6 +92,9 @@ export const BUILT_IN_DECENT_PROFILES: IBuiltInDecentProfile[] = [
   },
   {
     id: 'rao-allonge',
+    ratio: 5,
+    ratioSource:
+      "1:5 – the profile's notes and Decent's profile guide (the file's 135 g is a cap)",
     credit: 'Scott Rao',
     forKey: 'DECENT_PROFILE.BUILTIN_FOR_ALLONGE',
     origin: 'de1app (Decent Espresso)',
@@ -89,6 +105,9 @@ export const BUILT_IN_DECENT_PROFILES: IBuiltInDecentProfile[] = [
   },
   {
     id: 'rao-blooming-espresso',
+    ratio: 3,
+    ratioSource:
+      "1:3 – Rao's ratio for blooming espresso (the file's 60 g: 1:3.3 for 18 g)",
     credit: 'Scott Rao',
     forKey: 'DECENT_PROFILE.BUILTIN_FOR_BLOOMING',
     origin: 'de1app (Decent Espresso)',
@@ -99,6 +118,8 @@ export const BUILT_IN_DECENT_PROFILES: IBuiltInDecentProfile[] = [
   },
   {
     id: 'damian-lrv3',
+    ratio: 2,
+    ratioSource: "1:2 – the file's 36 g for an 18 g dose",
     credit: 'Damian Brakel',
     forKey: 'DECENT_PROFILE.BUILTIN_FOR_LONDINIUM',
     origin: 'de1app (Decent Espresso)',
@@ -109,6 +130,8 @@ export const BUILT_IN_DECENT_PROFILES: IBuiltInDecentProfile[] = [
   },
   {
     id: 'decent-milky-flow',
+    ratio: 2,
+    ratioSource: "1:2 – the file's 36 g for an 18 g dose",
     credit: 'John Buckman',
     forKey: 'DECENT_PROFILE.BUILTIN_FOR_MILKY',
     origin: 'de1app (Decent Espresso)',
@@ -119,6 +142,9 @@ export const BUILT_IN_DECENT_PROFILES: IBuiltInDecentProfile[] = [
   },
   {
     id: 'decent-gentle-sweet',
+    ratio: 2,
+    ratioSource:
+      "1:2 – the file's 36 g for an 18 g dose; Decent's profile guide: 1:2, or 1:3 for a brighter shot",
     credit: 'Decent',
     forKey: 'DECENT_PROFILE.BUILTIN_FOR_GENTLE',
     origin: 'de1app (Decent Espresso)',
@@ -151,3 +177,6 @@ export const BUILT_IN_DECENT_CLEANING: IBuiltInDecentProfile[] = [
     tcl: 'advanced_shot {{exit_if 0 flow 4.00 volume 500 max_flow_or_pressure_range 0.6 transition fast popup {} exit_flow_under 0 temperature 85.00 weight 0.0 name {Pressure rise 1 start} pressure 9.999999999999993 pump pressure sensor coffee exit_type pressure_over exit_flow_over 6 exit_pressure_over 0 max_flow_or_pressure 0.0 exit_pressure_under 0 seconds 2} {exit_if 0 flow 4.00 volume 500 max_flow_or_pressure_range 0.6 transition fast popup {} exit_flow_under 0 temperature 85.00 weight 0.0 name {Pressure rise 1} pressure 9.999999999999993 pump pressure sensor coffee exit_type pressure_over exit_flow_over 6 exit_pressure_over 0 max_flow_or_pressure 0.0 seconds 18.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pause 1} pressure 0 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0.0 seconds 15.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pressure rise 2} pressure 9.999999999999993 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0.0 seconds 15.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pause 2} pressure -3.885780586188048e-16 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0 seconds 15.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pressure rise 3} pressure 9.999999999999993 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0 seconds 15.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pause 3} pressure -5.717648576819556e-15 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0 seconds 15.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pressure rise 4} pressure 9.999999999999993 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0 seconds 15.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pause 4} pressure -5.717648576819556e-15 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0 seconds 15.00 exit_pressure_under 0} {exit_if 0 flow 6.50 volume 500 max_flow_or_pressure_range 0.6 transition fast exit_flow_under 0 temperature 85.00 name {Pressure rise 5} pressure 9.999999999999993 sensor coffee pump pressure exit_type pressure_over exit_flow_over 6 exit_pressure_over 7.00 max_flow_or_pressure 0 seconds 15.00 exit_pressure_under 0}}\nauthor Decent\nbeverage_type cleaning\nespresso_decline_time 30\nespresso_hold_time 10\nespresso_pressure 8.4\nespresso_temperature 85.0\nespresso_temperature_0 85.0\nespresso_temperature_1 85.0\nespresso_temperature_2 85.0\nespresso_temperature_3 85.0\nespresso_temperature_steps_enabled 0\nfinal_desired_shot_volume 0.0\nfinal_desired_shot_volume_advanced 0\nfinal_desired_shot_volume_advanced_count_start 2\nfinal_desired_shot_weight 0.0\nfinal_desired_shot_weight_advanced 0.0\nflow_profile_decline 1.0\nflow_profile_decline_time 23\nflow_profile_hold 4.0\nflow_profile_hold_time 2\nflow_profile_minimum_pressure 6\nflow_profile_preinfusion 4.2\nflow_profile_preinfusion_time 6\nmaximum_flow 0\nmaximum_flow_range_advanced 0.6\nmaximum_flow_range_default 1.0\nmaximum_pressure 0\nmaximum_pressure_range_advanced 0.6\nmaximum_pressure_range_default 0.9\npreinfusion_flow_rate 3.5\npreinfusion_stop_pressure 4.0\npreinfusion_time 20\npressure_end 6.0\nprofile_hide 1\nprofile_language en\nprofile_notes {A convenient way to 5 times flush and clean your group head.  (1) Put a blind basket in your portafilter  (2) Put 3g (1/2 teaspoon) of espresso machine detergent in the blind basket  (3) Run this profile  (4) When it is done, remove the portafilter off Flush the DE1 until the water goes clear  (5) Put the portafilter back without detergent and run this profile again  (6) Finally, run FLUSH for 20 seconds.}\nprofile_title {Cleaning/Forward Flush x5}\nread_only 1\nsettings_profile_type settings_2c\ntank_desired_water_temperature 0\n\n',
   },
 ];
+
+/** The dose (g) de1app's stop weights are for: Decent's usual 18 g basket. */
+export const DECENT_REFERENCE_DOSE = 18;

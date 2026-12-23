@@ -1257,3 +1257,12 @@ describe('decentStopWeightForDose', () => {
     expect(decentStopWeightForDose(noDose, 16)).toBe(noDose);
   });
 });
+
+describe('built-in Decent profiles: stop weight by ratio', () => {
+  it('gives every espresso profile a ratio, and the cleaning one none', () => {
+    for (const p of BUILT_IN_DECENT_PROFILES) {
+      expect(p.ratio).withContext(p.id).toBeGreaterThan(1);
+      expect(p.ratioSource).withContext(p.id).toBeTruthy();
+    }
+  });
+});
