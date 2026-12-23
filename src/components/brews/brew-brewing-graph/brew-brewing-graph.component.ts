@@ -2543,6 +2543,10 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
           this.initializeFlowChart(true);
         }
       }
+      // a new shot measures its own first drip and pre-infusion: values
+      // copied from the last brew (or left from an earlier one) would keep
+      // it from setting them
+      this.clearDecentShotTimes();
       // Same time base as the live chart (startingFlowTime is set again below).
       this.startingFlowTime = Date.now();
       this.updateDecentSensorAvailability();
@@ -5633,6 +5637,21 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
    * out) – e.g. a simulated shot before a real one. Values the person
    * changed in the meantime stay.
    */
+  /** First drip and pre-infusion: cleared for the shot to set them. */
+  private clearDecentShotTimes() {
+    if (this.isDetail || this.isEdit) {
+      return;
+    }
+    this.data.coffee_blooming_time = 0;
+    this.data.coffee_blooming_time_milliseconds = 0;
+    this.brewComponent?.brewCoffeeBloomingTime?.setTime(0, 0);
+    this.data.coffee_first_drip_time = 0;
+    this.data.coffee_first_drip_time_milliseconds = 0;
+    this.brewComponent?.brewFirstDripTime?.setTime(0, 0);
+    this.decentFilledBloom = undefined;
+    this.decentFilledFirstDrip = undefined;
+  }
+
   private clearDecentAutoFilled() {
     if (this.isDetail) {
       return;
