@@ -1703,6 +1703,17 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       this.decentSession.reset();
       this.decentPausedAtSeconds = undefined;
       this.clearDecentAutoFilled();
+      // a reset starts the shot again: its first drip and pre-infusion are
+      // the new shot's – also when an earlier attempt (or the app's own
+      // detection, before the profile was chosen) filled them
+      if (!this.isDetail && this.data) {
+        this.data.coffee_first_drip_time = 0;
+        this.data.coffee_first_drip_time_milliseconds = 0;
+        this.data.coffee_blooming_time = 0;
+        this.data.coffee_blooming_time_milliseconds = 0;
+        this.brewComponent?.brewFirstDripTime?.setTime(0, 0);
+        this.brewComponent?.brewCoffeeBloomingTime?.setTime(0, 0);
+      }
       // the shot's x range (it only grows during a shot) starts afresh
       if (
         this.lastChartLayout &&
