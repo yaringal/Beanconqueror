@@ -2046,6 +2046,8 @@
         "CALIBRATE_NEEDS_SCALE": "Diese Kalibrierung misst mit der Waage: zuerst verbinden.",
         "CALIBRATE_NEEDS_PRESSURE": "Diese Kalibrierung misst mit dem Drucksensor: zuerst verbinden.",
         "BUILTIN_FOR_CLEANING": "spült die Gruppe 5-mal mit Reiniger über ein Blindsieb zurück",
+        "NO_SENSOR_TITLE": "Keine Waage verbunden",
+        "NO_SENSOR_WARNING": "Weder Waage noch Drucksensor sind verbunden – vielleicht hat sich die Waage ausgeschaltet. Dieser Bezug wäre nur eine Simulation: nichts wird aufgezeichnet oder gelernt. Trotzdem als Simulation laufen lassen? (Nein: Waage verbinden, dann neu starten.)",
         "FOLLOWING_PROFILE": "Folge: {{name}}",
         "CHANGE_PROFILE": "Ändern",
         "BUILTIN_NOTE": "Profil von {{credit}}, aus {{origin}}: {{source}} – lizenziert unter der GNU GPL v3.0. Wird mit Beanconqueror geliefert.",

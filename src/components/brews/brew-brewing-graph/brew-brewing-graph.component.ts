@@ -71,8 +71,8 @@ import {
   unlockDecentAudio,
 } from '../../../classes/decent/decentDing';
 import {
-  decentEffectiveMachine,
   decentAddLearning,
+  decentEffectiveMachine,
   normaliseDecentMachine,
 } from '../../../classes/decent/decentMachine';
 import { decentPourStartStep } from '../../../classes/decent/decentPhases';
@@ -2494,6 +2494,18 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       // still inside the start tap: later (after the scale's tare and the
       // command delays) the browser may no longer let audio start
       unlockDecentAudio();
+      // no scale and no pressure sensor: the shot would be simulated – say
+      // so loudly before it runs (the scale may have switched itself off)
+      if (
+        this.decentSession.simulate &&
+        !this.decentSession.profile.calibration &&
+        !this.decentSimulationConfirmed &&
+        !this.isDetail
+      ) {
+        setTimeout(() => this.brewComponent?.timer?.resetWithoutEmit(), 0);
+        void this.decentConfirmSimulation();
+        return;
+      }
       // a calibration run measures with its sensor: without it, don't run
       const missing = this.decentCalibrationMissingSensor();
       if (missing) {
@@ -5118,6 +5130,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     this.clearDecentProfileReference();
     this.decentGraphUuid = _graph.config.uuid;
     this.decentFollowedName = _graph.name;
+    this.decentSimulationConfirmed = false;
     // a calibration or cleaning run uses no coffee: no dose (so none is
     // taken off the bean's stock)
     const bev = _graph.decent_profile?.beverage_type;
@@ -5476,6 +5489,21 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       await this.uiPreparationStorage.update(preparation);
     } catch (ex) {
       this.uiLog.error('Could not store what was learned', ex);
+    }
+  }
+
+  /** The user chose to run a shot without sensors (a simulation). */
+  private decentSimulationConfirmed = false;
+
+  private async decentConfirmSimulation() {
+    const answer = await this.uiAlert.showConfirm(
+      'DECENT_PROFILE.NO_SENSOR_WARNING',
+      'DECENT_PROFILE.NO_SENSOR_TITLE',
+      true,
+    );
+    if (answer === 'YES') {
+      this.decentSimulationConfirmed = true;
+      await this.brewComponent?.timerStartPressed(undefined);
     }
   }
 
