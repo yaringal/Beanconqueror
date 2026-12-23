@@ -2017,7 +2017,7 @@
         "SIMULATED_SHORT": "simuliert",
         "NEXT_SHORT": "Weiter",
         "SKIP_STEP_HINT": "Springt jetzt zum nächsten Schritt. Tippe, sobald du umgestellt hast.",
-        "NEXT_IN": "In {{eta}} s",
+        "NEXT_IN": "Danach in {{eta}} s",
         "NEXT_LABEL": "Danach",
         "STOP_AT": "Stopp bei {{weight}} g",
         "DONE": "Fertig",
