@@ -130,11 +130,17 @@ export class DecentMachineSettingsComponent implements OnChanges {
   }
 
   /** What was measured on this machine, as used (decentEffectiveMachine). */
-  public learnedList(): { key: string; value: string; n: number }[] {
+  public learnedList(): {
+    key: string;
+    value: string;
+    n: number;
+    limit?: string;
+  }[] {
     const l = this.value.learned;
     if (!l) return [];
     const eff = decentEffectiveMachine({ ...this.value, useLearned: true });
-    const rows: { key: string; value: string; n: number }[] = [];
+    const rows: { key: string; value: string; n: number; limit?: string }[] =
+      [];
     const add = (_k: DecentLearnedKey, _v: number, _unit: string) => {
       const n = l[_k]?.length ?? 0;
       if (!n) return;
@@ -144,6 +150,21 @@ export class DecentMachineSettingsComponent implements OnChanges {
         m.length > 1
           ? ` (${Math.min(...m).toFixed(1)}–${Math.max(...m).toFixed(1)})`
           : '';
+      // measured beyond the model's limits: say what was measured, and the
+      // limit used in its place
+      if (
+        m.length > 1 &&
+        (_v < Math.min(...m) - 0.05 || _v > Math.max(...m) + 0.05)
+      ) {
+        const measured = decentLearnedValue(m, _v);
+        rows.push({
+          key: _k,
+          value: measured.toFixed(1) + ' ' + _unit + range,
+          n: n,
+          limit: _v.toFixed(1) + ' ' + _unit,
+        });
+        return;
+      }
       rows.push({ key: _k, value: _v.toFixed(1) + ' ' + _unit + range, n: n });
     };
     const pos = (_at: number) =>

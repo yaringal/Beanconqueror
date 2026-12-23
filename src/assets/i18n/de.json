@@ -2095,6 +2095,7 @@
         "LEARNED_deadVolume": "Wasser, das die Gruppe aufnimmt (Blindsieb)",
         "LEARNED_groupVent": "Gruppe entlüftet (Pumpe aus) in",
         "LEARNED_IN_USE": "gelernt {{value}} verwendet",
+        "LEARNED_AT_LIMIT": "{{value}} verwendet (Grenze des Modells)",
         "LEARNED_N": "{{n}} gemessen",
         "USE_LEARNED": "Gelerntes verwenden",
         "LEARNED_FILL": "Mit deinem Drucksensor gemessen: {{value}} ml, bevor Druck aufgebaut wird",
