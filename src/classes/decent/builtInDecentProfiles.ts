@@ -144,7 +144,7 @@ export const BUILT_IN_DECENT_PROFILES: IBuiltInDecentProfile[] = [
     id: 'decent-gentle-sweet',
     ratio: 2,
     ratioSource:
-      "1:2 – the file's 36 g for an 18 g dose; Decent's profile guide: 1:2, or 1:3 for a brighter shot",
+      "1:2 – the file's 36 g for an 18 g dose. Decent's profile guide: about 35 s at 1:2 for a mellower shot; for a brighter one, under 20 s at 1:2, or 1:3",
     credit: 'Decent',
     forKey: 'DECENT_PROFILE.BUILTIN_FOR_GENTLE',
     origin: 'de1app (Decent Espresso)',
