@@ -65,6 +65,7 @@ import {
 } from '../../../classes/decent/decentChartLayout';
 import { DecentCrosshair } from '../../../classes/decent/decentCrosshair';
 import {
+  flashDecentCue,
   playDecentDing,
   playDecentDoneDing,
   unlockDecentAudio,
@@ -5535,8 +5536,10 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       (_cue.kind === 'now' && _cue.unannounced === true)
     ) {
       playDecentDing();
+      flashDecentCue(1);
     } else if (_cue.kind === 'finished') {
       playDecentDoneDing();
+      flashDecentCue(2);
     }
   }
 
@@ -5636,6 +5639,11 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       return;
     }
     if (running) {
+      return;
+    }
+    // a real shot was recorded: a sensor going away (the scale switched off
+    // after the shot) must not swap it for a simulation
+    if (!this.decentSession.simulate && this.decentSession.isStarted()) {
       return;
     }
     this.updateDecentSensorAvailability();

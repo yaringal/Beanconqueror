@@ -1,6 +1,7 @@
 import { Graph } from '../../graph/graph';
 import { BUILT_IN_DECENT_CLEANING } from '../builtInDecentProfiles';
 import { decentCalibrationProfile } from '../decentCalibration';
+import { flashDecentCue } from '../decentDing';
 import {
   decentCalibrationSteps,
   decentCalibrationSummary,
@@ -360,5 +361,17 @@ describe('calibration step texts', () => {
     expect(describeDecentStepAction(t, threeQ)).toBe('Paddle to ¾ open');
     const off = p.steps[p.steps.length - 1];
     expect(describeDecentStepAction(t, off)).toBe('Lower the lever');
+  });
+});
+
+describe('flashDecentCue', () => {
+  it('glows the screen edges, then clears itself', (done) => {
+    const before = document.body.children.length;
+    flashDecentCue(2);
+    expect(document.body.children.length).toBe(before + 1);
+    setTimeout(() => {
+      expect(document.body.children.length).toBe(before);
+      done();
+    }, 2100);
   });
 });

@@ -75,3 +75,35 @@ export function unlockDecentAudio() {
     });
   }
 }
+
+/**
+ * The ding seen as well as heard (a quiet phone, a noisy kitchen): the
+ * screen's edges glow green, once for a ding, twice for the stop.
+ */
+export function flashDecentCue(_times: 1 | 2) {
+  if (typeof document === 'undefined' || !document.body) {
+    return;
+  }
+  const el = document.createElement('div');
+  el.setAttribute('aria-hidden', 'true');
+  el.style.cssText =
+    'position:fixed;inset:0;pointer-events:none;z-index:2147483647;' +
+    'box-shadow:inset 0 0 0 10px rgba(5,199,147,0.95),inset 0 0 60px rgba(5,199,147,0.6);' +
+    'opacity:0;';
+  document.body.appendChild(el);
+  const frames: Keyframe[] = [];
+  for (let i = 0; i < _times; i++) {
+    frames.push({ opacity: 0 }, { opacity: 1 }, { opacity: 1 }, { opacity: 0 });
+  }
+  try {
+    const anim = el.animate(frames, {
+      duration: 700 * _times,
+      easing: 'ease-in-out',
+    });
+    anim.onfinish = () => el.remove();
+  } catch (ex) {
+    el.remove();
+  }
+  // in case the animation never ends (e.g. a backgrounded page)
+  setTimeout(() => el.remove(), 700 * _times + 500);
+}
