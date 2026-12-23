@@ -108,6 +108,11 @@ With a pressure sensor connected, the panel says this before the shot: when
 the setting is on it shows the threshold; when it is off it points to the
 setting.
 
+Leave **"Stop timer with predefined pressure"** off: it stops the timer as
+soon as the pressure drops when you close the paddle, cutting off the drip
+the profile uses to land the cup on the stop weight and to learn your drip
+time. The profile's own stop at weight ends the shot.
+
 <img src="images/decent-profiles/13-auto-start.png?v=5" alt="Before the shot: the timer starts at 0.5 bar" width="260">
 
 ## Hand phases
