@@ -197,12 +197,11 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
      * */
 
     const ownWidth: number = this.canvaContainer.nativeElement.offsetWidth - 10;
+    // the card's own width when it has one (it is laid out); the given
+    // width only while it isn't (e.g. a hidden slide) – a resize redraws
     let chartWidth: number = ownWidth;
-    if (this.chartWidth && this.chartWidth > 0) {
-      // the given width can be stale (measured before a rotation, e.g. in
-      // the landscape full screen): never wider than the card itself
-      chartWidth =
-        ownWidth > 0 ? Math.min(this.chartWidth, ownWidth) : this.chartWidth;
+    if (!(ownWidth > 100) && this.chartWidth > 0) {
+      chartWidth = this.chartWidth;
     }
     let chartHeight: number = 150;
     if (this.chartHeight) {
@@ -223,6 +222,7 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
     return layout;
   }
   public initializeFlowChart(): void {
+    this.watchCardWidth();
     setTimeout(() => {
       try {
         Plotly.purge(this.profileDiv.nativeElement);
@@ -355,8 +355,28 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
   public ngOnDestroy() {
+    this.cardResize?.disconnect();
     try {
       Plotly.purge(this.profileDiv.nativeElement);
     } catch (ex) {}
+  }
+
+  /** Redraws when the card's own width changes (rotation, a slide shown). */
+  private cardResize: ResizeObserver = undefined;
+  private cardWidth = 0;
+  private watchCardWidth() {
+    const el = this.canvaContainer?.nativeElement as HTMLElement;
+    if (!el || this.cardResize || typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    this.cardWidth = el.offsetWidth;
+    this.cardResize = new ResizeObserver(() => {
+      const w = el.offsetWidth;
+      if (w > 100 && Math.abs(w - this.cardWidth) > 20) {
+        this.cardWidth = w;
+        this.onOrientationChange();
+      }
+    });
+    this.cardResize.observe(el);
   }
 }
