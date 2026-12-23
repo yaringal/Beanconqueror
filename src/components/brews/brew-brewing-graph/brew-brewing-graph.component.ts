@@ -72,7 +72,7 @@ import {
 } from '../../../classes/decent/decentDing';
 import {
   decentEffectiveMachine,
-  DecentLearnedKey,
+  decentAddLearning,
   normaliseDecentMachine,
 } from '../../../classes/decent/decentMachine';
 import { decentPourStartStep } from '../../../classes/decent/decentPhases';
@@ -1703,6 +1703,8 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       this.decentSession.reset();
       this.decentPausedAtSeconds = undefined;
       this.clearDecentAutoFilled();
+      // a reset shot teaches nothing
+      this.decentPendingLearning = undefined;
       // a reset starts the shot again: its first drip and pre-infusion are
       // the new shot's – also when an earlier attempt (or the app's own
       // detection, before the profile was chosen) filled them
@@ -5446,28 +5448,35 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
    * and the machine on the preparation – the last 8 of each; used from the
    * first (halfway to the setting) – decentEffectiveMachine.
    */
+  /**
+   * What the last finished real shot (or calibration run) measured, held
+   * until the brew is saved: a brew that's cancelled teaches nothing, a
+   * deleted one takes its measurements back (decentForgetBrew).
+   */
+  private decentPendingLearning: Partial<Record<string, number[]>> = undefined;
+
   private decentStoreLearning(_values: Partial<Record<string, number[]>>) {
+    if (this.isDetail) return;
+    this.decentPendingLearning = _values;
+  }
+
+  /** The brew was saved: what its shot measured goes to the machine. */
+  public async decentCommitLearning(_brewId: string) {
+    const values = this.decentPendingLearning;
+    this.decentPendingLearning = undefined;
     const preparation = this.data?.getPreparation();
-    // ('skipped' only says how many changes didn't fit: not kept)
-    const keys = Object.keys(_values ?? {}).filter(
-      (k) => k !== 'skipped' && _values[k]?.length,
-    ) as DecentLearnedKey[];
-    if (!keys.length || !preparation || this.isDetail) {
-      return;
-    }
+    if (!values || !preparation) return;
     const machine = normaliseDecentMachine(
       preparation.decent_machine,
       preparation.type,
     );
-    const learned = { ...(machine.learned ?? {}) };
-    for (const k of keys) {
-      learned[k] = [...(learned[k] ?? []), ..._values[k]].slice(-8);
-    }
-    machine.learned = learned;
+    if (!decentAddLearning(machine, _brewId, values)) return;
     preparation.decent_machine = machine;
-    this.uiPreparationStorage.update(preparation).catch((_ex) => {
-      this.uiLog.error('Could not store what was learned', _ex);
-    });
+    try {
+      await this.uiPreparationStorage.update(preparation);
+    } catch (ex) {
+      this.uiLog.error('Could not store what was learned', ex);
+    }
   }
 
   /** A calibration run whose sensor isn't connected: which one. */

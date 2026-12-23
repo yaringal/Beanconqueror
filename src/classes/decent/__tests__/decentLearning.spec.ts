@@ -10,7 +10,9 @@ import {
   decentLearnStop,
 } from '../decentLearning';
 import {
+  decentAddLearning,
   decentEffectiveMachine,
+  decentForgetBrew,
   normaliseDecentMachine,
 } from '../decentMachine';
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
@@ -373,5 +375,22 @@ describe('flashDecentCue', () => {
       expect(document.body.children.length).toBe(before);
       done();
     }, 2100);
+  });
+});
+
+describe('learning from saved brews only', () => {
+  it('a brew adds its measurements; deleting it takes them back out', () => {
+    const m = normaliseDecentMachine(undefined, undefined);
+    decentAddLearning(m, 'a', { delay: [1.0, 1.1], maxFlow: [6] });
+    decentAddLearning(m, 'b', { delay: [3.5], ventTau: [0.2] });
+    expect(m.learned.delay).toEqual([1.0, 1.1, 3.5]);
+    // the bad shot 'b' deleted
+    expect(decentForgetBrew(m, 'b')).toBeTrue();
+    expect(m.learned.delay).toEqual([1.0, 1.1]);
+    expect(m.learned.ventTau).toBeUndefined();
+    expect(m.learned.maxFlow).toEqual([6]);
+    expect(m.learnedBy.b).toBeUndefined();
+    // an unknown brew changes nothing
+    expect(decentForgetBrew(m, 'zzz')).toBeFalse();
   });
 });

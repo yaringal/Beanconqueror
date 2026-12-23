@@ -52,6 +52,7 @@ import { register } from 'swiper/element/bundle';
 
 import { Bean } from '../classes/bean/bean';
 import { BrewInstanceHelper } from '../classes/brew/brew';
+import { decentForgetBrew } from '../classes/decent/decentMachine';
 import {
   Logger,
   PressureType,
@@ -309,6 +310,10 @@ export class AppComponent implements AfterViewInit {
   public uiRoastingSectionVisible: boolean = false;
 
   constructor() {
+    // a deleted brew takes back what its Decent shot taught the machine
+    this.uiBrewStorage.attachOnRemove().subscribe((_ev: { id: string }) => {
+      void this.decentForgetDeletedBrew(_ev?.id);
+    });
     // Dont remove androidPlatformService && iosPlatformservice, we need to initialize it via constructor
     try {
       // Touch DB Factory to make sure, it is properly initialized even on iOS 14.6
@@ -1327,6 +1332,23 @@ export class AppComponent implements AfterViewInit {
         });
         this.uiAnalytics.trackBulkContentImpressions(impressionsToTrack);
       }, 5000);
+    }
+  }
+
+  private async decentForgetDeletedBrew(_brewId: string) {
+    if (!_brewId) return;
+    try {
+      for (const preparation of this.uiPreparationStorage.getAllEntries()) {
+        const machine = preparation.decent_machine;
+        if (
+          machine?.learnedBy?.[_brewId] &&
+          decentForgetBrew(machine, _brewId)
+        ) {
+          await this.uiPreparationStorage.update(preparation);
+        }
+      }
+    } catch (ex) {
+      // the brew is gone either way; the learning stays as it was
     }
   }
 }

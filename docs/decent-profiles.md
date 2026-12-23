@@ -577,6 +577,10 @@ machine settings (**Learned on this machine**), with a switch to stop using
 it and **Forget**. A measured value is used straight away – halfway to the
 setting after one measurement, the median of the last 8 from two on.
 
+What a shot or a calibration run measured counts once its brew is **saved**:
+cancel the brew (or reset the shot) and it teaches nothing; **delete** the
+brew later and its measurements are taken back out.
+
 ### Stop the same way every time
 
 The drip after the double ding is learned from how you usually stop a shot,

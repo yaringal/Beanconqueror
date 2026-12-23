@@ -51,6 +51,11 @@ export interface IDecentMachineSettings {
    * Used in place of the settings / the model's defaults (decentEffectiveMachine).
    */
   learned?: Partial<Record<DecentLearnedKey, number[]>>;
+  /**
+   * What each saved brew added to `learned`, by its id – so deleting the
+   * brew takes its measurements out again (decentForgetBrew).
+   */
+  learnedBy?: Record<string, Partial<Record<DecentLearnedKey, number[]>>>;
   /** Off: keep the learned values but use the set ones. */
   useLearned?: boolean;
   /**
@@ -440,4 +445,59 @@ export function decentEffectiveMachine(
     });
   }
   return m;
+}
+
+/**
+ * A saved brew's measurements added to the machine (the last 8 of each kept),
+ * remembered by the brew's id.
+ */
+export function decentAddLearning(
+  _machine: IDecentMachineSettings,
+  _brewId: string,
+  _values: Partial<Record<string, number[]>>,
+): boolean {
+  const keys = Object.keys(_values ?? {}).filter(
+    (k) => k !== 'skipped' && _values[k]?.length,
+  ) as DecentLearnedKey[];
+  if (!keys.length) return false;
+  const learned = { ...(_machine.learned ?? {}) };
+  const mine: Partial<Record<DecentLearnedKey, number[]>> = {};
+  for (const k of keys) {
+    learned[k] = [...(learned[k] ?? []), ..._values[k]].slice(-8);
+    mine[k] = [..._values[k]];
+  }
+  _machine.learned = learned;
+  if (_brewId) {
+    const by = { ...(_machine.learnedBy ?? {}), [_brewId]: mine };
+    // only brews whose values can still be in the last 8 are worth keeping
+    const ids = Object.keys(by);
+    for (const id of ids.slice(0, Math.max(0, ids.length - 40))) delete by[id];
+    _machine.learnedBy = by;
+  }
+  return true;
+}
+
+/** Take a deleted brew's measurements back out of the machine. */
+export function decentForgetBrew(
+  _machine: IDecentMachineSettings,
+  _brewId: string,
+): boolean {
+  const mine = _machine?.learnedBy?.[_brewId];
+  if (!mine) return false;
+  const learned = { ...(_machine.learned ?? {}) };
+  for (const k of Object.keys(mine) as DecentLearnedKey[]) {
+    const list = [...(learned[k] ?? [])];
+    for (const v of mine[k] ?? []) {
+      // the most recent equal value (it may already have dropped out)
+      const i = list.lastIndexOf(v);
+      if (i >= 0) list.splice(i, 1);
+    }
+    if (list.length) learned[k] = list;
+    else delete learned[k];
+  }
+  _machine.learned = learned;
+  const by = { ..._machine.learnedBy };
+  delete by[_brewId];
+  _machine.learnedBy = by;
+  return true;
 }
