@@ -176,17 +176,40 @@
     }
   }
 
-  /* what comes next: big enough to read at arm's length while brewing */
+  /* what comes next: a focal point – the instruction as large as the
+     current one, so it can be read at arm's length and planned for; it
+     lights up when its ding is coming */
   .next {
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: rgba(128, 128, 128, 0.08);
-    font-size: 16px;
-    line-height: 1.35;
-    transition: background-color 0.3s ease;
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    border-left: 5px solid #05c793;
+    background: rgba(5, 199, 147, 0.08);
+    transition:
+      background-color 0.3s ease,
+      color 0.3s ease;
+
+    .next-when {
+      font-size: 14px;
+      font-weight: 600;
+      color: #04a77b;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .next-what {
+      margin-top: 2px;
+      font-size: 20px;
+      font-weight: 600;
+      line-height: 1.3;
+    }
 
     &.cue {
-      background: rgba(5, 199, 147, 0.18);
+      background: #05c793;
+      color: #fff;
+
+      .next-when {
+        color: rgba(255, 255, 255, 0.9);
+      }
     }
   }
 

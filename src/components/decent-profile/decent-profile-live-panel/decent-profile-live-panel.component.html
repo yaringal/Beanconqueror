@@ -101,14 +101,15 @@
           <div class="progress"><div class="bar" [style.width.%]="phaseProgress(currentPhase()) * 100"></div></div>
           @if (nextPhase(); as n) {
             <div class="next tappable" [class.cue]="isPhaseCueing()" (click)="tap(phases[n.ph].steps[0], 'all')" (keyup.enter)="tap(phases[n.ph].steps[0], 'all')" tabindex="0" role="button">
-              <b>
+              <div class="next-when">
                 @if (n.eta !== undefined) {
                   {{ "DECENT_PROFILE.NEXT_IN" | translate: { eta: roundEta(n.eta) } }}
                 } @else {
                   {{ "DECENT_PROFILE.NEXT_LABEL" | translate }}
                 }
-              </b>
-              {{ phaseName(n.ph) }} – {{ phaseAction(n.ph) }}
+                · {{ phaseName(n.ph) }}
+              </div>
+              <div class="next-what">{{ phaseAction(n.ph) }}</div>
             </div>
           }
         } @else {
@@ -122,14 +123,15 @@
         <div class="progress"><div class="bar" [style.width.%]="progress() * 100"></div></div>
         @if (state.nextStep) {
           <div class="next tappable" [class.cue]="isCueing()" (click)="tap(nextStepIndex(), 'all')" (keyup.enter)="tap(nextStepIndex(), 'all')" tabindex="0" role="button">
-            <b>
+            <div class="next-when">
               @if (state.nextStepEta !== undefined && state.nextStepEta !== null) {
                 {{ "DECENT_PROFILE.NEXT_IN" | translate: { eta: roundEta(state.nextStepEta) } }}
               } @else {
                 {{ "DECENT_PROFILE.NEXT_LABEL" | translate }}
               }
-            </b>
-            {{ state.nextStep.name }} – {{ action(state.nextStep) }}
+              · {{ state.nextStep.name }}
+            </div>
+            <div class="next-what">{{ action(state.nextStep) }}</div>
           </div>
         }
         }
