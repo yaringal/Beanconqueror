@@ -645,6 +645,7 @@ export class BrewBrewingComponent implements OnInit, AfterViewInit {
   public bluetoothScaleSetGrindWeight() {
     this.data.grind_weight = this.getActualBluetoothWeight();
     this.speakCurrentScaleWeight(this.data.grind_weight);
+    this.brewBrewingGraphEl?.decentDoseChanged();
     this.checkChanges();
   }
 

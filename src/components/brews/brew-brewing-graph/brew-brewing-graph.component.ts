@@ -76,6 +76,7 @@ import {
   normaliseDecentMachine,
 } from '../../../classes/decent/decentMachine';
 import { decentPourStartStep } from '../../../classes/decent/decentPhases';
+import { decentStopWeightForDose } from '../../../classes/decent/decentProfile';
 import {
   DecentProfileLiveSession,
   IDecentCue,
@@ -2529,7 +2530,10 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     }
     this.machineStopScriptWasTriggered = false;
     if (this.decentSession) {
-      if (this.decentSession.simulate !== this.decentShouldSimulate()) {
+      if (
+        this.decentSession.simulate !== this.decentShouldSimulate() ||
+        (!this.decentSession.isStarted() && this.decentDoseIsNew())
+      ) {
         const graph: Graph = this.uiGraphStorage.getEntryByUUID(
           this.decentGraphUuid,
         );
@@ -5122,7 +5126,8 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       !_force &&
       this.decentSession &&
       this.decentGraphUuid === _graph.config.uuid &&
-      this.decentSession.simulate === this.decentShouldSimulate()
+      this.decentSession.simulate === this.decentShouldSimulate() &&
+      !this.decentDoseIsNew()
     ) {
       this.decentSession.reset();
       return;
@@ -5160,7 +5165,11 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     // a saved shot (details, or editing it) is replayed from its readings
     const recorded =
       this.isDetail || this.isEdit ? this.decentRecordedSamples() : [];
-    this.decentSession = new DecentProfileLiveSession(_graph.decent_profile, {
+    this.decentDose = dose;
+    // a profile whose stop weight is for a dose keeps its ratio with this
+    // one (a saved brew: the dose it was made with)
+    const followed = decentStopWeightForDose(_graph.decent_profile, dose);
+    this.decentSession = new DecentProfileLiveSession(followed, {
       // learned delay and venting in place of the set ones
       machine: decentEffectiveMachine(
         normaliseDecentMachine(preparation?.decent_machine, preparation?.type),
@@ -5664,6 +5673,38 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
    * its readings would otherwise mix with the real ones – and the person
    * starts again for a real shot.
    */
+  /** The dose the Decent session was set up with. */
+  private decentDose: number = undefined;
+
+  private decentDoseIsNew(): boolean {
+    const dose = Number(this.data?.grind_weight);
+    return (
+      (dose > 0 ? dose : 0) !== (this.decentDose > 0 ? this.decentDose : 0)
+    );
+  }
+
+  /**
+   * The dose was changed: before a shot, the followed profile's stop weight
+   * keeps its ratio with the new dose.
+   */
+  public decentDoseChanged() {
+    if (
+      !this.decentSession ||
+      this.isDetail ||
+      this.isEdit ||
+      this.decentSession.isStarted() ||
+      this.brewComponent?.timer?.isTimerRunning() ||
+      !this.decentDoseIsNew()
+    ) {
+      return;
+    }
+    const graph = this.uiGraphStorage.getEntryByUUID(this.decentGraphUuid);
+    if (graph) {
+      this.setupDecentProfileReference(graph, true);
+      this.initializeFlowChart(true);
+    }
+  }
+
   private decentSensorsChanged() {
     if (!this.decentSession || this.isDetail) {
       return;

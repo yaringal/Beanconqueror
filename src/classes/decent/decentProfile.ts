@@ -64,6 +64,12 @@ export interface IDecentProfile {
   steps: IDecentStep[];
   /** Stop-at-weight for the whole shot (g, 0 = off). */
   target_weight: number;
+  /**
+   * The dose (g) the stop weight is for, when the profile says (D-Flow's
+   * taste presets: dose × ratio). A shot with another dose keeps the ratio:
+   * see decentStopWeightForDose.
+   */
+  dose?: number;
   /** Stop-at-volume (ml, 0 = off) – informational, not measurable. */
   target_volume: number;
   /**
@@ -213,4 +219,29 @@ export function decentWithoutUnreachableExits(
 
 export function decentExitUnreachable(_exit: IDecentExit | undefined): boolean {
   return !!_exit && _exit.condition === 'under' && !(_exit.value > 0);
+}
+
+/**
+ * The profile as followed with a dose: when the profile says which dose its
+ * stop weight is for, the stop weight keeps the ratio (whole grams). Other
+ * profiles – Decent's own say no dose – are returned as they are.
+ */
+export function decentStopWeightForDose(
+  _profile: IDecentProfile,
+  _dose: number,
+): IDecentProfile {
+  if (
+    !_profile ||
+    !(_profile.dose > 0) ||
+    !(_dose > 0) ||
+    !(_profile.target_weight > 0) ||
+    _dose === _profile.dose
+  ) {
+    return _profile;
+  }
+  return {
+    ..._profile,
+    target_weight: Math.round((_profile.target_weight * _dose) / _profile.dose),
+    dose: _dose,
+  };
 }

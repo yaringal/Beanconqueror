@@ -254,6 +254,8 @@ export class DFlow {
       targetWeight: DFlow.stopWeightFor(_dose, preset.ratio),
     });
     out.title = DFLOW_PRESET_TITLES[_id];
+    // the stop weight is for this dose: another dose keeps the ratio
+    out.dose = _dose;
     return out;
   }
 

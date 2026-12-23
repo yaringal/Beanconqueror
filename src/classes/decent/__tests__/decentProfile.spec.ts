@@ -4,7 +4,7 @@ import {
   RETIRED_BUILT_IN_DECENT_PROFILE_IDS,
 } from '../builtInDecentProfiles';
 import { decentMachineFromPreset } from '../decentMachine';
-import { IDecentProfile } from '../decentProfile';
+import { decentStopWeightForDose, IDecentProfile } from '../decentProfile';
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
 import { DecentProfileParser, TclList } from '../decentProfileParser';
 import { DecentProfileTracker } from '../decentProfileTracker';
@@ -1234,5 +1234,26 @@ describe('Graph.newestFirst', () => {
       'b',
       'old',
     ]);
+  });
+});
+
+describe('decentStopWeightForDose', () => {
+  it('keeps a D-Flow preset ratio with the dose', () => {
+    const fruit = DFlow.presetProfile('fruit');
+    expect(fruit.dose).toBe(18);
+    expect(fruit.target_weight).toBe(50);
+    const p = decentStopWeightForDose(fruit, 16);
+    expect(p.target_weight).toBe(Math.round((50 * 16) / 18));
+    expect(p.dose).toBe(16);
+    // the stored profile is not changed
+    expect(fruit.target_weight).toBe(50);
+  });
+
+  it('leaves profiles without a dose, or without a brew dose, alone', () => {
+    const fruit = DFlow.presetProfile('fruit');
+    expect(decentStopWeightForDose(fruit, 0)).toBe(fruit);
+    const noDose = { ...fruit };
+    delete noDose.dose;
+    expect(decentStopWeightForDose(noDose, 16)).toBe(noDose);
   });
 });

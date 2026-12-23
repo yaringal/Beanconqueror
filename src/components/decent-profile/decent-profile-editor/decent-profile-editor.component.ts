@@ -134,6 +134,9 @@ export class DecentProfileEditorComponent implements OnChanges {
     if (this.dflowParams) {
       this.flavour = DFlow.sliderPosition(this.dflowParams);
     }
+    if (this.profile?.dose > 0) {
+      this.dose = this.profile.dose;
+    }
   }
 
   public applyFlavour(_value: unknown) {
@@ -194,8 +197,11 @@ export class DecentProfileEditorComponent implements OnChanges {
 
   public setDose(_value: string | number | null | undefined) {
     const n = parseFloat(String(_value).replace(',', '.'));
-    if (Number.isFinite(n) && n > 0) {
+    if (Number.isFinite(n) && n > 0 && n !== this.dose) {
       this.dose = n;
+      if (this.dflowParams && this.editable) {
+        this.emit();
+      }
     }
   }
 
@@ -241,6 +247,8 @@ export class DecentProfileEditorComponent implements OnChanges {
 
   private emit() {
     this.profile = DFlow.applyParams(this.profile, this.dflowParams);
+    // the stop weight is for the dose field: another dose keeps the ratio
+    this.profile.dose = this.dose;
     this.dflowParams = DFlow.getParams(this.profile);
     this.profileChange.emit(this.profile);
   }
