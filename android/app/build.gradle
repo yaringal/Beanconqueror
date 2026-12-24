@@ -7,6 +7,11 @@ def decentLearning = (System.getenv("GITHUB_REF_NAME") ?: "") == "decent-learnin
 
 // short commit id for test builds ("8.8.2-decent-1a2b3c4")
 def decentGitSha = { ->
+    // GitHub Actions gives the commit; git is the fallback for local builds
+    def ci = (System.getenv("GITHUB_SHA") ?: "").trim()
+    if (ci.length() >= 7) {
+        return ci.substring(0, 7)
+    }
     try {
         def sha = 'git rev-parse --short HEAD'.execute([], rootDir).text.trim()
         return sha ? sha : 'dev'
