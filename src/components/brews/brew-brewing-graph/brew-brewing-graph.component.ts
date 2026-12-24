@@ -5154,7 +5154,8 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       this.data.grind_weight = 0;
     }
     this.decentReplayed = false;
-    const preparation = this.data?.getPreparation();
+    // as stored now: calibrations and earlier shots' learning included
+    const preparation = this.decentStoredPreparation();
     const dose = Number(this.data?.grind_weight);
     if (!this.decentCrosshair && this.profileDiv?.nativeElement) {
       this.decentCrosshair = new DecentCrosshair(
@@ -5497,11 +5498,28 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     };
   }
 
+  /** The brew's preparation as it is stored now (else the brew's copy). */
+  private decentStoredPreparation(): Preparation | undefined {
+    const uuid = this.data?.method_of_preparation;
+    const stored = uuid ? this.uiPreparationStorage.getByUUID(uuid) : undefined;
+    if (!stored) return this.data?.getPreparation();
+    const p = new Preparation();
+    p.initializeByObject(stored);
+    return p;
+  }
+
   /** The brew was saved: what its shot measured goes to the machine. */
   public async decentCommitLearning(_brewId: string) {
     const values = this.decentPendingLearning;
     this.decentPendingLearning = undefined;
-    const preparation = this.data?.getPreparation();
+    // the stored preparation, not the brew's cached copy of it: that copy
+    // can be older than the latest calibration or settings save, and
+    // writing it back would lose those
+    const preparation = this.decentStoredPreparation();
+    this.uiLog.log(
+      'Decent learning on save: ' +
+        JSON.stringify({ brew: _brewId, values: values ?? null }),
+    );
     if (!values || !preparation) return;
     const machine = normaliseDecentMachine(
       preparation.decent_machine,
@@ -5509,6 +5527,10 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     );
     if (!decentAddLearning(machine, _brewId, values)) return;
     preparation.decent_machine = machine;
+    const cached = this.data?.getPreparation();
+    if (cached && cached.config?.uuid === preparation.config?.uuid) {
+      cached.decent_machine = machine;
+    }
     try {
       await this.uiPreparationStorage.update(preparation);
     } catch (ex) {
