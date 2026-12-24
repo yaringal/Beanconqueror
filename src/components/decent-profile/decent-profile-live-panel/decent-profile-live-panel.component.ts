@@ -160,6 +160,22 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
   }
 
   /** Live value for the big readouts ("–" without one). */
+  /** Quantities with a reading this shot (no sensor: no readout). */
+  private seen: Partial<Record<'pressure' | 'flow' | 'weight', boolean>> = {};
+
+  /** A readout is shown once its sensor gave a reading (or before the shot). */
+  public shows(_key: 'pressure' | 'flow' | 'weight'): boolean {
+    if (!this.state?.started) {
+      this.seen = {};
+      return true;
+    }
+    const v = this.state?.measured?.[_key];
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      this.seen[_key] = true;
+    }
+    return this.seen[_key] === true;
+  }
+
   public readout(_key: 'pressure' | 'flow' | 'weight'): string {
     const v = this.state?.measured?.[_key];
     if (!this.state?.started || typeof v !== 'number' || !Number.isFinite(v)) {

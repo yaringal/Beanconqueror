@@ -849,9 +849,11 @@ export class DecentProfileLiveSession {
     if (this.state.finished) {
       this.readAdvice();
     }
-    const fill = this.simulate
-      ? undefined
-      : this.tracker.getObservedFillVolume();
+    // a calibration run has no coffee: its fill is not a shot's
+    const fill =
+      this.simulate || this.profile.calibration
+        ? undefined
+        : this.tracker.getObservedFillVolume();
     return fill !== undefined && fill > 0 ? { fillVolume: fill } : {};
   }
 

@@ -37,6 +37,11 @@
     flex-wrap: wrap;
     align-content: flex-start;
 
+    // a sensor that isn't there: no readout (display: flex beats [hidden])
+    &[hidden] {
+      display: none;
+    }
+
     .value {
       font-size: 26px;
       font-weight: 500;
