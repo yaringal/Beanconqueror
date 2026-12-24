@@ -313,9 +313,17 @@ export function decentLearnCalibration(
           .filter((x) => x.t >= st.at - 1 && x.t <= st.at)
           .map((x) => x.pressure),
       );
-      const low = p.find((x) => x.t > fall && x.pressure < 0.37 * p0);
-      // from 85% to 37% of an exponential: 0.83 time constants
-      if (low && low.t <= st.until) add('groupVent', (low.t - fall) / 0.83);
+      // the time constant, from the last reading before the fall to the
+      // first at or below 37%: the group often vents faster than the sensor
+      // reads (the first reading after the fall is near zero)
+      const prev = [...p].reverse().find((x) => x.t < fall);
+      const low = p.find((x) => x.t >= fall && x.pressure < 0.37 * p0);
+      if (prev && low && low.t <= st.until && prev.pressure > low.pressure) {
+        const tau =
+          (low.t - prev.t) /
+          Math.log(prev.pressure / Math.max(low.pressure, 0.05 * p0));
+        if (Number.isFinite(tau) && tau > 0) add('groupVent', tau);
+      }
     }
   }
   return out;

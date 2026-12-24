@@ -222,6 +222,11 @@ export class DecentProfileLiveSession {
     flow?: number;
     weight?: number;
   }[] = [];
+  /**
+   * The pressure sensor's readings as they came (not smoothed): learning
+   * fits times and volumes to them – the smoothing would add its lag
+   */
+  private rawPressure: { t: number; pressure: number }[] = [];
   /** One line of dial-in advice once the shot is done (decentDialIn.ts) */
   public advice = '';
   /** step the shot started in (no ding for it: the person pressed start) */
@@ -627,6 +632,7 @@ export class DecentProfileLiveSession {
     this.firstDropsSeen = false;
     this.firstDropsAt = undefined;
     this.samples = [];
+    this.rawPressure = [];
     this.advice = '';
     this.chartEnd = undefined;
     this.latest = {};
@@ -866,6 +872,7 @@ export class DecentProfileLiveSession {
     this.firstDropsSeen = false;
     this.firstDropsAt = undefined;
     this.samples = [];
+    this.rawPressure = [];
     this.advice = '';
     this.chartEnd = undefined;
     this.displayBoundaries.clear();
@@ -906,6 +913,9 @@ export class DecentProfileLiveSession {
   }
 
   private pressureSamples() {
+    if (this.rawPressure.length) {
+      return this.rawPressure.slice();
+    }
     return this.samples
       .filter((x) => Number.isFinite(x.pressure))
       .map((x) => ({ t: x.t, pressure: x.pressure }));
@@ -1774,6 +1784,9 @@ export class DecentProfileLiveSession {
     const settled = this.settledAt !== undefined;
     // the lines go on after the double ding until the last drops are in
     if (state.started && !wasSettled) {
+      if (Number.isFinite(sample.pressure)) {
+        this.rawPressure.push({ t: t, pressure: sample.pressure });
+      }
       this.recordLive(t);
       if (!this.firstDropsSeen && (state.measured.weight ?? 0) >= 0.5) {
         this.firstDropsSeen = true;

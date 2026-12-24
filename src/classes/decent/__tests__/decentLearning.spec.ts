@@ -394,3 +394,25 @@ describe('learning from saved brews only', () => {
     expect(decentForgetBrew(m, 'zzz')).toBeFalse();
   });
 });
+
+describe('decentLearnCalibration: a group that vents faster than the sensor reads', () => {
+  it('estimates a short vent from the readings around the fall', () => {
+    // 10 bar, the pump off at 10 s; readings every 0.15 s; true tau 0.08 s
+    const p: { t: number; pressure: number }[] = [];
+    for (let t = 0; t <= 14; t = Math.round((t + 0.15) * 1000) / 1000) {
+      const off = 10 + 0.7;
+      p.push({
+        t,
+        pressure: t < off ? 10 : 0.04 + 9.96 * Math.exp(-(t - off) / 0.08),
+      });
+    }
+    const r = decentLearnCalibration(
+      'blind',
+      [{ at: 10, until: 14, from: 1, to: -1 }],
+      [],
+      p,
+    );
+    expect(r.groupVent?.length).toBe(1);
+    expect(r.groupVent[0]).toBeLessThan(0.15);
+  });
+});
