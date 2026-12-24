@@ -165,6 +165,10 @@ type TraceKey =
 const GOVERN_HOLD = 3;
 /** How long (s) the target must be met within the limit to take over again. */
 const GOVERN_FREE = 2;
+/** At the limit this long (s), the target out of reach: a traditional shot. */
+const GOVERN_SUSTAIN = 3;
+/** Within this (s) by its trend, the target counts as in reach. */
+const GOVERN_REACH = 5;
 
 export type DecentLabelKind = 'target' | 'limit' | 'exit';
 
@@ -2313,7 +2317,9 @@ export class DecentProfileLiveSession {
     delete machine.learnedFillVolume;
     const base = new DecentShotModel(machine, this.tracker.puck);
     const puck = { ...base.puck };
-    puck.resistance *= 0.75 + 0.55 * r();
+    // as often finer as coarser than the dialled-in puck (×0.77–1.3, even
+    // on a log scale: 0.75–1.3 evenly made 55 % of the shots finer)
+    puck.resistance *= Math.exp(Math.log(1.3) * (2 * r() - 1));
     // testing aid (docs screenshots, trying the dial-in advice): setting
     // localStorage "decentSimGrind" to "fine" or "coarse" simulates a grind
     // well off the profile's target
@@ -2420,9 +2426,9 @@ export class DecentProfileLiveSession {
    * flow step that reaches its pressure limit first (a puck too fine for
    * that flow), or a pressure step that reaches its flow limit first. As on
    * a DE1, whichever is reached first decides; the chart then shows the
-   * limit as what to watch. Decided from the readings (at the limit, short
-   * of the target) or ahead of them from the puck's measured resistance;
-   * let go once the target is reached within the limit again.
+   * limit as what to watch – when the shot goes the traditional way
+   * (updateGoverned), not for a lever-style pour that only meets the limit
+   * on its way to the target.
    */
   public governed: number | undefined = undefined;
 
@@ -2447,37 +2453,56 @@ export class DecentProfileLiveSession {
     const lim = step.limiter.value;
     const p = _state.measured?.pressure;
     const f = _state.measured?.flow;
-    const r = _state.puckResistance;
     const has = (v: number | undefined) =>
       v !== undefined && Number.isFinite(v);
-    let take = false;
-    let free = false;
-    if (step.pump === 'flow') {
-      const aim = _state.target?.flow;
-      if (!(aim > 0)) return;
-      const ahead = has(r) && r * aim > lim + 0.3;
-      take = ahead || (has(p) && p >= lim - 0.3 && (!has(f) || f < aim - 0.2));
-      free =
-        !(has(r) && r * aim > lim) &&
-        has(f) &&
-        f >= aim - 0.1 &&
-        (!has(p) || p < lim - 0.5);
-    } else if (step.pump === 'pressure') {
-      const aim = _state.target?.pressure;
-      if (!(aim > 0)) return;
-      const ahead = has(r) && r > 0 && aim / r > lim + 0.3;
-      take = ahead || (has(f) && f >= lim - 0.2 && (!has(p) || p < aim - 0.3));
-      free =
-        !(has(r) && r > 0 && aim / r > lim) &&
-        has(p) &&
-        p >= aim - 0.1 &&
-        (!has(f) || f < lim - 0.3);
-    }
-    // Besides the gap between the thresholds: the limit is taken at once
-    // (it's what to watch), given back only when the target has been
-    // reached within it for GOVERN_FREE s, and a switch holds for at least
-    // GOVERN_HOLD s – the chart doesn't flip with each wobble of the paddle
     const t = this.elapsed();
+    // A limit is reached on the way in to most pours (a lever-style shot:
+    // at the limit until the puck erodes and the target is met). It's in
+    // charge only when the shot is going the traditional way: the target
+    // pushed past the limit (over it by a margin, still short of the
+    // target), or the limit held for GOVERN_SUSTAIN s with the target not
+    // in reach (by its trend) within GOVERN_REACH s.
+    const flowStep = step.pump === 'flow';
+    const aim = flowStep ? _state.target?.flow : _state.target?.pressure;
+    if (!(aim > 0) || (step.pump !== 'flow' && step.pump !== 'pressure')) {
+      return;
+    }
+    // the quantity aimed at (flow in a flow step) and the limited one
+    const a = flowStep ? f : p;
+    const l = flowStep ? p : f;
+    const lGap = flowStep ? 0.3 : 0.2;
+    const over = flowStep ? 0.5 : 0.3;
+    const short = flowStep ? 0.2 : 0.3;
+    if (this.govTrailStep !== i) {
+      this.govTrail = [];
+      this.govTrailStep = i;
+      this.atLimitSince = undefined;
+    }
+    if (has(a)) {
+      this.govTrail.push({ t: t, v: a });
+      this.govTrail = this.govTrail.filter((x) => x.t >= t - 2);
+    }
+    const isShort = !has(a) || a < aim - short;
+    const atLimit = has(l) && l >= lim - lGap && isShort;
+    this.atLimitSince = atLimit ? (this.atLimitSince ?? t) : undefined;
+    let inReach = false;
+    if (has(a) && this.govTrail.length >= 2) {
+      const first = this.govTrail[0];
+      const dt = t - first.t;
+      const rate = dt >= 1 ? (a - first.v) / dt : 0;
+      inReach = rate > 0 && (aim - short - a) / rate <= GOVERN_REACH;
+    }
+    const take =
+      (has(l) && l > lim + over && isShort) ||
+      (this.atLimitSince !== undefined &&
+        t - this.atLimitSince >= GOVERN_SUSTAIN &&
+        !inReach);
+    // the target met (within the limit): it's in charge again, also at the
+    // limit itself – a pour that meets both
+    const free = has(a) && a >= aim - 0.1 && (!has(l) || l <= lim + 0.1);
+    // Given back only when the target has been met within the limit for
+    // GOVERN_FREE s, and a switch holds for at least GOVERN_HOLD s – the
+    // chart doesn't flip with each wobble of the paddle
     this.freeSince = free ? (this.freeSince ?? t) : undefined;
     if (this.governedAt !== undefined && t - this.governedAt < GOVERN_HOLD) {
       return;
@@ -2496,6 +2521,9 @@ export class DecentProfileLiveSession {
   }
 
   private freeSince: number | undefined = undefined;
+  private atLimitSince: number | undefined = undefined;
+  private govTrail: { t: number; v: number }[] = [];
+  private govTrailStep = -1;
 
   private governedAt: number | undefined = undefined;
 
