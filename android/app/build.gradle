@@ -57,7 +57,9 @@ android {
             // Test builds install next to the Play Store app
             applicationIdSuffix decentLearning ? ".decent.learning" : ".decent"
             // the commit it was built from, shown in Settings › About
-            versionNameSuffix (decentLearning ? "-learning-" : "-decent-") + decentGitSha
+            // (an assignment: "versionNameSuffix (...) + sha" calls it with the
+            // bracket alone and drops the id)
+            versionNameSuffix = (decentLearning ? "-learning-" : "-decent-") + decentGitSha
         }
         release {
             minifyEnabled true
