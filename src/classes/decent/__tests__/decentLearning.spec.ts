@@ -419,7 +419,7 @@ describe('decentLearnCalibration: a group that vents faster than the sensor read
 
 describe('the shot fill, learned from saved brews', () => {
   it('is used once saved, and forgotten with its brew', () => {
-    const m = normaliseDecentMachine(undefined, 'lelit_bianca' as any);
+    const m = normaliseDecentMachine(undefined, 'lelit_bianca');
     m.learnedFillVolume = 16.2; // an older measurement: the base
     expect(decentAddLearning(m, 'shot1', { fillVolume: [12] })).toBeTrue();
     expect(decentEffectiveMachine(m).learnedFillVolume).toBeCloseTo(14.1, 1);
@@ -428,7 +428,7 @@ describe('the shot fill, learned from saved brews', () => {
   });
 
   it('shots do not use the blind basket air', () => {
-    const m = normaliseDecentMachine(undefined, 'lelit_bianca' as any);
+    const m = normaliseDecentMachine(undefined, 'lelit_bianca');
     decentAddLearning(m, 'cal', { airVolume: [30] });
     const model = new DecentShotModel(decentEffectiveMachine(m), undefined);
     expect(model.air).toBe(DecentShotModel.AIR_VOLUME);
