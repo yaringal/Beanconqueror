@@ -1894,13 +1894,27 @@ export class DecentProfileLiveSession {
         // Behind "now" the measured line has taken over. Without a sensor
         // for this quantity the expectation stays visible as the best guess.
         const from = sensors[key] ? this.idealFrom : 0;
+        // it starts where the measured line ends (that can be a moment
+        // before "now"), so the two fills meet with no gap between them
+        const live =
+          this.traces[
+            ('live' + key[0].toUpperCase() + key.slice(1)) as TraceKey
+          ];
+        const liveEnd = live.x.length
+          ? (live.x[live.x.length - 1].getTime() - _dayStart) / 1000
+          : undefined;
         for (let i = from; i < this.ideal.length; i++) {
           const t = i * IDEAL_DT;
           let v = this.ideal[i][key];
+          let at = Math.max(t, _now);
           if (i === this.idealFrom && sensors[key] && Number.isFinite(m[key])) {
             v = m[key];
+            if (liveEnd !== undefined && liveEnd < at && liveEnd > at - 2) {
+              at = liveEnd;
+              v = live.y[live.y.length - 1] ?? v;
+            }
           }
-          xy.x.push(new Date(_dayStart + Math.max(t, _now) * 1000));
+          xy.x.push(new Date(_dayStart + at * 1000));
           xy.y.push(Math.round(v * 100) / 100);
         }
       }
