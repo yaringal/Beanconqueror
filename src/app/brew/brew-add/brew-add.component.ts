@@ -237,21 +237,10 @@ export class BrewAddComponent implements OnInit, OnDestroy {
     }, 15);
   }
 
-  /** A shot was timed (or is running): leaving would lose it. */
-  private hasUnsavedShot(): boolean {
-    return (
-      (this.data?.brew_time ?? 0) > 0 ||
-      (this.data?.brew_time_milliseconds ?? 0) > 0 ||
-      this.brewBrewing?.timer?.isTimerRunning() === true
-    );
-  }
-
   public async confirmDismiss(): Promise<void> {
-    // a timed shot is always asked about, whatever the setting
-    const shot = this.hasUnsavedShot();
     if (
-      (!shot && this.settings.security_check_when_going_back === false) ||
-      (!shot && JSON.stringify(this.data) === this.initialBeanData)
+      this.settings.security_check_when_going_back === false ||
+      JSON.stringify(this.data) === this.initialBeanData
     ) {
       await this.dismiss();
       return;
@@ -389,7 +378,9 @@ export class BrewAddComponent implements OnInit, OnDestroy {
 
   public async dismiss() {
     try {
-      this.disableHardwareBack?.unsubscribe();
+      if (this.settings.security_check_when_going_back === true) {
+        this.disableHardwareBack.unsubscribe();
+      }
     } catch (ex) {}
     this.stopScaleTimer();
     try {
@@ -725,27 +716,15 @@ export class BrewAddComponent implements OnInit, OnDestroy {
   }
 
   public ngOnInit() {
-    // Always: the back button asks first once a shot was timed (and for
-    // any change with the security-check setting on)
-    this.disableHardwareBack = this.platform.backButton.subscribeWithPriority(
-      9999,
-      async (processNextHandler) => {
-        // something open on top of the brew (a chooser, a dialog, full
-        // screen) closes first, as it would without this handler
-        const top = await this.modalController.getTop();
-        if (
-          (top && top.id !== BrewAddComponent.COMPONENT_ID) ||
-          document.querySelector(
-            'ion-alert, ion-popover, ion-action-sheet, ion-picker, ion-loading',
-          )
-        ) {
-          processNextHandler();
-          return;
-        }
-        // Only go back after confirmation
-        await this.confirmDismiss();
-      },
-    );
+    if (this.settings.security_check_when_going_back === true) {
+      this.disableHardwareBack = this.platform.backButton.subscribeWithPriority(
+        9999,
+        async () => {
+          // Only go back after confirmation
+          await this.confirmDismiss();
+        },
+      );
+    }
   }
   public deattachBrewAutoSave() {
     if (this.automaticSaveSubscription) {
