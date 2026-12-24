@@ -191,8 +191,9 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
   public ngOnInit() {
     window['bla'] = CameraPreview;
     try {
+      // above the brew's own handler (9999): back leaves full screen only
       this.disableHardwareBack = this.platform.backButton.subscribeWithPriority(
-        9999,
+        10000,
         (processNextHandler) => {
           this.dismiss();
         },
