@@ -2096,6 +2096,7 @@
         "LEARNED_groupVent": "Gruppe entlüftet (Pumpe aus) in",
         "LEARNED_IN_USE": "gelernt {{value}} verwendet",
         "LEARNED_AT_LIMIT": "{{value}} verwendet (Grenze des Modells)",
+        "LEARNED_FIRST": "{{value}} verwendet, bis es erneut gemessen wird (halbwegs zur Einstellung)",
         "LEARNED_N": "{{n}} gemessen",
         "USE_LEARNED": "Gelerntes verwenden",
         "LEARNED_FILL": "Mit deinem Drucksensor gemessen: {{value}} ml, bevor Druck aufgebaut wird",

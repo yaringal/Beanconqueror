@@ -135,12 +135,18 @@ export class DecentMachineSettingsComponent implements OnChanges {
     value: string;
     n: number;
     limit?: string;
+    first?: string;
   }[] {
     const l = this.value.learned;
     if (!l) return [];
     const eff = decentEffectiveMachine({ ...this.value, useLearned: true });
-    const rows: { key: string; value: string; n: number; limit?: string }[] =
-      [];
+    const rows: {
+      key: string;
+      value: string;
+      n: number;
+      limit?: string;
+      first?: string;
+    }[] = [];
     const add = (_k: DecentLearnedKey, _v: number, _unit: string) => {
       const n = l[_k]?.length ?? 0;
       if (!n) return;
@@ -150,6 +156,17 @@ export class DecentMachineSettingsComponent implements OnChanges {
         m.length > 1
           ? ` (${Math.min(...m).toFixed(1)}–${Math.max(...m).toFixed(1)})`
           : '';
+      // measured once: halfway between it and the setting is used (one
+      // reading may be off) – say what was measured, and what is used
+      if (m.length === 1 && Math.abs(_v - m[0]) > 0.05) {
+        rows.push({
+          key: _k,
+          value: m[0].toFixed(1) + ' ' + _unit,
+          n: n,
+          first: _v.toFixed(1) + ' ' + _unit,
+        });
+        return;
+      }
       // measured beyond the model's limits: say what was measured, and the
       // limit used in its place
       if (

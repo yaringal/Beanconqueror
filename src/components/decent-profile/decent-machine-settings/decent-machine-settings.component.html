@@ -69,7 +69,7 @@
     <ion-label class="ion-text-wrap">
       <h3>{{ "DECENT_MACHINE.LEARNED_TITLE" | translate }}</h3>
       @for (r of learnedList(); track r.key) {
-        <p>{{ ("DECENT_MACHINE.LEARNED_" + r.key) | translate }}: {{ r.value }} <span class="learned-n">({{ "DECENT_MACHINE.LEARNED_N" | translate: { n: r.n } }})</span>@if (r.limit) { – {{ "DECENT_MACHINE.LEARNED_AT_LIMIT" | translate: { value: r.limit } }}}</p>
+        <p>{{ ("DECENT_MACHINE.LEARNED_" + r.key) | translate }}: {{ r.value }} <span class="learned-n">({{ "DECENT_MACHINE.LEARNED_N" | translate: { n: r.n } }})</span>@if (r.limit) { – {{ "DECENT_MACHINE.LEARNED_AT_LIMIT" | translate: { value: r.limit } }}}@if (r.first) { – {{ "DECENT_MACHINE.LEARNED_FIRST" | translate: { value: r.first } }}}</p>
       }
     </ion-label>
     <ion-button slot="end" fill="clear" size="small" (click)="forgetLearned()">{{ "DECENT_MACHINE.FORGET" | translate }}</ion-button>
