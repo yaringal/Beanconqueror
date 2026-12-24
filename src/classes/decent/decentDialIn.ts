@@ -594,15 +594,25 @@ function dflowAdvice(_profile: IDecentProfile, s: ShotFacts): string {
       ? atLimit.reduce((a, x) => a + (x.flow ?? 0), 0) / atLimit.length
       : undefined;
   if (s.hasP && s.hasF) {
+    // by hand the pressure can go over the limit (the paddle opened further
+    // than the limit allows): say so – the limit is the profile's
+    if (pMax > limit + 0.7) {
+      const over = body.filter((x) => (x.pressure ?? 0) > limit + 0.4);
+      const flowOver =
+        over.reduce((a, x) => a + (x.flow ?? 0), 0) / Math.max(1, over.length);
+      return flowOver < target - 0.3
+        ? `Over the limit: pressure went up to ${f1(pMax)} bar, past the ${f1(limit)} bar limit, and even so the flow only reached ${f1(flowOver)} g/s instead of ${f1(target)} – too fine: grind coarser. Close the paddle a little when the pressure passes ${f1(limit)} bar.`
+        : `Over the limit: pressure went up to ${f1(pMax)} bar, past the ${f1(limit)} bar limit, with the flow at ${f1(flowOver)} g/s – the paddle was open further than needed. Close it a little when the pressure passes ${f1(limit)} bar.`;
+    }
     const reached = pMax >= limit - 0.4;
     if (!reached && pMax >= limit - 1.5) {
       // the flow held and the pressure came close: a sound, lighter shot
       // (Decent's tip for light roasts: go for the flow, even at lower
       // pressure)
-      return `Good, lighter body: pressure peaked at ${f1(pMax)} bar, just under the ${f1(limit)} bar limit, while the flow held at ${f1(target)} g/s. Grind a touch finer if you want more body.`;
+      return `Good, lighter body: pressure peaked at ${f1(pMax)} bar, just under the ${f1(limit)} bar limit, while the flow held at ${f1(flowAvg)} g/s (target ${f1(target)}). Grind a touch finer if you want more body.`;
     }
     if (!reached) {
-      return `Sweet and gentle: pressure peaked at ${f1(pMax)} bar, well under the ${f1(limit)} bar limit, while the flow sat at ${f1(target)} g/s – a low-pressure shot. For the lever-style shot D-Flow aims for, and more body, grind finer.`;
+      return `Sweet and gentle: pressure peaked at ${f1(pMax)} bar, well under the ${f1(limit)} bar limit, while the flow sat at ${f1(flowAvg)} g/s (target ${f1(target)}) – a low-pressure shot. For the lever-style shot D-Flow aims for, and more body, grind finer.`;
     }
     const firstLimit = atLimit[0].t;
     const after = body.filter((x) => x.t >= firstLimit);

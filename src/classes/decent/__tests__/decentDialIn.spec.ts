@@ -107,6 +107,21 @@ describe('D-Flow advice', () => {
     expect(advice).toContain('grind coarser');
   });
 
+  it('says when the pressure went over the limit (by hand)', () => {
+    const limit = p.steps[2].limiter.value;
+    const advice = decentDialInAdvice(
+      p,
+      pour(
+        () => limit + 2,
+        () => 1.0,
+      ),
+      { byWeight: true },
+    );
+    expect(advice).toContain('Over the limit');
+    expect(advice).toContain('grind coarser');
+    expect(advice).not.toContain('stayed at the');
+  });
+
   it('calls a shot that never reaches the limit too coarse', () => {
     const advice = decentDialInAdvice(
       p,
