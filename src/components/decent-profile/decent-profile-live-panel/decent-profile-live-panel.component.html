@@ -4,13 +4,21 @@
       <div class="readout pressure" [style.color]="colors.pressure" [hidden]="!shows('pressure')">
         <span class="value">{{ readout('pressure') }}</span><span class="unit">bar</span>
         @if (targetFor('pressure')) {
-          <span class="target aim"><span class="ring"></span>{{ "DECENT_PROFILE.LABEL_TARGET" | translate: { value: targetFor('pressure') } }}</span>
+          @if (capped('pressure')) {
+            <span class="target">{{ "DECENT_PROFILE.LABEL_LIMIT" | translate: { value: targetFor('pressure') } }}</span>
+          } @else {
+            <span class="target aim"><span class="ring"></span>{{ "DECENT_PROFILE.LABEL_TARGET" | translate: { value: targetFor('pressure') } }}</span>
+          }
         }
       </div>
       <div class="readout flow" [style.color]="colors.flow" [hidden]="!shows('flow')">
         <span class="value">{{ readout('flow') }}</span><span class="unit">g/s</span>
         @if (targetFor('flow')) {
-          <span class="target aim"><span class="ring"></span>{{ "DECENT_PROFILE.LABEL_TARGET" | translate: { value: targetFor('flow') } }}</span>
+          @if (capped('flow')) {
+            <span class="target">{{ "DECENT_PROFILE.LABEL_LIMIT" | translate: { value: targetFor('flow') } }}</span>
+          } @else {
+            <span class="target aim"><span class="ring"></span>{{ "DECENT_PROFILE.LABEL_TARGET" | translate: { value: targetFor('flow') } }}</span>
+          }
         }
       </div>
       <div class="readout weight" [style.color]="colors.weight" [hidden]="!shows('weight')">

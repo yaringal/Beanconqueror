@@ -115,6 +115,11 @@ export interface IDecentTrackerState {
   target: IDecentTargetPoint;
   conditions: IDecentConditionState[];
   measured: { pressure?: number; flow?: number; weight?: number };
+  /**
+   * Which of the step's limits is in charge instead of its target (set by
+   * the live session): 'pressure' – a flow step at its pressure limit.
+   */
+  limitInCharge?: 'pressure' | 'flow';
   /** the puck's resistance as measured this shot (bar per g/s), if it was */
   puckResistance?: number;
 }

@@ -161,6 +161,11 @@ type TraceKey =
   | 'nowCursor';
 
 /** Kinds of small line labels. */
+/** Least time (s) the chart keeps a target / limit switch. */
+const GOVERN_HOLD = 3;
+/** How long (s) the target must be met within the limit to take over again. */
+const GOVERN_FREE = 2;
+
 export type DecentLabelKind = 'target' | 'limit' | 'exit';
 
 /** What to highlight when the person taps an instruction. */
@@ -1225,13 +1230,48 @@ export class DecentProfileLiveSession {
       started ? now : 0,
     );
     const byStep = splitByPhase(aimed, this.phaseOfStep);
+    // the limit in charge: the step's own target becomes a thin line, like a
+    // limit (the limit becomes the thick one, drawAim)
+    const g = this.governed;
+    if (g !== undefined && !finished) {
+      const pump = this.profile.steps[g]?.pump;
+      const own = byStep.filter((q) => q.step === g);
+      const key = pump === 'flow' ? 'flow' : 'pressure';
+      const thin =
+        pump === 'flow' ? this.traces.flowLimit : this.traces.pressureLimit;
+      const base = DecentProfileGraph.toXY(
+        all,
+        pump === 'flow' ? 'flowLimitDrawn' : 'pressureLimit',
+        dayStart,
+      );
+      const add = DecentProfileGraph.toXY(own, key, dayStart);
+      assign(
+        thin,
+        add.x.length
+          ? {
+              x: [...base.x, add.x[0], ...add.x],
+              y: [...base.y, null, ...add.y],
+            }
+          : base,
+      );
+    }
+    const plan =
+      g !== undefined && !finished
+        ? byStep.map((q) =>
+            q.step !== g
+              ? q
+              : this.profile.steps[g]?.pump === 'flow'
+                ? { ...q, flow: null }
+                : { ...q, pressure: null },
+          )
+        : byStep;
     assign(
       this.traces.pressureTarget,
-      DecentProfileGraph.toXY(byStep, 'pressure', dayStart),
+      DecentProfileGraph.toXY(plan, 'pressure', dayStart),
     );
     assign(
       this.traces.flowTarget,
-      DecentProfileGraph.toXY(byStep, 'flow', dayStart),
+      DecentProfileGraph.toXY(plan, 'flow', dayStart),
     );
     this.drawAim(byStep, dayStart, now, started && !finished);
     this.drawExitMarks(smoothed, _t, dayStart);
@@ -1431,7 +1471,7 @@ export class DecentProfileLiveSession {
     _running: boolean,
   ) {
     const set = this.aimSteps();
-    const pts = _points.filter((p) => set.has(p.step));
+    const pts = this.asGoverned(_points.filter((p) => set.has(p.step)));
     assign(
       this.traces.aimPressure,
       DecentProfileGraph.toXY(pts, 'pressure', _dayStart),
@@ -1637,7 +1677,27 @@ export class DecentProfileLiveSession {
         (q) => q.flow !== null && q.flow !== undefined,
       )?.t;
       const fEnd = flowFrom !== undefined ? Math.max(end, flowFrom) : end;
-      if (p !== undefined) {
+      // the limit in charge: it is the target to watch, the step's own
+      // target a quiet note
+      const by =
+        this.governed === index && !this.tracker.isFinished()
+          ? step.pump
+          : undefined;
+      const pl = lastOf(pts, 'pressureLimit');
+      const fl = lastOf(pts, 'flowLimitDrawn');
+      if (by === 'flow' && pl !== undefined) {
+        put('pressure', end, pl, label('target', fmt1(pl) + ' bar'), true);
+        if (f !== undefined && f <= 6) {
+          put('flow', fEnd, f, label('limit', fmt1(f) + ' g/s'));
+        }
+      }
+      if (by === 'pressure' && fl !== undefined) {
+        put('flow', end, fl, label('target', fmt1(fl) + ' g/s'), true);
+        if (p !== undefined) {
+          put('pressure', end, p, label('limit', fmt1(p) + ' bar'));
+        }
+      }
+      if (!by && p !== undefined) {
         put(
           'pressure',
           end,
@@ -1653,7 +1713,7 @@ export class DecentProfileLiveSession {
           aimSet.has(index),
         );
       }
-      if (f !== undefined && f <= 6) {
+      if (!by && f !== undefined && f <= 6) {
         put(
           'flow',
           fEnd,
@@ -1666,12 +1726,10 @@ export class DecentProfileLiveSession {
           aimSet.has(index),
         );
       }
-      const pl = lastOf(pts, 'pressureLimit');
-      const fl = lastOf(pts, 'flowLimitDrawn');
-      if (pl !== undefined) {
+      if (!by && pl !== undefined) {
         put('pressure', end, pl, label('limit', fmt1(pl) + ' bar'));
       }
-      if (fl !== undefined) {
+      if (!by && fl !== undefined) {
         put('flow', end, fl, label('limit', fmt1(fl) + ' g/s'));
       }
       const exitAt = end;
@@ -2345,8 +2403,114 @@ export class DecentProfileLiveSession {
         };
       }
     }
+    this.updateGoverned(_state);
+    if (this.governed !== undefined && this.governed === _state.stepIndex) {
+      const pump = this.profile.steps[this.governed].pump;
+      _state = {
+        ..._state,
+        limitInCharge: pump === 'flow' ? 'pressure' : 'flow',
+      };
+    }
     this.state = _state;
     this.stateChanged.next(_state);
+  }
+
+  /**
+   * The step (running now) whose limit, not its target, is in charge: a
+   * flow step that reaches its pressure limit first (a puck too fine for
+   * that flow), or a pressure step that reaches its flow limit first. As on
+   * a DE1, whichever is reached first decides; the chart then shows the
+   * limit as what to watch. Decided from the readings (at the limit, short
+   * of the target) or ahead of them from the puck's measured resistance;
+   * let go once the target is reached within the limit again.
+   */
+  public governed: number | undefined = undefined;
+
+  private updateGoverned(_state: IDecentTrackerState) {
+    const i = _state.stepIndex;
+    const step = this.profile.steps[i];
+    if (
+      !_state.started ||
+      _state.finished ||
+      !step?.limiter ||
+      !(step.limiter.value > 0) ||
+      decentSoftFlowLimit(step)
+    ) {
+      this.governed = undefined;
+      this.governedAt = undefined;
+      return;
+    }
+    if (this.governed !== undefined && this.governed !== i) {
+      this.governed = undefined;
+      this.governedAt = undefined;
+    }
+    const lim = step.limiter.value;
+    const p = _state.measured?.pressure;
+    const f = _state.measured?.flow;
+    const r = _state.puckResistance;
+    const has = (v: number | undefined) =>
+      v !== undefined && Number.isFinite(v);
+    let take = false;
+    let free = false;
+    if (step.pump === 'flow') {
+      const aim = _state.target?.flow;
+      if (!(aim > 0)) return;
+      const ahead = has(r) && r * aim > lim + 0.3;
+      take = ahead || (has(p) && p >= lim - 0.3 && (!has(f) || f < aim - 0.2));
+      free =
+        !(has(r) && r * aim > lim) &&
+        has(f) &&
+        f >= aim - 0.1 &&
+        (!has(p) || p < lim - 0.5);
+    } else if (step.pump === 'pressure') {
+      const aim = _state.target?.pressure;
+      if (!(aim > 0)) return;
+      const ahead = has(r) && r > 0 && aim / r > lim + 0.3;
+      take = ahead || (has(f) && f >= lim - 0.2 && (!has(p) || p < aim - 0.3));
+      free =
+        !(has(r) && r > 0 && aim / r > lim) &&
+        has(p) &&
+        p >= aim - 0.1 &&
+        (!has(f) || f < lim - 0.3);
+    }
+    // Besides the gap between the thresholds: the limit is taken at once
+    // (it's what to watch), given back only when the target has been
+    // reached within it for GOVERN_FREE s, and a switch holds for at least
+    // GOVERN_HOLD s – the chart doesn't flip with each wobble of the paddle
+    const t = this.elapsed();
+    this.freeSince = free ? (this.freeSince ?? t) : undefined;
+    if (this.governedAt !== undefined && t - this.governedAt < GOVERN_HOLD) {
+      return;
+    }
+    if (this.governed === undefined && take) {
+      this.governed = i;
+      this.governedAt = t;
+    } else if (
+      this.governed === i &&
+      this.freeSince !== undefined &&
+      t - this.freeSince >= GOVERN_FREE
+    ) {
+      this.governed = undefined;
+      this.governedAt = t;
+    }
+  }
+
+  private freeSince: number | undefined = undefined;
+
+  private governedAt: number | undefined = undefined;
+
+  /** The step's points with its limit as the line to aim along. */
+  private asGoverned(_pts: IDecentTargetPoint[]): IDecentTargetPoint[] {
+    const g = this.governed;
+    const step = g === undefined ? undefined : this.profile.steps[g];
+    if (!step) return _pts;
+    return _pts.map((q) =>
+      q.step !== g
+        ? q
+        : step.pump === 'flow'
+          ? { ...q, pressure: q.pressureLimit, flow: null }
+          : { ...q, flow: q.flowLimit, pressure: null },
+    );
   }
 
   private elapsed(): number {

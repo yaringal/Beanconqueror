@@ -107,3 +107,68 @@ describe('the first rise in pressure', () => {
     s.destroy();
   });
 });
+
+describe('which of target and limit the chart shows', () => {
+  const setup = () => {
+    const p = DFlow.presetProfile('fruit' as any);
+    const s = new DecentProfileLiveSession(p, {
+      machine: decentMachineFromPreset('lelit_bianca'),
+    } as any);
+    let now = 0;
+    (s as any).elapsed = () => now;
+    const pour = p.steps.findIndex((x) => x.pump === 'flow' && x.limiter);
+    const lim = p.steps[pour].limiter.value;
+    const feed = (t: number, pressure: number, flow: number, r?: number) => {
+      now = t;
+      (s as any).updateGoverned({
+        started: true,
+        finished: false,
+        stepIndex: pour,
+        target: { flow: p.steps[pour].flow },
+        measured: { pressure, flow },
+        puckResistance: r,
+      });
+      return (s as any).governed === pour;
+    };
+    return { s, feed, lim, aim: p.steps[pour].flow };
+  };
+
+  it('takes the pressure limit when it is reached short of the flow', () => {
+    const { s, feed, lim, aim } = setup();
+    expect(feed(0, lim - 2, aim - 1)).toBeFalse();
+    expect(feed(0.1, lim - 0.2, aim - 0.6)).toBeTrue();
+    s.destroy();
+  });
+
+  it('or ahead of it, from the puck measured', () => {
+    const { s, feed, lim, aim } = setup();
+    expect(feed(0, 2, 1, (lim + 1) / aim)).toBeTrue();
+    s.destroy();
+  });
+
+  it("doesn't flip with a wobbling paddle", () => {
+    const { s, feed, lim, aim } = setup();
+    let flips = 0;
+    let was = false;
+    for (let i = 0; i <= 200; i++) {
+      const t = i * 0.1;
+      // ±0.5 bar and ±0.4 g/s around the limit and the flow
+      const w = Math.sin(t * 4);
+      const on = feed(t, lim - 0.1 + 0.5 * w, aim - 0.15 - 0.4 * w);
+      if (on !== was) flips++;
+      was = on;
+    }
+    expect(flips).toBe(1);
+    s.destroy();
+  });
+
+  it('gives back to the flow once it is reached within the limit', () => {
+    const { s, feed, lim, aim } = setup();
+    expect(feed(0, lim, aim - 0.6)).toBeTrue();
+    // held for a moment even though the flow is there
+    expect(feed(1, lim - 1, aim)).toBeTrue();
+    expect(feed(2, lim - 1, aim)).toBeTrue();
+    expect(feed(3.5, lim - 1, aim)).toBeFalse();
+    s.destroy();
+  });
+});

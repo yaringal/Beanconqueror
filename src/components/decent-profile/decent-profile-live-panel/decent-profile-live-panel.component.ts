@@ -284,8 +284,19 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
     ) {
       return '';
     }
-    const v = target[_key];
+    // a limit in charge (a puck too fine for the flow): the limit is the
+    // target to watch; the step's own target is what it can't go past
+    const v =
+      this.state.limitInCharge === _key
+        ? target[_key === 'pressure' ? 'pressureLimit' : 'flowLimit']
+        : target[_key];
     return v !== null && v !== undefined && Number.isFinite(v) ? fmt(v) : '';
+  }
+
+  /** A readout's setpoint shown as a cap ("max 2.5"), not a target. */
+  public capped(_key: 'pressure' | 'flow'): boolean {
+    const by = this.state?.limitInCharge;
+    return by !== undefined && by !== _key;
   }
 
   /** Visible conditions: what you can see and act on (no pump volume). */
