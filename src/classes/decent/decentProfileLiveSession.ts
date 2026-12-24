@@ -1916,6 +1916,8 @@ export class DecentProfileLiveSession {
   /** The pre-infusion hold's outcome and the puck's measured resistance. */
   private readShotNotes(): string[] {
     const out: string[] = [];
+    // a simulation measures nothing: its puck is made up
+    if (this.simulate) return out;
     const names: Record<number, string> = { 0.25: '¼', 0.5: '½', 0.75: '¾' };
     const q = (_at: number) =>
       _at >= 1 ? 'fully open' : (names[_at] ?? String(_at)) + ' open';
