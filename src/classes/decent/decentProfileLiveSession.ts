@@ -582,6 +582,13 @@ export class DecentProfileLiveSession {
       }
       weight = Math.max(weight, s.weight || 0);
     }
+    // a blind basket goes to the pump's pressure; and whatever was measured
+    if (this.profile.calibration === 'blind') {
+      pressure = Math.max(pressure, this.tracker?.machine?.maxPressure ?? 0);
+    }
+    for (const x of this.rawPressure) {
+      pressure = Math.max(pressure, x.pressure);
+    }
     return { pressure: pressure, flow: flow, weight: weight };
   }
 
