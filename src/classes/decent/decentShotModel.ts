@@ -119,6 +119,8 @@ export class DecentShotModel {
   public pressureObserved = false;
   /** Fill volume measured this shot (pressure sensor saw pressure build). */
   public observedFillVolume: number = undefined;
+  /** readings the puck's resistance was estimated from this shot */
+  private resistanceSeen = 0;
 
   private stepChangeAt = 0;
   /** the flow the step asks of the pump (before the pump's lag) */
@@ -259,6 +261,7 @@ export class DecentShotModel {
     this.scaleObserved = false;
     this.pressureObserved = false;
     this.observedFillVolume = undefined;
+    this.resistanceSeen = 0;
     this.stepChangeAt = _t;
     this.commandedFlow = 0;
     this.lastReading = undefined;
@@ -274,6 +277,7 @@ export class DecentShotModel {
     copy.scaleObserved = this.scaleObserved;
     copy.pressureObserved = this.pressureObserved;
     copy.observedFillVolume = this.observedFillVolume;
+    copy.resistanceSeen = this.resistanceSeen;
     copy.stepChangeAt = this.stepChangeAt;
     copy.personReacts = this.personReacts;
     copy.lastReading = this.lastReading;
@@ -350,6 +354,15 @@ export class DecentShotModel {
     const floor = this.puck.minResistanceFactor;
     const through = Math.max(0, s.weight);
     return floor + (1 - floor) * Math.exp(-through / this.puck.erosionGrams);
+  }
+
+  /**
+   * The puck's resistance as measured this shot (pressure and the flow into
+   * the cup, after the first drops), else undefined: before that it is only
+   * the model's assumption.
+   */
+  public liveResistance(): number | undefined {
+    return this.resistanceSeen >= 8 ? this.resistance() : undefined;
   }
 
   /** Current resistance of the puck (bar per ml/s). */
@@ -565,6 +578,7 @@ export class DecentShotModel {
       if (this.pressureObserved && s.cupFlow > 0.3 && s.pressure > 0.5) {
         const r0 = s.pressure / s.cupFlow / this.erosionFactor();
         s.resistance0 += (r0 - s.resistance0) * 0.05;
+        this.resistanceSeen++;
       }
     }
   }

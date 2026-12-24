@@ -13,10 +13,15 @@ import {
   IDecentCalibrationResult,
   IDecentStopLearning,
 } from './decentLearning';
-import { IDecentMachineSettings } from './decentMachine';
+import {
+  decentHoldPosition,
+  decentQuarter,
+  IDecentMachineSettings,
+} from './decentMachine';
 import {
   decentAims,
   decentAxes,
+  decentIsHoldStep,
   decentPhases,
   IDecentAim,
   IDecentPhase,
@@ -52,6 +57,8 @@ export interface IDecentCue {
 
 export interface IDecentLiveSessionOptions {
   machine?: Partial<IDecentMachineSettings>;
+  /** a saved shot: the paddle position given for its pre-infusion hold */
+  holdTold?: number;
   puck?: Partial<IDecentPuckParams>;
   pressureColor?: string;
   flowColor?: string;
@@ -229,6 +236,8 @@ export class DecentProfileLiveSession {
   private rawPressure: { t: number; pressure: number }[] = [];
   /** One line of dial-in advice once the shot is done (decentDialIn.ts) */
   public advice = '';
+  /** what was measured beside the advice: the pre-infusion hold, the puck */
+  public shotNotes: string[] = [];
   /** step the shot started in (no ding for it: the person pressed start) */
   private firstStepIndex = -1;
   private lastFinished = false;
@@ -641,6 +650,7 @@ export class DecentProfileLiveSession {
     this.samples = [];
     this.rawPressure = [];
     this.advice = '';
+    this.shotNotes = [];
     this.chartEnd = undefined;
     this.latest = {};
     this.displayBoundaries.clear();
@@ -693,6 +703,49 @@ export class DecentProfileLiveSession {
       if (of[this.state.stepIndex] !== start || this.state.finished) break;
     }
   }
+  /**
+   * Seconds until the measured pressure passes `_target`, projected from the
+   * last second of readings. While the trapped air is compressed by a steady
+   * inflow, 1 / (1 + P) falls in a straight line: projected in that, the
+   * quickening climb is caught early (in bar it would be caught late).
+   * Undefined without a recent, climbing pressure.
+   */
+  public livePressureEta(_target: number): number | undefined {
+    const raw = this.rawPressure;
+    if (raw.length < 3 || this.simulate) return undefined;
+    const last = raw[raw.length - 1];
+    const now = Math.max(last.t, this.lastTickT ?? last.t);
+    if (now - last.t > 0.6) return undefined;
+    if (last.pressure >= _target) return 0;
+    const win = raw.filter((x) => x.t >= last.t - 1 && x.pressure > 0.15);
+    if (win.length < 3) return undefined;
+    // least squares: u = 1 / (1 + P) against t
+    const n = win.length;
+    const mt = win.reduce((a, x) => a + x.t, 0) / n;
+    const us = win.map((x) => 1 / (1 + x.pressure));
+    const mu = us.reduce((a, u) => a + u, 0) / n;
+    let sxy = 0;
+    let sxx = 0;
+    win.forEach((x, i) => {
+      sxy += (x.t - mt) * (us[i] - mu);
+      sxx += (x.t - mt) ** 2;
+    });
+    const slope = sxx > 0 ? sxy / sxx : 0;
+    if (!(slope < 0)) return undefined;
+    const uNow = mu + slope * (last.t - mt);
+    const uTarget = 1 / (1 + _target);
+    return Math.max(0, (uTarget - uNow) / slope - (now - last.t));
+  }
+
+  /** The measured pressure has begun to build: two readings over 0.3 bar. */
+  public pressureRising(): boolean {
+    const raw = this.rawPressure;
+    if (raw.length < 2 || this.simulate) return false;
+    const a = raw[raw.length - 2];
+    const b = raw[raw.length - 1];
+    return a.pressure > 0.3 && b.pressure > 0.3 && b.pressure >= a.pressure;
+  }
+
   /** Seconds until the next phase starts, from the tracker's plan. */
   public nextPhaseEta(
     _state: IDecentTrackerState,
@@ -883,6 +936,7 @@ export class DecentProfileLiveSession {
     this.samples = [];
     this.rawPressure = [];
     this.advice = '';
+    this.shotNotes = [];
     this.chartEnd = undefined;
     this.displayBoundaries.clear();
     this.clearLive();
@@ -898,6 +952,88 @@ export class DecentProfileLiveSession {
     // the person moved on themselves: no ding for this step
     this.cuedStep = this.state.stepIndex;
     this.afterStateChange(t, true);
+  }
+
+  /**
+   * What the stop of this finished real shot says about the person and the
+   * machine (decentLearnStop): only a shot that stopped at the stop weight,
+   * with a scale, not simulated or replayed.
+   */
+  /**
+   * The first hold before the drops (pre-infusion), with the pressure sensor:
+   * was the paddle position given (`_told`, else the one the app gives now)
+   * right? Too open (+1) if the pressure ran well past the target, too
+   * closed (−1) if it sagged well under it – in the 2 s after the person
+   * moved it; else right (0). `extreme`: the highest (or, too closed, the
+   * lowest) pressure then.
+   */
+  public holdOutcome(_told?: number):
+    | {
+        step: number;
+        target: number;
+        told: number;
+        outcome: -1 | 0 | 1;
+        extreme: number;
+      }
+    | undefined {
+    if (
+      this.simulate ||
+      this.profile.calibration ||
+      !this.isManual ||
+      this.rawPressure.length < 5
+    ) {
+      return undefined;
+    }
+    const aims = this.aims;
+    const phases = this.phases;
+    const firstDrops = this.firstDropsSeen ? this.firstDropsAt : Infinity;
+    for (let h = 0; h < this.profile.steps.length; h++) {
+      if (!decentIsHoldStep(this.profile, phases, aims, h)) continue;
+      const start = this.samples.find((x) => x.step === h)?.t;
+      if (start === undefined || start >= firstDrops) continue;
+      const target = this.profile.steps[h].pressure;
+      const told = _told ?? decentHoldPosition(this.machine, target);
+      // from when the paddle moved and the flow followed, for 2 s (before
+      // the drops, and before the step moved on)
+      const end = this.samples.find((x) => x.t > start && x.step !== h)?.t;
+      const from =
+        start +
+        Math.max(0, this.machine.actuationDelay) +
+        DecentShotModel.flowCutLag(this.machine);
+      const to = Math.min(from + 2, firstDrops, end ?? Infinity);
+      const win = this.rawPressure.filter((x) => x.t >= from && x.t <= to);
+      if (win.length < 3) return undefined;
+      const peak = Math.max(...win.map((x) => x.pressure));
+      const low = Math.min(...win.map((x) => x.pressure));
+      const first = win[0].pressure;
+      const last = win[win.length - 1].pressure;
+      if (peak > target + 0.7) {
+        return { step: h, target, told, outcome: 1, extreme: peak };
+      }
+      if (last < target - 0.7 && last < first) {
+        return { step: h, target, told, outcome: -1, extreme: low };
+      }
+      return { step: h, target, told, outcome: 0, extreme: peak };
+    }
+    return undefined;
+  }
+
+  /**
+   * A real shot (not replayed): the pre-infusion hold's position that would
+   * have been right, for next time (decentHoldPosition) – and what was
+   * given and how it went, for the history in the settings.
+   */
+  public learnHold():
+    | { preHoldPos: number[]; preHoldTold: number[]; preHoldOutcome: number[] }
+    | undefined {
+    if (this.replayT !== undefined) return undefined;
+    const o = this.holdOutcome();
+    if (!o) return undefined;
+    return {
+      preHoldPos: [decentQuarter(o.told - 0.25 * o.outcome)],
+      preHoldTold: [o.told],
+      preHoldOutcome: [o.outcome],
+    };
   }
 
   /**
@@ -1774,6 +1910,31 @@ export class DecentProfileLiveSession {
       endAt: this.finishedAt,
       manual: this.isManual,
     });
+    this.shotNotes = this.readShotNotes();
+  }
+
+  /** The pre-infusion hold's outcome and the puck's measured resistance. */
+  private readShotNotes(): string[] {
+    const out: string[] = [];
+    const names: Record<number, string> = { 0.25: '¼', 0.5: '½', 0.75: '¾' };
+    const q = (_at: number) =>
+      _at >= 1 ? 'fully open' : (names[_at] ?? String(_at)) + ' open';
+    const f1 = (_v: number) => _v.toFixed(1);
+    const o = this.holdOutcome(this.options.holdTold);
+    if (o) {
+      out.push(
+        o.outcome > 0
+          ? `Pre-infusion: the paddle at ${q(o.told)} was too open – the pressure ran to ${f1(o.extreme)} bar (target ${f1(o.target)}).`
+          : o.outcome < 0
+            ? `Pre-infusion: the paddle at ${q(o.told)} was too closed – the pressure sagged to ${f1(o.extreme)} bar (target ${f1(o.target)}).`
+            : `Pre-infusion: the paddle at ${q(o.told)} held ${f1(o.target)} bar.`,
+      );
+    }
+    const r = this.state.puckResistance;
+    if (r > 0) {
+      out.push(`Puck resistance at the end: ${f1(r)} bar per g/s.`);
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------------------
@@ -1864,11 +2025,29 @@ export class DecentProfileLiveSession {
       return;
     }
     const np = this.nextPhaseEta(_state);
-    const eta = np?.eta;
+    let eta = np?.eta;
+    let lead = this.dingLeadSeconds;
     const next = np ? this.phases[np.phase].steps[0] : -1;
+    // a step that ends as the pressure passes a value (the fill): the
+    // pressure can climb faster than the model expects (a finer puck), so
+    // the measured climb decides too; and the move is closing the paddle,
+    // so the flow's lag in dropping is part of the lead
+    const exit = _state.step?.exit;
+    if (np && exit?.type === 'pressure' && exit.condition === 'over') {
+      const live = this.livePressureEta(exit.value);
+      if (live !== undefined) {
+        eta = Math.min(eta, live);
+      }
+      // the pressure has started to build: the space above the puck is
+      // full – the moment to close down, whatever the projection says
+      if (this.pressureRising()) {
+        eta = Math.min(eta, 0.01);
+      }
+      lead += DecentShotModel.flowCutLag(this.machine);
+    }
     if (
       np &&
-      eta <= this.dingLeadSeconds + 0.05 &&
+      eta <= lead + 0.05 &&
       eta > 0 &&
       this.cuedStep !== next &&
       _state.nextStep

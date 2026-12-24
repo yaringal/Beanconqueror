@@ -8,6 +8,7 @@ import { decentStopWeightForDose, IDecentProfile } from '../decentProfile';
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
 import { DecentProfileParser, TclList } from '../decentProfileParser';
 import { DecentProfileTracker } from '../decentProfileTracker';
+import { DecentShotModel } from '../decentShotModel';
 import {
   describeDecentStepExits,
   describeDecentStepUntil,
@@ -951,7 +952,7 @@ describe('DecentProfileLiveSession', () => {
     }
   });
 
-  it('dings the reaction time before a step change', () => {
+  it('dings the reaction time before a step change (plus the flow’s lag after the fill)', () => {
     for (const delay of [1, 2.5]) {
       jasmine.clock().install();
       // the simulated puck is random, seeded from the clock: fix the date so
@@ -960,16 +961,27 @@ describe('DecentProfileLiveSession', () => {
       try {
         const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
         let now = 0;
-        const etas: number[] = [];
+        const etas: { eta: number; lead: number; at: number }[] = [];
+        const machine = { ...BIANCA.machine, actuationDelay: delay };
         const session: DecentProfileLiveSession = new DecentProfileLiveSession(
           profile,
           {
-            machine: { ...BIANCA.machine, actuationDelay: delay },
+            machine: machine,
             simulate: true,
             getElapsedSeconds: () => now,
             onCue: (_cue) => {
               if (_cue.kind === 'upcoming') {
-                etas.push(session.state.nextStepEta ?? -1);
+                // the fill ends as the pressure passes a value: closing the
+                // paddle, the flow's lag in dropping is part of the lead
+                const exit = session.state.step?.exit;
+                const fill =
+                  exit?.type === 'pressure' && exit.condition === 'over';
+                etas.push({
+                  eta: session.state.nextStepEta ?? -1,
+                  at: session.state.stepElapsed,
+                  lead:
+                    delay + (fill ? DecentShotModel.flowCutLag(machine) : 0),
+                });
               }
             },
           },
@@ -980,9 +992,10 @@ describe('DecentProfileLiveSession', () => {
           jasmine.clock().tick(100);
         }
         expect(etas.length).toBeGreaterThan(0);
-        for (const eta of etas) {
-          expect(eta).toBeLessThanOrEqual(delay + 0.05);
-          expect(eta).toBeGreaterThan(delay - 0.35);
+        for (const e of etas) {
+          expect(e.eta).toBeLessThanOrEqual(e.lead + 0.05);
+          // a step shorter than the lead dings as it starts
+          if (e.at > 0.25) expect(e.eta).toBeGreaterThan(e.lead - 0.35);
         }
         session.destroy();
       } finally {

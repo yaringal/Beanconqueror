@@ -80,7 +80,9 @@ export function unlockDecentAudio() {
  * The ding seen as well as heard (a quiet phone, a noisy kitchen): the
  * screen's edges glow green, once for a ding, twice for the stop.
  */
-export function flashDecentCue(_times: 1 | 2) {
+export function flashDecentCue(_times: 1 | 2, _warn = false) {
+  // green for a cue, amber for a warning (over the limit)
+  const rgb = _warn ? '240,150,0' : '5,199,147';
   if (typeof document === 'undefined' || !document.body) {
     return;
   }
@@ -88,7 +90,7 @@ export function flashDecentCue(_times: 1 | 2) {
   el.setAttribute('aria-hidden', 'true');
   el.style.cssText =
     'position:fixed;inset:0;pointer-events:none;z-index:2147483647;' +
-    'box-shadow:inset 0 0 0 10px rgba(5,199,147,0.95),inset 0 0 60px rgba(5,199,147,0.6);' +
+    `box-shadow:inset 0 0 0 10px rgba(${rgb},0.95),inset 0 0 60px rgba(${rgb},0.6);` +
     'opacity:0;';
   document.body.appendChild(el);
   const frames: Keyframe[] = [];

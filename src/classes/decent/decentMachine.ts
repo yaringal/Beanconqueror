@@ -322,6 +322,68 @@ export function normaliseDecentMachine(
  * `kind` "fully" / "little" (just cracked open) / "about" (+ the position's
  * label, e.g. "¾" or "1¼ turns"); `fraction` draws the dial.
  */
+/** The positions a pressure hold starts from: ¼, ½, ¾, fully open. */
+export const DECENT_HOLD_POSITIONS = [0.25, 0.5, 0.75, 1];
+/** Before the first drops, until learned: ¼ (the puck only soaks). */
+export const DECENT_PRE_HOLD_POSITION = 0.25;
+
+/** To the nearest of the hold positions (¼ … fully open). */
+export function decentQuarter(_at: number): number {
+  if (!Number.isFinite(_at)) return DECENT_PRE_HOLD_POSITION;
+  return Math.min(1, Math.max(0.25, Math.round(_at * 4) / 4));
+}
+
+/**
+ * Flow through the paddle at a position against `_p` bar in the group: the
+ * calibrated flow (no puck, the pump's full pressure across the valve),
+ * less as the group's pressure pushes back – like an orifice, with the
+ * square root of the pressure across it.
+ */
+export function decentPositionFlowAt(
+  _machine: IDecentMachineSettings,
+  _at: number,
+  _p: number,
+): number {
+  const row = (_machine.positions ?? []).find((r) => r.at === _at);
+  const open =
+    row?.flow ??
+    (_at >= 1 ? _machine.maxFlow : _machine.maxFlow * Math.max(0, _at));
+  const top = _machine.maxPressure > 0 ? _machine.maxPressure : 9;
+  const across = Math.max(0, top - Math.max(0, _p)) / top;
+  return open * Math.sqrt(across);
+}
+
+/**
+ * Where to set the paddle to hold `_pressure` bar, from ¼, ½, ¾, fully open.
+ * With the puck's resistance measured (after the first drops): the position
+ * whose flow at that pressure is nearest what the puck takes at it. Before:
+ * what was learned for holds before the first drops, else ¼. The person
+ * tunes from there, watching the pressure.
+ */
+export function decentHoldPosition(
+  _machine: IDecentMachineSettings & { learnedPreHoldPos?: number },
+  _pressure: number,
+  _puckResistance?: number,
+): number {
+  if (!(_puckResistance > 0) || !(_pressure > 0)) {
+    return decentQuarter(
+      _machine.learnedPreHoldPos ?? DECENT_PRE_HOLD_POSITION,
+    );
+  }
+  const need = _pressure / _puckResistance;
+  let best = DECENT_HOLD_POSITIONS[0];
+  for (const at of DECENT_HOLD_POSITIONS) {
+    const d = Math.abs(decentPositionFlowAt(_machine, at, _pressure) - need);
+    if (
+      d <
+      Math.abs(decentPositionFlowAt(_machine, best, _pressure) - need) - 1e-9
+    ) {
+      best = at;
+    }
+  }
+  return best;
+}
+
 export interface IDecentPositionHint {
   kind: 'fully' | 'little' | 'about';
   label?: string;
@@ -377,7 +439,12 @@ export type DecentLearnedKey =
   | 'airVolume'
   | 'deadVolume'
   | 'groupVent'
-  | 'fillVolume';
+  | 'fillVolume'
+  | 'preHoldPos'
+  /** the position given for the pre-infusion hold, and how it went (+1 too
+   * open, 0 right, −1 too closed): the history shown in the settings */
+  | 'preHoldTold'
+  | 'preHoldOutcome';
 
 /** The machine with what was learned that has no setting of its own. */
 export type IDecentEffectiveMachine = IDecentMachineSettings & {
@@ -385,6 +452,8 @@ export type IDecentEffectiveMachine = IDecentMachineSettings & {
   learnedFlowLag?: number;
   learnedFlowCutLag?: number;
   learnedAirVolume?: number;
+  /** paddle position to start a pressure hold before the first drops */
+  learnedPreHoldPos?: number;
 };
 
 export function decentEffectiveMachine(
@@ -436,6 +505,11 @@ export function decentEffectiveMachine(
       decentLearnedValue(l.fillVolume, m.learnedFillVolume ?? m.fillVolume),
       0,
       200,
+    );
+  }
+  if (l.preHoldPos?.length) {
+    m.learnedPreHoldPos = decentQuarter(
+      decentLearnedValue(l.preHoldPos, DECENT_PRE_HOLD_POSITION),
     );
   }
   // the paddle positions: measured flows (closed / fully open as above)

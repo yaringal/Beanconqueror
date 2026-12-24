@@ -61,6 +61,9 @@
         </div>
         @if (advice) {
           <div class="advice">{{ advice }}
+            @for (n of notes ?? []; track n) {
+              <div class="advice-note">{{ n }}</div>
+            }
             @if (guide?.taste) {
               <div class="advice-taste">{{ guide.taste }}</div>
             }
@@ -94,6 +97,9 @@
             }
             {{ phaseAction(currentPhase()) }}
           </div>
+          @if (overLimit(); as warn) {
+            <div class="over-limit" role="alert">{{ warn }}</div>
+          }
           <div class="until tappable" (click)="tap(state.stepIndex, 'exits')" (keyup.enter)="tap(state.stepIndex, 'exits')" tabindex="0" role="button">
             {{ phaseUntil(currentPhase(), true) }}
           </div>
@@ -114,6 +120,9 @@
           }
         } @else {
         <div class="action tappable" (click)="tap(state.stepIndex, 'action')" (keyup.enter)="tap(state.stepIndex, 'action')" tabindex="0" role="button">{{ action(state.step) }}</div>
+        @if (overLimit(); as warn) {
+          <div class="over-limit" role="alert">{{ warn }}</div>
+        }
         <div class="until tappable" (click)="tap(state.stepIndex, 'exits')" (keyup.enter)="tap(state.stepIndex, 'exits')" tabindex="0" role="button">
           {{ conditionsLine() }}
           @if (isWaiting()) {

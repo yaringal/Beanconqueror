@@ -115,6 +115,8 @@ export interface IDecentTrackerState {
   target: IDecentTargetPoint;
   conditions: IDecentConditionState[];
   measured: { pressure?: number; flow?: number; weight?: number };
+  /** the puck's resistance as measured this shot (bar per g/s), if it was */
+  puckResistance?: number;
 }
 
 /** What the shot model expects the sensors to show (the idealised shot). */
@@ -691,6 +693,7 @@ export class DecentProfileTracker {
         flow: this.flow,
         weight: this.weight,
       },
+      puckResistance: this.started ? this.model.liveResistance() : undefined,
     };
   }
 

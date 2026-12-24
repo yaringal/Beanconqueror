@@ -201,6 +201,54 @@ export class DecentMachineSettingsComponent implements OnChanges {
     add('groupVent', med('groupVent'), 's');
     add('ventTau', eff.learnedVentTau ?? 0, 's');
     add('fillVolume', eff.learnedFillVolume ?? 0, 'ml');
+    // how each position given for the pre-infusion hold went
+    // (per saved brew: a deleted brew's go is gone with it)
+    const told: number[] = [];
+    const how: number[] = [];
+    for (const b of Object.values(this.value.learnedBy ?? {})) {
+      if (b.preHoldTold?.length && b.preHoldOutcome?.length) {
+        told.push(b.preHoldTold[0]);
+        how.push(b.preHoldOutcome[0]);
+      }
+    }
+    if (told.length && told.length === how.length) {
+      const names: Record<number, string> = {
+        0.25: '¼',
+        0.5: '½',
+        0.75: '¾',
+        1: 'full',
+      };
+      const words: Record<number, string> = {
+        1: 'too open',
+        0: 'right',
+        [-1]: 'too closed',
+      };
+      const parts: string[] = [];
+      for (const at of [0.25, 0.5, 0.75, 1]) {
+        const mine = how.filter((_o, i) => told[i] === at);
+        if (!mine.length) continue;
+        const counts = [1, 0, -1]
+          .map((o) => [o, mine.filter((x) => x === o).length])
+          .filter(([, c]) => c > 0)
+          .map(([o, c]) => `${words[o]} ${c}×`);
+        parts.push(`${names[at]}: ${counts.join(', ')}`);
+      }
+      rows.push({
+        key: 'preHoldHistory',
+        value: parts.join(' · '),
+        n: told.length,
+      });
+    }
+    // a paddle position: by its name
+    if (l.preHoldPos?.length) {
+      const at = eff.learnedPreHoldPos ?? 0.25;
+      rows.push({
+        key: 'preHoldPos',
+        value:
+          at >= 1 ? 'full' : ({ 0.25: '¼', 0.5: '½', 0.75: '¾' }[at] ?? ''),
+        n: l.preHoldPos.length,
+      });
+    }
     return rows;
   }
 

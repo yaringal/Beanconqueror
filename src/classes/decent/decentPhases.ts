@@ -276,3 +276,29 @@ export function decentAxes(
   const axis = Math.max(10, Math.ceil((top + 0.5) / 2) * 2);
   return { pressure: axis, flow: axis };
 }
+
+/**
+ * A step that holds a pressure by hand – one steady pressure, not the fill's
+ * (which passes it), a ramp or a rest: the paddle is set to a position first
+ * (decentHoldPosition), then tuned watching the pressure.
+ */
+export function decentIsHoldStep(
+  _profile: IDecentProfile,
+  _phases: IDecentPhase[],
+  _aims: IDecentAim[],
+  _step: number,
+): boolean {
+  const s = _profile.steps?.[_step];
+  const ph = _phases.find((p) => p.steps.includes(_step));
+  if (!s || !ph) return false;
+  if (ph.kind === 'fill' || ph.kind === 'open' || ph.kind === 'rest') {
+    return false;
+  }
+  return (
+    !s.say &&
+    s.pump === 'pressure' &&
+    s.pressure > 0 &&
+    s.transition !== 'smooth' &&
+    !_aims?.[_step]?.exitIsTarget
+  );
+}

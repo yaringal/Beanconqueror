@@ -5173,7 +5173,14 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     // a profile whose stop weight is for a dose keeps its ratio with this
     // one (a saved brew: the dose it was made with)
     const followed = decentStopWeightForDose(_graph.decent_profile, dose);
+    // a saved shot: the paddle position its pre-infusion hold was given
+    const holdTold =
+      recorded.length > 0
+        ? normaliseDecentMachine(preparation?.decent_machine, preparation?.type)
+            .learnedBy?.[this.data?.config?.uuid]?.preHoldTold?.[0]
+        : undefined;
     this.decentSession = new DecentProfileLiveSession(followed, {
+      holdTold: holdTold,
       // learned delay and venting in place of the set ones
       machine: decentEffectiveMachine(
         normaliseDecentMachine(preparation?.decent_machine, preparation?.type),
@@ -5546,6 +5553,11 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       const stop = _session.learnStop();
       if (stop) {
         this.decentStoreLearning({ delay: [stop.delay], ventTau: [stop.tau] });
+      }
+      // the paddle position for the pre-infusion hold (pressure sensor)
+      const hold = _session.learnHold();
+      if (hold) {
+        this.decentStoreLearning(hold);
       }
     } catch (ex) {
       this.uiLog.error('Could not learn from the shot', ex);

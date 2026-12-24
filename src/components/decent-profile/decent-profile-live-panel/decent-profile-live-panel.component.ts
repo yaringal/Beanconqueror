@@ -16,11 +16,17 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { Observable, Subscription } from 'rxjs';
 
 import { IDecentDialInGuide } from '../../../classes/decent/decentDialIn';
+import { flashDecentCue } from '../../../classes/decent/decentDing';
 import {
+  decentHoldPosition,
   describeDecentPosition,
   IDecentMachineSettings,
 } from '../../../classes/decent/decentMachine';
-import { IDecentAim, IDecentPhase } from '../../../classes/decent/decentPhases';
+import {
+  decentIsHoldStep,
+  IDecentAim,
+  IDecentPhase,
+} from '../../../classes/decent/decentPhases';
 import {
   decentSoftFlowLimit,
   IDecentProfile,
@@ -42,6 +48,9 @@ import {
  * big live numbers, the one thing to do now and when it ends, what comes
  * next (highlighted shortly before you need to act), and when to stop.
  */
+/** hold positions by name (fully open has its own wording) */
+const QUARTERS: Record<number, string> = { 0.25: '¼', 0.5: '½', 0.75: '¾' };
+
 @Component({
   selector: 'decent-profile-live-panel',
   templateUrl: './decent-profile-live-panel.component.html',
@@ -67,6 +76,8 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
   /** How to dial in the profile: a card before the shot, advice after it */
   @Input() public guide: IDecentDialInGuide | undefined;
   @Input() public advice = '';
+  /** measured beside the advice (the pre-infusion hold, the puck) */
+  @Input() public notes: string[] = [];
   public tipsOpen = (() => {
     try {
       return localStorage.getItem('beanconqueror_dialin_tips_closed') !== '1';
@@ -160,6 +171,81 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
   }
 
   /** Live value for the big readouts ("–" without one). */
+  /** Over the step's limit (by hand it can be): since when, and shown. */
+  private overSince: number = undefined;
+  private overShown = false;
+
+  /**
+   * "Over 7 bar – close the paddle a little": the pressure (or, on a
+   * pressure step, the flow) more than a little over the step's limit for a
+   * second. It goes once back near the limit; it glows amber as it comes.
+   */
+  public overLimit(): string {
+    const s = this.state;
+    const pl = s?.target?.pressureLimit;
+    const fl = s?.target?.flowLimit;
+    const p = s?.measured?.pressure;
+    const f = s?.measured?.flow;
+    const tp = s?.target?.pressure;
+    let over = false;
+    let clear = true;
+    let text = '';
+    // the fill's pressure is where it ends (it passes it), not one to hold
+    const ph = this.phases?.length
+      ? this.phases[this.currentPhase()]
+      : undefined;
+    const holds =
+      tp > 0 &&
+      ph?.kind !== 'fill' &&
+      ph?.kind !== 'open' &&
+      !this.aims?.[s?.stepIndex]?.exitIsTarget;
+    if (s?.started && !s.finished && holds && Number.isFinite(p)) {
+      // a pressure to hold (e.g. the pre-infusion's 3 bar): well over it
+      over = p > tp + 0.7;
+      clear = p < tp + 0.3;
+      text = this.tr('DECENT_PROFILE.OVER_LIMIT_BAR', {
+        limit: fmt(tp),
+        control: this.noun(),
+      });
+    } else if (s?.started && !s.finished && pl > 0 && Number.isFinite(p)) {
+      over = p > pl + 0.5;
+      clear = p < pl + 0.2;
+      text = this.tr('DECENT_PROFILE.OVER_LIMIT_BAR', {
+        limit: fmt(pl),
+        control: this.noun(),
+      });
+    } else if (s?.started && !s.finished && fl > 0 && Number.isFinite(f)) {
+      over = f > fl + 0.3;
+      clear = f < fl + 0.1;
+      text = this.tr('DECENT_PROFILE.OVER_LIMIT_FLOW', {
+        limit: fmt(fl),
+        control: this.noun(),
+      });
+    }
+    // nothing to act on with the step (or the shot) about to end anyway
+    const left = Math.min(s?.nextStepEta ?? Infinity, s?.finishEta ?? Infinity);
+    if (left < 1.5) {
+      over = false;
+      clear = true;
+    }
+    const t = s?.target?.t;
+    if (this.overShown) {
+      if (clear) {
+        this.overShown = false;
+        this.overSince = undefined;
+      }
+    } else if (over && Number.isFinite(t)) {
+      this.overSince ??= t;
+      if (t - this.overSince >= 1) {
+        this.overShown = true;
+        flashDecentCue(1, true);
+      }
+    } else {
+      this.overSince = undefined;
+    }
+    return this.overShown ? text : '';
+  }
+
   /** Quantities with a reading this shot (no sensor: no readout). */
   private seen: Partial<Record<'pressure' | 'flow' | 'weight', boolean>> = {};
 
@@ -418,10 +504,37 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
   public dial(_ph: number): number | undefined {
     const ph = this.phases[_ph];
     if (!ph || !this.machine) return undefined;
+    const hold = this.holdPosition(_ph);
+    if (hold !== undefined) return hold;
     const flow = this.phaseOpenFlow(_ph);
     if (flow === undefined) return undefined;
     return describeDecentPosition(this.machine, flow).fraction;
   }
+  /**
+   * A phase that holds a pressure by hand (one steady pressure step, not the
+   * fill's): the paddle position to start from – ¼ … fully open, from the
+   * puck's measured resistance once there is one, else learned / ¼.
+   */
+  private holdPosition(_ph: number): number | undefined {
+    const ph = this.phases[_ph];
+    if (!ph || !this.machine || this.machine.control !== 'manual') {
+      return undefined;
+    }
+    const cur =
+      this.state?.started && ph.steps.includes(this.state.stepIndex)
+        ? this.state.stepIndex
+        : ph.steps[0];
+    if (!decentIsHoldStep(this.profile, this.phases, this.aims, cur)) {
+      return undefined;
+    }
+    const s = this.profile.steps[cur];
+    return decentHoldPosition(
+      this.machine,
+      s.pressure,
+      this.state?.puckResistance,
+    );
+  }
+
   /** flow the phase asks for before the cup can show it (fill / open) */
   private phaseOpenFlow(_ph: number): number | undefined {
     const ph = this.phases[_ph];
@@ -464,6 +577,21 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
       return this.tr('DECENT_PROFILE.PHASE_STOP_WATER');
     }
     const ci = this.profile.steps.indexOf(cur);
+    // a pressure to hold, by hand: where to set the paddle first (the
+    // person tunes from there, watching the pressure)
+    const at = this.holdPosition(_ph);
+    if (at !== undefined) {
+      return at >= 1
+        ? this.tr('DECENT_PROFILE.PHASE_OPEN_HOLD', {
+            control: this.noun(),
+            pressure: fmtT(cur.pressure),
+          })
+        : this.tr('DECENT_PROFILE.PHASE_SET_HOLD', {
+            control: this.noun(),
+            position: QUARTERS[at] ?? String(at),
+            pressure: fmtT(cur.pressure),
+          });
+    }
     const aim = this.aims[ci];
     if (aim?.exitIsTarget && cur.pump === 'pressure') {
       return this.tr('DECENT_PROFILE.PHASE_RISE_CAPPED', {
