@@ -202,13 +202,13 @@ export class DecentShotModel {
       : DecentShotModel.flowLag(_machine);
   }
 
-  /** The air trapped in the group (ml at 1 bar): learned (blind basket), else the default. */
+  /**
+   * The air trapped above the puck (ml at 1 bar). Not the blind basket's: there
+   * the air fills the empty basket and can't leave, while in a shot the puck
+   * takes most of that space and air escapes through it.
+   */
   public get air(): number {
-    const learned = (this.machine as { learnedAirVolume?: number })
-      ?.learnedAirVolume;
-    return Number.isFinite(learned) && learned > 0
-      ? learned
-      : DecentShotModel.AIR_VOLUME;
+    return DecentShotModel.AIR_VOLUME;
   }
 
   public static stopLead(_machine: IDecentMachineSettings): number {

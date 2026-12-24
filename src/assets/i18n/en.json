@@ -2097,6 +2097,7 @@
         "LEARNED_IN_USE": "learned {{value}} in use",
         "LEARNED_AT_LIMIT": "{{value}} used (the model's limit)",
         "LEARNED_FIRST": "{{value}} used until it's measured again (halfway to the setting)",
+        "LEARNED_fillVolume": "Water before pressure builds (shots)",
         "LEARNED_N": "{{n}} measured",
         "USE_LEARNED": "Use what was learned",
         "LEARNED_FILL": "Measured with your pressure sensor: {{value}} ml before pressure builds",

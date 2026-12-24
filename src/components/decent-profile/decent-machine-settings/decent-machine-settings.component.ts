@@ -200,6 +200,7 @@ export class DecentMachineSettingsComponent implements OnChanges {
     add('deadVolume', med('deadVolume'), 'ml');
     add('groupVent', med('groupVent'), 's');
     add('ventTau', eff.learnedVentTau ?? 0, 's');
+    add('fillVolume', eff.learnedFillVolume ?? 0, 'ml');
     return rows;
   }
 

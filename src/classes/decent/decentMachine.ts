@@ -376,7 +376,8 @@ export type DecentLearnedKey =
   | 'maxPressure'
   | 'airVolume'
   | 'deadVolume'
-  | 'groupVent';
+  | 'groupVent'
+  | 'fillVolume';
 
 /** The machine with what was learned that has no setting of its own. */
 export type IDecentEffectiveMachine = IDecentMachineSettings & {
@@ -427,6 +428,15 @@ export function decentEffectiveMachine(
   }
   if (l.airVolume?.length) {
     m.learnedAirVolume = clamp(decentLearnedValue(l.airVolume, 10), 1, 80);
+  }
+  // the water before pressure builds in a real shot (pressure sensor), from
+  // saved brews; an older measurement (kept on the machine) is the base
+  if (l.fillVolume?.length) {
+    m.learnedFillVolume = clamp(
+      decentLearnedValue(l.fillVolume, m.learnedFillVolume ?? m.fillVolume),
+      0,
+      200,
+    );
   }
   // the paddle positions: measured flows (closed / fully open as above)
   if (m.positions?.length) {

@@ -5483,7 +5483,11 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
 
   private decentStoreLearning(_values: Partial<Record<string, number[]>>) {
     if (this.isDetail) return;
-    this.decentPendingLearning = _values;
+    // the stop and the fill are measured at different moments: keep both
+    this.decentPendingLearning = {
+      ...(this.decentPendingLearning ?? {}),
+      ..._values,
+    };
   }
 
   /** The brew was saved: what its shot measured goes to the machine. */
@@ -5779,27 +5783,11 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     const learned = this.decentSession.pause();
     this.decentState = this.decentSession.state;
     this.decentFillBeverageQuantity();
-    // The fill volume is a property of the machine: keep it on the preparation.
-    const preparation = this.data?.getPreparation();
-    if (
-      learned.fillVolume !== undefined &&
-      this.isDetail === false &&
-      preparation
-    ) {
-      const machine = normaliseDecentMachine(
-        preparation.decent_machine,
-        preparation.type,
-      );
-      const previous = machine.learnedFillVolume;
-      machine.learnedFillVolume =
-        Math.round(
-          (previous === undefined
-            ? learned.fillVolume
-            : previous * 0.5 + learned.fillVolume * 0.5) * 10,
-        ) / 10;
-      preparation.decent_machine = machine;
-      this.uiPreparationStorage.update(preparation).catch((_ex) => {
-        this.uiLog.error('Could not store the learned fill volume', _ex);
+    // The fill volume belongs to the machine: kept with the other learned
+    // values when the brew is saved (decentCommitLearning)
+    if (learned.fillVolume !== undefined && this.isDetail === false) {
+      this.decentStoreLearning({
+        fillVolume: [Math.round(learned.fillVolume * 10) / 10],
       });
     }
     this.checkChanges();
