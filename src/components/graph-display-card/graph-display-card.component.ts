@@ -314,6 +314,19 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
         t.weightTrace?.line?.color ||
         '#cdc2ac',
     };
+    // the lines in the live chart's colours, matching their axes
+    const paint = (_trace: any, _color: string, _fill = false) => {
+      if (!_trace) return;
+      _trace.line = { ...(_trace.line || {}), color: _color };
+      if (_fill) {
+        _trace.fill = 'tozeroy';
+        _trace.fillcolor = 'rgba(127,151,162,0.12)';
+      }
+    };
+    paint(t.weightTrace, colors.weight);
+    paint(t.flowPerSecondTrace, colors.flow);
+    paint(t.realtimeFlowTrace, colors.flow, true);
+    paint(t.pressureTrace, colors.pressure);
     applyDecentChartAxes(
       _layout,
       decentAxisTops({
