@@ -2495,6 +2495,28 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       // still inside the start tap: later (after the scale's tare and the
       // command delays) the browser may no longer let audio start
       unlockDecentAudio();
+      // the sensors as they are now: one may have connected since the
+      // profile was set up without the chart catching it (a simulation
+      // set up then would wrongly warn that none is connected)
+      if (
+        !this.decentSession.isStarted() &&
+        !this.isDetail &&
+        this.decentSession.simulate !== this.decentShouldSimulate()
+      ) {
+        const graph = this.uiGraphStorage.getEntryByUUID(this.decentGraphUuid);
+        if (graph) {
+          setTimeout(() => this.brewComponent?.timer?.resetWithoutEmit(), 0);
+          this.clearDecentAutoFilled();
+          this.setupDecentProfileReference(graph, true);
+          this.initializeFlowChart(true);
+          // start again, now with the real sensors
+          setTimeout(
+            () => void this.brewComponent?.timerStartPressed(undefined),
+            50,
+          );
+          return;
+        }
+      }
       // no scale and no pressure sensor: the shot would be simulated – say
       // so loudly before it runs (the scale may have switched itself off)
       if (
