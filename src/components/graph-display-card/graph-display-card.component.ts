@@ -17,7 +17,11 @@ import { HistoryListingEntry } from '@meticulous-home/espresso-api/dist/types';
 import { TranslateService } from '@ngx-translate/core';
 
 import { BrewFlow } from '../../classes/brew/brewFlow';
-import { applyDecentChartLayout } from '../../classes/decent/decentChartLayout';
+import {
+  applyDecentChartAxes,
+  applyDecentChartLayout,
+  decentAxisTops,
+} from '../../classes/decent/decentChartLayout';
 import {
   IDecentMachineSettings,
   normaliseDecentMachine,
@@ -280,9 +284,9 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   /**
-   * A saved shot: each axis from 0 to a little above its own data (the
-   * live chart's settings ranges can cut a peak off or leave the line
-   * small), all three starting at 0 so their zeros line up.
+   * A saved shot reads like the live chart: the same axes (pressure on the
+   * left from 0 to at least 10 bar, flow on the right to at least 4 g/s,
+   * weight without ticks), fitted to what the shot reached.
    */
   private fitAxesToData(_layout: any) {
     const top = (...traces: any[]) => {
@@ -295,25 +299,35 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
       }
       return m;
     };
-    const nice = (_v: number, _floor: number) => {
-      const v = Math.max(_v * 1.1, _floor);
-      const step = v > 20 ? 5 : v > 5 ? 1 : 0.5;
-      return Math.ceil(v / step) * step;
-    };
-    const fit = (_axis: string, _max: number, _floor: number) => {
-      if (_layout[_axis] && _max > 0) {
-        _layout[_axis].range = [0, nice(_max, _floor)];
-        _layout[_axis].rangemode = 'tozero';
-      }
-    };
     const t = this.traces;
-    fit('yaxis', top(t.weightTrace, t.weightTraceSecond), 10);
-    fit(
-      'yaxis2',
-      top(t.flowPerSecondTrace, t.realtimeFlowTrace, t.realtimeFlowTraceSecond),
-      1,
+    const colors = {
+      pressure:
+        _layout.yaxis4?.tickfont?.color ||
+        t.pressureTrace?.line?.color ||
+        '#05C793',
+      flow:
+        _layout.yaxis2?.tickfont?.color ||
+        t.realtimeFlowTrace?.line?.color ||
+        '#7F97A2',
+      weight:
+        _layout.yaxis?.tickfont?.color ||
+        t.weightTrace?.line?.color ||
+        '#cdc2ac',
+    };
+    applyDecentChartAxes(
+      _layout,
+      decentAxisTops({
+        pressure: top(t.pressureTrace),
+        flow: top(
+          t.flowPerSecondTrace,
+          t.realtimeFlowTrace,
+          t.realtimeFlowTraceSecond,
+        ),
+        weight: top(t.weightTrace, t.weightTraceSecond),
+      }),
+      colors,
+      { compact: true },
     );
-    fit('yaxis4', top(t.pressureTrace), 2);
   }
 
   /** The profile's simulated shot, drawn exactly like the live chart. */

@@ -48,65 +48,12 @@ export function applyDecentChartLayout(
     flow: flowMax,
     weight: weightMax,
   } = _session.axisRanges();
-  const tickFont = (color: string) => ({
-    size: _options.compact ? 9 : 10,
-    color: color,
-  });
-
-  _layout.margin = { l: 22, r: 26, b: 22, t: 20, pad: 2 };
-  if (_options.height) {
-    _layout.height = _options.height;
-  }
-  _layout.showlegend = false;
-  _layout.xaxis = {
-    ...(_layout.xaxis || {}),
-    type: 'date',
-    showgrid: true,
-    gridcolor: GRID,
-    zeroline: false,
-    showline: false,
-    fixedrange: true,
-    tickfont: tickFont('#9e9e9e'),
-  };
-  _layout.yaxis4 = {
-    title: '',
-    anchor: 'x',
-    overlaying: 'y',
-    side: 'left',
-    visible: true,
-    showgrid: true,
-    gridcolor: GRID,
-    zeroline: false,
-    fixedrange: true,
-    tickfont: tickFont(_colors.pressure),
-    // a hair below 0, so a target at 0 (water off) shows in full
-    range: [-pressureMax * BELOW_ZERO, pressureMax],
-    dtick: 2,
-  };
-  _layout.yaxis2 = {
-    ...(_layout.yaxis2 || {}),
-    title: '',
-    anchor: 'x',
-    overlaying: 'y',
-    side: 'right',
-    position: undefined,
-    visible: true,
-    showgrid: false,
-    zeroline: false,
-    fixedrange: true,
-    tickfont: tickFont(_colors.flow),
-    range: [-flowMax * BELOW_ZERO, flowMax],
-  };
-  _layout.yaxis = {
-    ...(_layout.yaxis || {}),
-    title: '',
-    visible: true,
-    showticklabels: false,
-    showgrid: false,
-    zeroline: false,
-    fixedrange: true,
-    range: [-weightMax * BELOW_ZERO, weightMax],
-  };
+  applyDecentChartAxes(
+    _layout,
+    { pressure: pressureMax, flow: flowMax, weight: weightMax },
+    _colors,
+    _options,
+  );
   const corner = (
     text: string,
     color: string,
@@ -185,4 +132,96 @@ export function applyDecentXRange(
   _layout.xaxis.tickvals = tickvals;
   _layout.xaxis.ticktext = ticktext;
   return true;
+}
+
+/**
+ * The live chart's axes: pressure on the left (0 to its top, grid every 2
+ * bar), flow on the right, weight without ticks; each from a hair below 0
+ * to the given top. Saved shots' cards use it too, so they read alike.
+ */
+export function applyDecentChartAxes(
+  _layout: any,
+  _ranges: { pressure: number; flow: number; weight: number },
+  _colors: { pressure: string; flow: string; weight: string },
+  _options: { height?: number; compact?: boolean } = {},
+) {
+  const pressureMax = _ranges.pressure;
+  const flowMax = _ranges.flow;
+  const weightMax = _ranges.weight;
+  const tickFont = (color: string) => ({
+    size: _options.compact ? 9 : 10,
+    color: color,
+  });
+
+  _layout.margin = { l: 22, r: 26, b: 22, t: 20, pad: 2 };
+  if (_options.height) {
+    _layout.height = _options.height;
+  }
+  _layout.showlegend = false;
+  _layout.xaxis = {
+    ...(_layout.xaxis || {}),
+    type: 'date',
+    showgrid: true,
+    gridcolor: GRID,
+    zeroline: false,
+    showline: false,
+    fixedrange: true,
+    tickfont: tickFont('#9e9e9e'),
+  };
+  _layout.yaxis4 = {
+    title: '',
+    anchor: 'x',
+    overlaying: 'y',
+    side: 'left',
+    visible: true,
+    showgrid: true,
+    gridcolor: GRID,
+    zeroline: false,
+    fixedrange: true,
+    tickfont: tickFont(_colors.pressure),
+    // a hair below 0, so a target at 0 (water off) shows in full
+    range: [-pressureMax * BELOW_ZERO, pressureMax],
+    dtick: 2,
+  };
+  _layout.yaxis2 = {
+    ...(_layout.yaxis2 || {}),
+    title: '',
+    anchor: 'x',
+    overlaying: 'y',
+    side: 'right',
+    position: undefined,
+    visible: true,
+    showgrid: false,
+    zeroline: false,
+    fixedrange: true,
+    tickfont: tickFont(_colors.flow),
+    range: [-flowMax * BELOW_ZERO, flowMax],
+  };
+  _layout.yaxis = {
+    ...(_layout.yaxis || {}),
+    title: '',
+    visible: true,
+    showticklabels: false,
+    showgrid: false,
+    zeroline: false,
+    fixedrange: true,
+    range: [-weightMax * BELOW_ZERO, weightMax],
+  };
+}
+
+/**
+ * The live chart's axis tops for a shot that reached these values: pressure
+ * at least 10 bar, flow at least 4 g/s, weight its own.
+ */
+export function decentAxisTops(_max: {
+  pressure: number;
+  flow: number;
+  weight: number;
+}): { pressure: number; flow: number; weight: number } {
+  return {
+    pressure: Math.max(10, Math.ceil(_max.pressure + 1)),
+    // (a measured peak needs no room above, unlike a plan's target)
+    flow: Math.max(4, Math.ceil(_max.flow)),
+    weight: Math.max(10, _max.weight * 1.03),
+  };
 }
