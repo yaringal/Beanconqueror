@@ -2021,6 +2021,7 @@
         "BUILTIN_FOR_CLEANING": "backflushes the group with detergent on a blind basket, 5 times",
         "NO_SENSOR_TITLE": "No scale connected",
         "NO_SENSOR_WARNING": "Neither the scale nor the pressure sensor is connected – it may have switched itself off. This shot would only be a simulation: nothing of your real shot is recorded and nothing is learned. Run it as a simulation anyway? (No: connect the scale, then start again.)",
+        "NO_SCALE_WARNING": "Only the pressure sensor is connected – the scale may have switched itself off. Without it the shot can't move on by weight or stop at its weight, and the flow isn't measured. Start anyway? (No: connect the scale, then start again.)",
         "FOLLOWING_PROFILE": "Following: {{name}}",
         "CHANGE_PROFILE": "Change",
         "BUILTIN_NOTE": "Profile by {{credit}}, from {{origin}}: {{source}} – licensed under the GNU GPL v3.0. Comes with Beanconqueror.",

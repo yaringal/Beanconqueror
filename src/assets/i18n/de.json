@@ -2052,6 +2052,7 @@
         "BUILTIN_FOR_CLEANING": "spült die Gruppe 5-mal mit Reiniger über ein Blindsieb zurück",
         "NO_SENSOR_TITLE": "Keine Waage verbunden",
         "NO_SENSOR_WARNING": "Weder Waage noch Drucksensor sind verbunden – vielleicht hat sich die Waage ausgeschaltet. Dieser Bezug wäre nur eine Simulation: nichts wird aufgezeichnet oder gelernt. Trotzdem als Simulation laufen lassen? (Nein: Waage verbinden, dann neu starten.)",
+        "NO_SCALE_WARNING": "Nur der Drucksensor ist verbunden – vielleicht hat sich die Waage ausgeschaltet. Ohne sie kann der Bezug weder nach Gewicht weiterschalten noch beim Zielgewicht stoppen, und der Durchfluss wird nicht gemessen. Trotzdem starten? (Nein: Waage verbinden, dann neu starten.)",
         "FOLLOWING_PROFILE": "Folge: {{name}}",
         "CHANGE_PROFILE": "Ändern",
         "BUILTIN_NOTE": "Profil von {{credit}}, aus {{origin}}: {{source}} – lizenziert unter der GNU GPL v3.0. Wird mit Beanconqueror geliefert.",

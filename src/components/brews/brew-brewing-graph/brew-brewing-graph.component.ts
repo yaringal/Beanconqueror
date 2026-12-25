@@ -2507,6 +2507,19 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
         void this.decentConfirmSimulation();
         return;
       }
+      // the pressure sensor but no scale: a real shot that can't follow
+      // its weights – say so before it runs
+      if (
+        !this.decentSession.simulate &&
+        !this.decentSession.profile.calibration &&
+        !this.smartScaleConnected() &&
+        !this.decentNoScaleConfirmed &&
+        !this.isDetail
+      ) {
+        setTimeout(() => this.brewComponent?.timer?.resetWithoutEmit(), 0);
+        void this.decentConfirmNoScale();
+        return;
+      }
       // a calibration run measures with its sensor: without it, don't run
       const missing = this.decentCalibrationMissingSensor();
       if (missing) {
@@ -5140,6 +5153,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     this.decentGraphUuid = _graph.config.uuid;
     this.decentFollowedName = _graph.name;
     this.decentSimulationConfirmed = false;
+    this.decentNoScaleConfirmed = false;
     // a calibration or cleaning run uses no coffee: no dose (so none is
     // taken off the bean's stock)
     const bev = _graph.decent_profile?.beverage_type;
@@ -5558,6 +5572,21 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     );
     if (answer === 'YES') {
       this.decentSimulationConfirmed = true;
+      await this.brewComponent?.timerStartPressed(undefined);
+    }
+  }
+
+  /** The user chose to run a shot with the pressure sensor alone. */
+  private decentNoScaleConfirmed = false;
+
+  private async decentConfirmNoScale() {
+    const answer = await this.uiAlert.showConfirm(
+      'DECENT_PROFILE.NO_SCALE_WARNING',
+      'DECENT_PROFILE.NO_SENSOR_TITLE',
+      true,
+    );
+    if (answer === 'YES') {
+      this.decentNoScaleConfirmed = true;
       await this.brewComponent?.timerStartPressed(undefined);
     }
   }
