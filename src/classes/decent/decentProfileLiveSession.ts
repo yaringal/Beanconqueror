@@ -908,6 +908,17 @@ export class DecentProfileLiveSession {
    * Timer paused/stopped. Returns the machine's fill volume when a real
    * pressure sensor measured it this shot (a machine property worth keeping).
    */
+  /**
+   * The shot's clock started before the water went in: the pressure stayed
+   * at rest for its first second. Otherwise (the paddle opened before
+   * start, the clock started on a pressure rise) the fill measured is only
+   * the part after the start – far too little.
+   */
+  private startedDry(): boolean {
+    const early = this.rawPressure.filter((x) => x.t <= 1);
+    return early.length >= 2 && early.every((x) => x.pressure <= 0.15);
+  }
+
   public pause(): { fillVolume?: number } {
     this.stopLoop();
     if (!this.tracker.isStarted()) {
@@ -918,9 +929,10 @@ export class DecentProfileLiveSession {
     if (this.state.finished) {
       this.readAdvice();
     }
-    // a calibration run has no coffee: its fill is not a shot's
+    // a calibration run has no coffee: its fill is not a shot's; nor is a
+    // shot whose clock started with the water already going in
     const fill =
-      this.simulate || this.profile.calibration
+      this.simulate || this.profile.calibration || !this.startedDry()
         ? undefined
         : this.tracker.getObservedFillVolume();
     return fill !== undefined && fill > 0 ? { fillVolume: fill } : {};

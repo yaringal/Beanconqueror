@@ -26,4 +26,39 @@ describe('a real shot, replayed', () => {
     expect(notes.some((n) => n.startsWith('Puck resistance'))).toBeTrue();
     s.destroy();
   });
+
+  it("doesn't take a fill from a shot whose clock started with the water going in", () => {
+    const machine = {
+      ...decentMachineFromPreset('lelit_bianca'),
+      actuationDelay: 0.7,
+      learnedFillVolume: 30.4,
+    };
+    // the same shot, its clock started as the pressure began to rise
+    const from = SHOT.find((x: any) => (x.pressure ?? 0) > 0.15).t - 0.3;
+    const late = SHOT.filter((x) => x.t >= from).map((x) => ({
+      ...x,
+      t: x.t - from,
+    }));
+    const s = new DecentProfileLiveSession(DFlow.defaultProfile(), {
+      machine: machine,
+    } as any);
+    s.replay(late as any, true);
+    expect((s as any).startedDry()).toBeFalse();
+    expect(s.tracker.getObservedFillVolume()).toBeDefined();
+    s.destroy();
+  });
+
+  it('takes it from the shot started dry', () => {
+    const machine = {
+      ...decentMachineFromPreset('lelit_bianca'),
+      actuationDelay: 0.7,
+      learnedFillVolume: 30.4,
+    };
+    const s = new DecentProfileLiveSession(DFlow.defaultProfile(), {
+      machine: machine,
+    } as any);
+    s.replay(SHOT, true);
+    expect((s as any).startedDry()).toBeTrue();
+    s.destroy();
+  });
 });
