@@ -5225,7 +5225,14 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     );
     if (recorded.length > 0) {
       // our measured lines, as live – the same chart everywhere
-      this.decentSession.replay(recorded, true);
+      // (a replay of a saved shot – when editing the brew too – teaches
+      // nothing: it was learned from when it was pulled)
+      this.decentReplaying = true;
+      try {
+        this.decentSession.replay(recorded, true);
+      } finally {
+        this.decentReplaying = false;
+      }
       this.decentReplayed = true;
     } else {
       this.updateDecentSensorAvailability();
@@ -5489,8 +5496,10 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
    */
   private decentPendingLearning: Partial<Record<string, number[]>> = undefined;
 
+  private decentReplaying = false;
+
   private decentStoreLearning(_values: Partial<Record<string, number[]>>) {
-    if (this.isDetail) return;
+    if (this.isDetail || this.decentReplaying) return;
     // the stop and the fill are measured at different moments: keep both
     this.decentPendingLearning = {
       ...(this.decentPendingLearning ?? {}),

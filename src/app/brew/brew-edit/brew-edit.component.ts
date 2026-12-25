@@ -235,6 +235,12 @@ export class BrewEditComponent implements OnInit {
     }
 
     await this.uiBrewStorage.update(this.data);
+    // a Decent shot pulled while editing the brew counts too, once saved
+    try {
+      await this.brewBrewing?.brewBrewingGraphEl?.decentCommitLearning(
+        this.data.config.uuid,
+      );
+    } catch (ex) {}
 
     void this.uiPreparationHelper.doMachineSpecificSyncs(this.data);
 
