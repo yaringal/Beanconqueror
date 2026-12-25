@@ -248,6 +248,7 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
       ];
 
       const layout = this.getChartLayout();
+      this.fitAxesToData(layout);
 
       chartData.push(this.traces.pressureTrace);
       chartData.push(this.traces.temperatureTrace);
@@ -276,6 +277,43 @@ export class GraphDisplayCardComponent implements OnInit, OnChanges, OnDestroy {
       this.profileDiv.nativeElement.removeAllListeners();
       this.profileDiv.nativeElement.removeAllListeners('plotly_click');
     }, 100);
+  }
+
+  /**
+   * A saved shot: each axis from 0 to a little above its own data (the
+   * live chart's settings ranges can cut a peak off or leave the line
+   * small), all three starting at 0 so their zeros line up.
+   */
+  private fitAxesToData(_layout: any) {
+    const top = (...traces: any[]) => {
+      let m = 0;
+      for (const tr of traces) {
+        if (!tr || tr.visible === false) continue;
+        for (const v of tr.y ?? []) {
+          if (typeof v === 'number' && Number.isFinite(v) && v > m) m = v;
+        }
+      }
+      return m;
+    };
+    const nice = (_v: number, _floor: number) => {
+      const v = Math.max(_v * 1.1, _floor);
+      const step = v > 20 ? 5 : v > 5 ? 1 : 0.5;
+      return Math.ceil(v / step) * step;
+    };
+    const fit = (_axis: string, _max: number, _floor: number) => {
+      if (_layout[_axis] && _max > 0) {
+        _layout[_axis].range = [0, nice(_max, _floor)];
+        _layout[_axis].rangemode = 'tozero';
+      }
+    };
+    const t = this.traces;
+    fit('yaxis', top(t.weightTrace, t.weightTraceSecond), 10);
+    fit(
+      'yaxis2',
+      top(t.flowPerSecondTrace, t.realtimeFlowTrace, t.realtimeFlowTraceSecond),
+      1,
+    );
+    fit('yaxis4', top(t.pressureTrace), 2);
   }
 
   /** The profile's simulated shot, drawn exactly like the live chart. */

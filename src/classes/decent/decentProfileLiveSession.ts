@@ -572,11 +572,20 @@ export class DecentProfileLiveSession {
       flow: axes?.flow ?? Math.max(4, Math.ceil(max.flow * 1.3)),
       // the stop weight is the top edge of the chart, out of the way of
       // the targets and labels below it
+      // – unless the cup went past it (the drips after the stop): then
+      // the cup's weight is, so the line isn't cut off
       weight:
         this.targetWeight > 0
-          ? this.targetWeight
+          ? Math.max(this.targetWeight, this.measuredWeightMax() * 1.03)
           : Math.max(10, Math.ceil(max.weight / 0.9)),
     };
+  }
+
+  /** The most the cup weighed in this shot (g), drips after it included. */
+  private weightSeen = 0;
+
+  private measuredWeightMax(): number {
+    return this.weightSeen;
   }
 
   /** Highest value each axis has to show for this profile. */
@@ -658,6 +667,7 @@ export class DecentProfileLiveSession {
     this.firstDropsAt = undefined;
     this.samples = [];
     this.rawPressure = [];
+    this.weightSeen = 0;
     this.advice = '';
     this.shotNotes = [];
     this.chartEnd = undefined;
@@ -955,6 +965,7 @@ export class DecentProfileLiveSession {
     this.firstDropsSeen = false;
     this.firstDropsAt = undefined;
     this.samples = [];
+    this.weightSeen = 0;
     this.rawPressure = [];
     this.advice = '';
     this.shotNotes = [];
@@ -2030,6 +2041,9 @@ export class DecentProfileLiveSession {
   // ---------------------------------------------------------------------------
 
   private tick() {
+    if (Number.isFinite(this.latest?.weight)) {
+      this.weightSeen = Math.max(this.weightSeen, this.latest.weight);
+    }
     const t = this.elapsed();
     let sample = this.latest;
     this.latest = {};

@@ -61,4 +61,18 @@ describe('a real shot, replayed', () => {
     expect((s as any).startedDry()).toBeTrue();
     s.destroy();
   });
+
+  it("keeps the cup's weight on the chart when it went past the stop weight", () => {
+    const profile = { ...DFlow.defaultProfile(), target_weight: 30 };
+    const s = new DecentProfileLiveSession(profile, {
+      machine: decentMachineFromPreset('lelit_bianca'),
+    } as any);
+    s.replay(SHOT, true);
+    const most = Math.max(
+      ...SHOT.map((x: any) => x.weight ?? 0).filter((w: number) => w <= 60),
+    );
+    expect(most).toBeGreaterThan(30);
+    expect(s.axisRanges().weight).toBeGreaterThanOrEqual(most - 0.5);
+    s.destroy();
+  });
 });
