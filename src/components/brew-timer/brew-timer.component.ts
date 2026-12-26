@@ -63,6 +63,11 @@ export class BrewTimerComponent implements OnInit, OnDestroy {
   @Output() public timerResumedPressed = new EventEmitter();
 
   @Input() public baristamode: boolean = false;
+  /**
+   * Set by a Decent profile when a simulated shot has finished: there is
+   * nothing to resume, so the resume button is hidden until a reset.
+   */
+  public resumeHidden = false;
 
   public uiSmartScaleConnected: boolean = false;
   public uiSmartScaleSupportsTaring: boolean = false;
@@ -447,6 +452,7 @@ export class BrewTimerComponent implements OnInit, OnDestroy {
   }
 
   public reset(_resetButtons: boolean = true, _event = null) {
+    this.resumeHidden = false;
     this.__preventEventClickOnIos(_event);
     this.timerReset.emit();
     this.initTimer(_resetButtons);
@@ -454,6 +460,7 @@ export class BrewTimerComponent implements OnInit, OnDestroy {
   }
 
   public resetWithoutEmit(_resetButtons: boolean = true) {
+    this.resumeHidden = false;
     this.initTimer(_resetButtons);
     this.changeEvent();
   }

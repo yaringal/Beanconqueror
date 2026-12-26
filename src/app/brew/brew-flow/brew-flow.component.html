@@ -3,10 +3,13 @@
     <ion-row>
 
       <ion-col size="11">
-        <div style="margin-left:4px;">
+        <!-- following a Decent profile: its own measured lines, no toggles -->
+        <div style="margin-left:4px;" [hidden]="brewComponent.brewBrewingGraphEl.decentSession">
           @if( brewComponent.brewBrewingGraphEl.uiSmartScaleConnected || ( brewComponent.brewBrewingGraphEl.uiPreparationDeviceConnected &&  brewComponent.brewBrewingGraphEl.uiPreparationDeviceType === PREPARATION_DEVICE_TYPE_ENUM.METICULOUS) || (isDetail === true && brewComponent.brewBrewingGraphEl.traces.weightTrace?.x?.length >0)) {
             <ion-chip (click)="brewComponent.brewBrewingGraphEl.toggleChartLines('weight')" [outline]="!brewComponent.brewBrewingGraphEl.traces.weightTrace?.visible" class="trace-chip" [class.trace-active]="brewComponent.brewBrewingGraphEl.traces.weightTrace?.visible" [style.--chip-color]="brewComponent.brewBrewingGraphEl.traces.weightTrace?.line?.color">{{'BREW_FLOW_WEIGHT' | translate}}</ion-chip>
+            @if (!brewComponent.brewBrewingGraphEl.decentSession) {
             <ion-chip (click)="brewComponent.brewBrewingGraphEl.toggleChartLines('calc_flow')" [outline]="!brewComponent.brewBrewingGraphEl.traces.flowPerSecondTrace?.visible" class="trace-chip" [class.trace-active]="brewComponent.brewBrewingGraphEl.traces.flowPerSecondTrace?.visible" [style.--chip-color]="brewComponent.brewBrewingGraphEl.traces.flowPerSecondTrace?.line?.color">{{'BREW_FLOW_WEIGHT_PER_SECOND' | translate}}</ion-chip>
+            }
             <ion-chip (click)="brewComponent.brewBrewingGraphEl.toggleChartLines('realtime_flow')" [outline]="!brewComponent.brewBrewingGraphEl.traces.realtimeFlowTrace?.visible" class="trace-chip" [class.trace-active]="brewComponent.brewBrewingGraphEl.traces.realtimeFlowTrace?.visible" [style.--chip-color]="brewComponent.brewBrewingGraphEl.traces.realtimeFlowTrace?.line?.color">{{'BREW_FLOW_WEIGHT_REALTIME' | translate}}</ion-chip>
           }
           @if ((brewComponent.brewBrewingGraphEl.uiPressureConnected && brewComponent.choosenPreparation.style_type === PREPARATION_STYLE_TYPE.ESPRESSO) ||
@@ -51,6 +54,8 @@
 <ion-content #brewFlowContent [class.camera-visible]="cameraIsVisible" class="brew-flow-content">
 
   <div id="main-content">
+    <!-- the tiles and the Decent panel: beside the chart on a short landscape screen -->
+    <div class="flow-side">
     @if(isDetail===false) {
       <div id="informationContainer" [hidden]="settings.maximize_hide_value_cards_on_maximize_screen">
         <ion-grid class="ion-text-center ion-no-padding brew-information-panel">
@@ -132,7 +137,19 @@
         </ion-grid>
       </div>
     }
-    <ion-grid class="ion-no-padding ion-no-margin-important">
+    @if (isDetail === false && brewComponent?.brewBrewingGraphEl?.decentSession) {
+      <decent-profile-live-panel class="ion-margin-horizontal"
+                                 [profile]="brewComponent.brewBrewingGraphEl.decentSession.profile"
+                                 [state]="brewComponent.brewBrewingGraphEl.decentState"
+                                 [stateChanges]="brewComponent.brewBrewingGraphEl.decentSession.stateChanged"
+                               [colors]="brewComponent.brewBrewingGraphEl.decentColors" [simulated]="brewComponent.brewBrewingGraphEl.decentSession.simulate" [cueLeadSeconds]="brewComponent.brewBrewingGraphEl.decentSession.cueLeadSeconds" [startNote]="brewComponent.brewBrewingGraphEl.decentStartNote()"
+                                 [guide]="brewComponent.brewBrewingGraphEl.decentSession.dialInGuide" [advice]="brewComponent.brewBrewingGraphEl.decentSession.advice" [notes]="brewComponent.brewBrewingGraphEl.decentSession.shotNotes"
+                                 [phases]="brewComponent.brewBrewingGraphEl.decentSession.phaseList" [aims]="brewComponent.brewBrewingGraphEl.decentSession.aims" [machine]="brewComponent.brewBrewingGraphEl.decentSession.machine"
+                                 (skipPhase)="brewComponent.brewBrewingGraphEl.decentSkipPhase()"
+                                 (skipStep)="brewComponent.brewBrewingGraphEl.decentSkipStep()" (highlight)="brewComponent.brewBrewingGraphEl.decentHighlight($event)"></decent-profile-live-panel>
+    }
+    </div>
+    <ion-grid class="ion-no-padding ion-no-margin-important flow-chart">
 
       <ion-row>
         <ion-col [size]="cameraIsVisible?7:12"><div id="brewFlowContainer"></div></ion-col>
@@ -200,7 +217,7 @@
           <ion-icon aria-hidden="true" class="ion-color-accent" name="beanconqueror-full-reset" slot="icon-only"></ion-icon>
         </ion-button>
       }
-      @if(!brewComponent.timer.timer.runTimer && brewComponent.timer.timer.hasStarted && !brewComponent.timer.timer.hasFinished) {
+      @if(!brewComponent.timer.timer.runTimer && brewComponent.timer.timer.hasStarted && !brewComponent.timer.timer.hasFinished && !brewComponent.timer.resumeHidden) {
         <ion-button (click)="resumeTimer()"
                     aria-label="Resume timer"
                     class="big-icon-only" fill="clear" tappable>

@@ -420,6 +420,14 @@ export class BrewAddComponent implements OnInit, OnDestroy {
 
       this.uiLog.log('Brew add - Step 3');
       const addedBrewObj: Brew = await this.uiBrewStorage.add(this.data);
+      // what a Decent shot measured counts once its brew is saved
+      try {
+        await this.brewBrewing?.brewBrewingGraphEl?.decentCommitLearning(
+          addedBrewObj?.config?.uuid,
+        );
+      } catch (ex) {
+        // the brew is saved either way
+      }
 
       this.uiLog.log('Brew add - Step 4');
       await this.manageFlowProfile(addedBrewObj);

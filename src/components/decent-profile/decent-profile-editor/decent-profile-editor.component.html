@@ -1,0 +1,139 @@
+@if (profile) {
+  <ion-list lines="full" class="decent-profile-editor">
+    <ion-list-header>
+      <ion-label>
+        <h2>{{ profile.title || ("DECENT_PROFILE.TITLE" | translate) }}</h2>
+        <p>
+          @if (profile.family) {
+            <ion-badge color="accent">{{ profile.family }}</ion-badge>
+          }
+          <ion-badge color="medium">{{ profileTypeLabel() | translate }}</ion-badge>
+          @if (profile.author) {
+            <span class="author">{{ profile.author }}</span>
+          }
+        </p>
+      </ion-label>
+    </ion-list-header>
+
+    @if (isDFlow() && editable) {
+      <ion-item lines="none">
+        <ion-label class="ion-text-wrap">
+          <h3>{{ "DFLOW_GUIDE.FLAVOUR_TITLE" | translate }}</h3>
+          <p>{{ "DFLOW_GUIDE.FLAVOUR_INTRO" | translate }}</p>
+        </ion-label>
+      </ion-item>
+      <ion-item lines="none" class="flavour-slider">
+        <ion-range [min]="0" [max]="100" [step]="5" [snaps]="false" [value]="flavour"
+                   [attr.aria-label]="'DFLOW_GUIDE.FLAVOUR_TITLE' | translate"
+                   (ionChange)="applyFlavour($any($event.detail.value))">
+          <div slot="start" class="range-label">{{ "DFLOW_GUIDE.SLIDER_CHOCOLATE" | translate }}</div>
+          <div slot="end" class="range-label">{{ "DFLOW_GUIDE.SLIDER_FRUIT" | translate }}</div>
+        </ion-range>
+      </ion-item>
+      <div class="ion-padding-horizontal preset-chips">
+        @for (preset of flavourPresets; track preset.id) {
+          <ion-chip (click)="applyPreset(preset)">{{ preset.label | translate }}</ion-chip>
+        }
+      </div>
+      @if (presetInfo) {
+        <ion-item lines="none" class="preset-info">
+          <ion-note class="ion-text-wrap">{{ presetInfo | translate }}</ion-note>
+        </ion-item>
+      }
+      <ion-item lines="none">
+        <ion-note class="ion-text-wrap">{{ "DFLOW_GUIDE.FLAVOUR_NOTE" | translate }}</ion-note>
+      </ion-item>
+
+      <ion-item lines="none">
+        <ion-label>
+          <h3>{{ "DECENT_PROFILE.DFLOW_SETTINGS" | translate }}</h3>
+        </ion-label>
+      </ion-item>
+      @for (dial of dials; track dial.key) {
+        <ion-item class="dflow-dial" lines="none">
+          <ion-label class="ion-text-wrap">{{ dial.label | translate }}</ion-label>
+          <ion-button slot="end" fill="clear" size="small" (click)="stepDial(dial.key, -1)" [attr.aria-label]="'-'">
+            <ion-icon slot="icon-only" name="remove-outline"></ion-icon>
+          </ion-button>
+          <ion-input slot="end" class="dial-input" type="number" inputmode="decimal"
+                     [attr.aria-label]="dial.label | translate"
+                     [min]="limits[dial.key].min" [max]="limits[dial.key].max" [step]="limits[dial.key].step"
+                     [ngModel]="dflowParams[dial.key]"
+                     (ionChange)="changeDial(dial.key, $event.detail.value)"></ion-input>
+          <ion-button slot="end" fill="clear" size="small" (click)="stepDial(dial.key, 1)" [attr.aria-label]="'+'">
+            <ion-icon slot="icon-only" name="add-outline"></ion-icon>
+          </ion-button>
+        </ion-item>
+        <ion-item class="dial-hint">
+          <ion-note class="ion-text-wrap">{{ dial.hint | translate }}</ion-note>
+        </ion-item>
+      }
+      <ion-item>
+        <ion-label class="ion-text-wrap">{{ "DFLOW_GUIDE.DOSE_FOR_RATIO" | translate }}</ion-label>
+        <ion-input slot="end" class="dial-input" type="number" inputmode="decimal" [attr.aria-label]="'DFLOW_GUIDE.DOSE_FOR_RATIO' | translate"
+                   [ngModel]="dose" (ionChange)="setDose($event.detail.value)"></ion-input>
+        @if (ratio()) {
+          <ion-note slot="end">{{ ratio() }}</ion-note>
+        }
+      </ion-item>
+      <ion-item lines="none">
+        <ion-note class="ion-text-wrap">
+          {{ "DECENT_PROFILE.DFLOW_FILL_EXIT_HINT" | translate: { value: fillExitPressure() } }}
+        </ion-note>
+      </ion-item>
+      <ion-item [button]="true" lines="none" (click)="showTroubleshooting = !showTroubleshooting">
+        <ion-label>{{ "DFLOW_GUIDE.TROUBLESHOOT_TITLE" | translate }}</ion-label>
+        <ion-note slot="end">{{ showTroubleshooting ? "−" : "+" }}</ion-note>
+      </ion-item>
+      @if (showTroubleshooting) {
+        <ion-item lines="none">
+          <ion-label class="ion-text-wrap troubleshooting">
+            <p><b>{{ "DFLOW_GUIDE.SOUR" | translate }}</b> {{ "DFLOW_GUIDE.SOUR_FIX" | translate }}</p>
+            <p><b>{{ "DFLOW_GUIDE.BITTER" | translate }}</b> {{ "DFLOW_GUIDE.BITTER_FIX" | translate }}</p>
+            <p><b>{{ "DFLOW_GUIDE.DRIPS" | translate }}</b> {{ "DFLOW_GUIDE.DRIPS_FIX" | translate }}</p>
+            <p><b>{{ "DFLOW_GUIDE.GRIND" | translate }}</b> {{ "DFLOW_GUIDE.GRIND_FIX" | translate }}</p>
+            <p><b>{{ "DFLOW_GUIDE.LIGHT" | translate }}</b> {{ "DFLOW_GUIDE.LIGHT_FIX" | translate }}</p>
+            <p><b>{{ "DFLOW_GUIDE.WATERY" | translate }}</b> {{ "DFLOW_GUIDE.WATERY_FIX" | translate }}</p>
+            <p><b>{{ "DFLOW_GUIDE.MUDDY" | translate }}</b> {{ "DFLOW_GUIDE.MUDDY_FIX" | translate }}</p>
+            <p class="source">{{ "DFLOW_GUIDE.SOURCES" | translate }}</p>
+          </ion-label>
+        </ion-item>
+      }
+    }
+
+    <ion-item lines="none">
+      <ion-label>
+        <h3>{{ "DECENT_PROFILE.STEPS" | translate }}</h3>
+      </ion-label>
+    </ion-item>
+    @for (step of profile.steps; track $index) {
+      <ion-item [class.disabled-step]="step.seconds <= 0">
+        <ion-label class="ion-text-wrap">
+          <h3>{{ $index + 1 }}. {{ step.name }}</h3>
+          @if (step.seconds > 0) {
+            <p>{{ stepTarget(step) }}</p>
+            @let exits = stepExits(step);
+            <p class="conditions">
+              {{ (isLastStep(step) ? "DECENT_PROFILE.STOP_WHEN" : "DECENT_PROFILE.CONTINUE_WHEN") | translate }}@if (exits.length > 1) { ({{ "DECENT_PROFILE.CONTINUE_WHEN_ANY" | translate }})}:
+            </p>
+            <ul class="exits">
+              @for (e of exits; track $index) {
+                <li>{{ e }}</li>
+              }
+            </ul>
+          } @else {
+            <p>{{ "DECENT_PROFILE.STEP_DISABLED" | translate }}</p>
+          }
+        </ion-label>
+      </ion-item>
+    }
+    <ion-item lines="none">
+      <ion-label class="ion-text-wrap">
+        @if (profile.target_weight > 0) {
+          <p>{{ "DECENT_PROFILE.STOP_AT_WEIGHT" | translate: { value: profile.target_weight } }}</p>
+        }
+        <p>{{ "DECENT_PROFILE.TRACKING_NOTE" | translate }}</p>
+      </ion-label>
+    </ion-item>
+  </ion-list>
+}

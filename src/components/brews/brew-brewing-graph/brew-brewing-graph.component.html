@@ -1,5 +1,16 @@
 @let shallProfileHidden = shallFlowProfileBeHidden();
 
+@if (isDetail && decentSession && decentFollowedName) {
+  <div class="decent-followed ion-padding-horizontal">{{ "DECENT_PROFILE.FOLLOWING_PROFILE" | translate: { name: decentFollowedName } }}</div>
+  @if (decentSession.advice) {
+    <div class="decent-advice ion-margin-horizontal">{{ decentSession.advice }}
+      @if (decentSession.dialInGuide?.taste) {
+        <div class="decent-advice-taste">{{ decentSession.dialInGuide.taste }}</div>
+      }
+    </div>
+  }
+}
+
 @if(isDetail === false && settings.bluetooth_scale_espresso_just_one_cup === true && brewComponent.choosenPreparation.style_type === PREPARATION_STYLE_TYPE.ESPRESSO)
   {
   <ion-grid class="ion-padding-horizontal ion-margin-bottom ion-no-padding brew-information-panel">
@@ -16,13 +27,15 @@
   </ion-grid>
 }
 @if(!baristamode) {
-<ion-item [hidden]="shallProfileHidden" [style.order]="(settings | brewFieldOrderPipe: [settings.brew_order.while.brew_time,
+<ion-item [hidden]="shallProfileHidden || (decentSession && (isDetail === false || decentReplayed))" [style.order]="(settings | brewFieldOrderPipe: [settings.brew_order.while.brew_time,
                       brewComponent.choosenPreparation.brew_order.while.brew_time,
-                      brewComponent.choosenPreparation.use_custom_parameters])" class="ion-padding-bottom-half" lines="none">
+                      brewComponent.choosenPreparation.use_custom_parameters])" class="ion-padding-bottom-half trace-chips" lines="none">
     <div class="ion-text-center" style="width:100%">
       @if( uiSmartScaleConnected || ( uiPreparationDeviceConnected &&  uiPreparationDeviceType === PREPARATION_DEVICE_TYPE_ENUM.METICULOUS) || (isDetail === true && this.traces.weightTrace?.x?.length >0)) {
         <ion-chip (click)="toggleChartLines('weight')" [outline]="!this.traces.weightTrace?.visible" class="trace-chip" [class.trace-active]="this.traces.weightTrace?.visible" [style.--chip-color]="this.traces.weightTrace?.line?.color">{{'BREW_FLOW_WEIGHT' | translate}}</ion-chip>
+        @if (!decentSession) {
         <ion-chip (click)="toggleChartLines('calc_flow')" [outline]="!this.traces.flowPerSecondTrace?.visible" class="trace-chip" [class.trace-active]="this.traces.flowPerSecondTrace?.visible" [style.--chip-color]="this.traces.flowPerSecondTrace?.line?.color">{{'BREW_FLOW_WEIGHT_PER_SECOND' | translate}}</ion-chip>
+        }
         <ion-chip (click)="toggleChartLines('realtime_flow')" [outline]="!this.traces.realtimeFlowTrace?.visible" class="trace-chip" [class.trace-active]="this.traces.realtimeFlowTrace?.visible" [style.--chip-color]="this.traces.realtimeFlowTrace?.line?.color">{{'BREW_FLOW_WEIGHT_REALTIME' | translate}}</ion-chip>
       }
       @if ((uiPressureConnected && brewComponent.choosenPreparation.style_type === PREPARATION_STYLE_TYPE.ESPRESSO) ||
@@ -108,7 +121,7 @@
   </ion-item>
 }
 @if (isDetail ===false) {
-  <ion-item #tileContainer [hidden]="shallProfileHidden" lines="none">
+  <ion-item #tileContainer [hidden]="shallProfileHidden || !!decentSession" lines="none">
     <ion-grid class="ion-text-center ion-no-padding brew-information-panel">
       @if (settings.bluetooth_scale_espresso_just_one_cup === true && brewComponent.choosenPreparation.style_type === PREPARATION_STYLE_TYPE.ESPRESSO) {
         <ion-row>
@@ -188,8 +201,16 @@
   </ion-item>
 }
 <div class="ion-margin-top ion-margin-horizontal" #graphContainer [hidden]="shallProfileHidden">
-  <div style="width:100%;height:100%;" #canvaContainer>
+  <div class="decent-layout" [class.decent-active]="decentSession && isDetail === false">
+  @if (decentSession && isDetail === false && brewComponent?.maximizeFlowGraphIsShown !== true) {
+    <decent-profile-live-panel class="decent-panel" [profile]="decentSession.profile" [state]="decentState"
+                               [stateChanges]="decentSession.stateChanged" [colors]="decentColors"
+                               [simulated]="decentSession.simulate" [cueLeadSeconds]="decentSession.cueLeadSeconds" [startNote]="decentStartNote()"
+                               [guide]="decentSession.dialInGuide" [advice]="decentSession.advice" [notes]="decentSession.shotNotes" [phases]="decentSession.phaseList" [aims]="decentSession.aims" [machine]="decentSession.machine" (skipPhase)="decentSkipPhase()" (skipStep)="decentSkipStep()" (highlight)="decentHighlight($event)"></decent-profile-live-panel>
+  }
+  <div class="decent-chart" style="width:100%;height:100%;" #canvaContainer>
     <div #profileDiv></div>
+  </div>
   </div>
 
 </div>

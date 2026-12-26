@@ -24,7 +24,7 @@
         <ion-radio-group [(ngModel)]="radioSelection">
           <ion-card>
             <ion-radio-group [(ngModel)]="radioSelection">
-              <ag-virtual-scroll #graphOpenScroll [items]="graphOpenView" [height]="'100vh'" [min-row-height]="180">
+              <ag-virtual-scroll #graphOpenScroll [items]="graphOpenView" [height]="'100vh'" [min-row-height]="250">
                 @for (graph of graphOpenScroll.items; track graph.config.uuid) {
                   <brew-graph-reference-card [graph]="graph"></brew-graph-reference-card>
                 }

@@ -1,6 +1,7 @@
 /**
  * Created by lars on 10/18/2017.
  */
+import { IDecentMachineSettings } from '../../classes/decent/decentMachine';
 import { PreparationTool } from '../../classes/preparation/preparationTool';
 import { PREPARATION_STYLE_TYPE } from '../../enums/preparations/preparationStyleTypes';
 import { IConfig } from '../objectConfig/iObjectConfig';
@@ -23,4 +24,5 @@ export interface IPreparation {
   use_custom_parameters: boolean;
   attachments: Array<string>;
   connectedPreparationDevice: IConnectedPreparationDevice;
+  decent_machine?: IDecentMachineSettings;
 }

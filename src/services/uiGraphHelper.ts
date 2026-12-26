@@ -9,6 +9,8 @@ import { GraphAddComponent } from '../app/graph-section/graph/graph-add/graph-ad
 import { GraphDetailComponent } from '../app/graph-section/graph/graph-detail/graph-detail.component';
 import { GraphEditComponent } from '../app/graph-section/graph/graph-edit/graph-edit.component';
 import { Brew } from '../classes/brew/brew';
+import { IDecentProfile } from '../classes/decent/decentProfile';
+import { DecentProfileParser } from '../classes/decent/decentProfileParser';
 import { Graph } from '../classes/graph/graph';
 import { UIAlert } from './uiAlert';
 import { UIFileHelper } from './uiFileHelper';
@@ -38,6 +40,11 @@ export class UIGraphHelper {
   }
 
   public async editGraph(_graph: Graph) {
+    if (_graph?.decent_profile?.builtin_id) {
+      // a profile that comes with Beanconqueror is read-only
+      await this.detailGraph(_graph);
+      return;
+    }
     const editModal = await this.modalController.create({
       component: GraphEditComponent,
       componentProps: { graph: _graph },
@@ -91,6 +98,53 @@ export class UIGraphHelper {
         this.translate.instant('ERROR_ON_FILE_READING') + error,
       );
     }
+  }
+
+  /**
+   * Let the user pick a file that is either a Beanconqueror graph (BrewFlow
+   * JSON / exported graph) or a Decent Espresso profile (de1app v2 JSON,
+   * visualizer.coffee profile/shot JSON, or legacy .tcl).
+   */
+  public async chooseGraphOrDecentProfile(): Promise<
+    { graphData?: any; decentProfile?: IDecentProfile } | undefined
+  > {
+    try {
+      const fileUri = await FilePicker.pickFiles({ limit: 1 });
+      if (!fileUri.files || !fileUri.files[0]?.path) {
+        return undefined;
+      }
+      const text = await this.uiFileHelper.readFileAsText(
+        fileUri.files[0].path,
+      );
+      return UIGraphHelper.interpretGraphFileText(text);
+    } catch (error) {
+      void this.uiAlert.showMessage(
+        this.translate.instant('ERROR_ON_FILE_READING') + error,
+      );
+      return undefined;
+    }
+  }
+
+  public static interpretGraphFileText(_text: string): {
+    graphData?: any;
+    decentProfile?: IDecentProfile;
+  } {
+    let json: any;
+    try {
+      json = JSON.parse(_text);
+    } catch (ex) {
+      json = undefined;
+    }
+    const isBrewFlow = (d: any) =>
+      !!(d && (d.weight || d.pressureFlow || d.temperatureFlow));
+    if (json && (isBrewFlow(json) || isBrewFlow(json.DATA))) {
+      return { graphData: json };
+    }
+    const decentProfile = DecentProfileParser.parseText(_text);
+    if (decentProfile?.steps?.length > 0) {
+      return { decentProfile: decentProfile };
+    }
+    return { graphData: json };
   }
 
   public async saveGraph(_uuid: string, _jsonObj): Promise<string> {

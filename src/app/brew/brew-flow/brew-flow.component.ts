@@ -4,6 +4,7 @@ import {
   Component,
   ElementRef,
   EventEmitter,
+  HostBinding,
   HostListener,
   inject,
   Input,
@@ -54,6 +55,7 @@ import { PressureDevice } from '../../../classes/devices/pressureBluetoothDevice
 import { PreparationDeviceType } from '../../../classes/preparationDevice';
 import { Settings } from '../../../classes/settings/settings';
 import { BrewBrewingComponent } from '../../../components/brews/brew-brewing/brew-brewing.component';
+import { DecentProfileLivePanelComponent } from '../../../components/decent-profile/decent-profile-live-panel/decent-profile-live-panel.component';
 import { BREW_FUNCTION_PIPE_ENUM } from '../../../enums/brews/brewFunctionPipe';
 import { PREPARATION_STYLE_TYPE } from '../../../enums/preparations/preparationStyleTypes';
 import { BrewFunction } from '../../../pipes/brew/brewFunction';
@@ -67,6 +69,7 @@ declare var Plotly;
   templateUrl: './brew-flow.component.html',
   styleUrls: ['./brew-flow.component.scss'],
   imports: [
+    DecentProfileLivePanelComponent,
     TranslatePipe,
     BrewFunction,
     IonHeader,
@@ -102,6 +105,23 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
 
   @ViewChild('brewFlowContent', { read: ElementRef })
   public brewFlowContent: ElementRef;
+
+  /** the Decent profile panel above the chart, when following a profile */
+  @ViewChild(DecentProfileLivePanelComponent, { read: ElementRef })
+  public decentPanel: ElementRef;
+  /**
+   * Following a Decent profile: on a short landscape screen the tiles and
+   * panel go beside the chart (see the scss), so both stay in view.
+   */
+  @HostBinding('class.decent-flow')
+  public get followsDecentProfile(): boolean {
+    return (
+      this.isDetail === false &&
+      !!this.brewComponent?.brewBrewingGraphEl?.decentSession
+    );
+  }
+  /** fits the chart again when the panel grows or shrinks during the shot */
+  private decentPanelObserver: ResizeObserver;
 
   public cameraIsVisible: boolean = false;
   public gaugeVisible: boolean = false;
@@ -255,6 +275,15 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
     });
 
     this.onOrientationChange();
+    if (
+      this.decentPanel?.nativeElement &&
+      typeof ResizeObserver !== 'undefined'
+    ) {
+      this.decentPanelObserver = new ResizeObserver(() =>
+        this.onOrientationChange(),
+      );
+      this.decentPanelObserver.observe(this.decentPanel.nativeElement);
+    }
 
     if (this.isDetail === false) {
       this.brewFlowGraphSubscription = this.brewFlowGraphEvent.subscribe(
@@ -344,6 +373,10 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
   public onOrientationChange() {
     setTimeout(() => {
       try {
+        if (this.decentPanel?.nativeElement) {
+          this.fitChartBelowDecentPanel().catch(() => undefined);
+          return;
+        }
         const flowHeight = this.brewFlowContent.nativeElement.offsetHeight;
         let informationContainerHeight = 0;
         try {
@@ -365,6 +398,33 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
         );
       } catch (ex) {}
     }, 50);
+  }
+
+  /**
+   * With a Decent profile the panel (phase, cue, readings) sits between the
+   * value tiles and the chart, and changes height during the shot: the chart
+   * takes the space left below it, down to the footer.
+   */
+  private async fitChartBelowDecentPanel() {
+    const graphEl = this.brewComponent.brewBrewingGraphEl;
+    const container = document.getElementById('brewFlowContainer');
+    const scrollEl: HTMLElement =
+      await this.brewFlowContent.nativeElement.getScrollElement();
+    // where the chart starts within the scrolled content
+    const top =
+      container.getBoundingClientRect().top -
+      scrollEl.getBoundingClientRect().top +
+      scrollEl.scrollTop;
+    // still readable when the panel takes most of a landscape phone
+    const height = Math.max(240, Math.floor(scrollEl.clientHeight - top));
+    const width = container.offsetWidth;
+    const layout = graphEl.lastChartLayout;
+    if (layout.height === height && layout.width === width) {
+      return;
+    }
+    layout.height = height;
+    layout.width = width;
+    Plotly.relayout(graphEl.profileDiv.nativeElement, layout);
   }
 
   public pressureDeviceConnected() {
@@ -586,6 +646,8 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
   }
 
   public async ngOnDestroy() {
+    this.decentPanelObserver?.disconnect();
+    this.decentPanelObserver = undefined;
     if (this.cameraIsVisible) {
       await CameraPreview.stop();
     }
@@ -665,6 +727,23 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
     this.minTimeMs = range.minTimeMs;
     this.maxTimeMs = range.maxTimeMs;
     this.maxSliderTime = range.maxSliderTime;
+    // following a Decent profile: the slider spans the chart's own time
+    // axis (the profile's lines start at 0 s; the traces' first and last
+    // points do not mark the shot's start and end)
+    const xr = graphEl?.decentSession
+      ? (graphEl.lastChartLayout as any)?.xaxis?.range
+      : undefined;
+    if (Array.isArray(xr) && xr.length === 2) {
+      const toMs = (v: unknown) =>
+        v instanceof Date ? v.getTime() : new Date(v as string).getTime();
+      const a = toMs(xr[0]);
+      const b = toMs(xr[1]);
+      if (Number.isFinite(a) && Number.isFinite(b) && b > a) {
+        this.minTimeMs = a;
+        this.maxTimeMs = b;
+        this.maxSliderTime = (b - a) / 1000;
+      }
+    }
     this.sliderValue = 0;
     this.sliderValueString = '0.0s';
   }
@@ -682,12 +761,34 @@ export class BrewFlowComponent implements OnDestroy, OnInit {
     this.annotationGraphHelper.updateSliderLineAndAnnotations(
       graphEl.profileDiv.nativeElement,
       graphEl.lastChartLayout,
-      graphEl.chartData,
+      this.sliderChartData(graphEl),
       graphEl.traces,
       graphEl.traceReferences,
       this.sliderValue,
       this.minTimeMs,
     );
+  }
+
+  /**
+   * The lines the time slider labels: following a Decent profile, only
+   * what was measured (weight, flow, pressure …) – not the profile's
+   * targets, limits, exits and expectations, which the chart already shows.
+   */
+  private sliderChartData(_graphEl: any): any[] {
+    const data: any[] = _graphEl?.chartData ?? [];
+    const session = _graphEl?.decentSession;
+    if (!session?.traces) {
+      return data;
+    }
+    // its measured lines are labelled (a replayed saved shot draws those in
+    // place of the brew's own); its targets, limits and exits are not
+    const measured = new Set<unknown>([
+      session.traces.livePressure,
+      session.traces.liveFlow,
+      session.traces.liveWeight,
+    ]);
+    const profileLines = new Set<unknown>(Object.values(session.traces));
+    return data.filter((t) => measured.has(t) || !profileLines.has(t));
   }
 
   protected readonly BREW_FUNCTION_PIPE_ENUM = BREW_FUNCTION_PIPE_ENUM;

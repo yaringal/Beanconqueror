@@ -1,0 +1,233 @@
+@if (profile) {
+  <div class="decent-live-panel" [class.finished]="state?.finished">
+    <div class="readouts" [hidden]="!state?.started">
+      <div class="readout pressure" [style.color]="colors.pressure" [hidden]="!shows('pressure')">
+        <span class="value">{{ readout('pressure') }}</span><span class="unit">bar</span>
+        @if (targetFor('pressure')) {
+          @if (capped('pressure')) {
+            <span class="target">{{ "DECENT_PROFILE.LABEL_LIMIT" | translate: { value: targetFor('pressure') } }}</span>
+          } @else {
+            <span class="target aim"><span class="ring"></span>{{ "DECENT_PROFILE.LABEL_TARGET" | translate: { value: targetFor('pressure') } }}</span>
+          }
+        }
+      </div>
+      <div class="readout flow" [style.color]="colors.flow" [hidden]="!shows('flow')">
+        <span class="value">{{ readout('flow') }}</span><span class="unit">g/s</span>
+        @if (targetFor('flow')) {
+          @if (capped('flow')) {
+            <span class="target">{{ "DECENT_PROFILE.LABEL_LIMIT" | translate: { value: targetFor('flow') } }}</span>
+          } @else {
+            <span class="target aim"><span class="ring"></span>{{ "DECENT_PROFILE.LABEL_TARGET" | translate: { value: targetFor('flow') } }}</span>
+          }
+        }
+      </div>
+      <div class="readout weight" [style.color]="colors.weight" [hidden]="!shows('weight')">
+        <span class="value">{{ readout('weight') }}</span><span class="unit">g</span>
+        @if (profile.target_weight > 0) {
+          <span class="target">/ {{ profile.target_weight }}</span>
+        }
+      </div>
+    </div>
+
+    <div class="step">
+      @if (!state?.started) {
+        <div class="head">
+          <span class="name">{{ profile.title }}</span>
+          @if (simulated) {
+            <span class="badge">{{ "DECENT_PROFILE.SIMULATED" | translate }}</span>
+          }
+        </div>
+        @if (guide) {
+          <div class="tips">
+            <div class="tips-head tappable" (click)="toggleTips()" (keyup.enter)="toggleTips()" tabindex="0" role="button">
+              <b>{{ guide.title }}</b><span class="tips-toggle">{{ (tipsOpen ? 'DECENT_PROFILE.TIPS_HIDE' : 'DECENT_PROFILE.TIPS_SHOW') | translate }}</span>
+            </div>
+            @if (tipsOpen) {
+              <div class="tips-purpose">{{ guide.purpose }}</div>
+              <ul>
+                @for (line of guide.lines; track line.label) {
+                  <li><b>{{ line.label }}:</b> {{ line.text }}</li>
+                }
+              </ul>
+              <div class="tips-credit">{{ guide.credit }}</div>
+            }
+          </div>
+        }
+        <ng-container *ngTemplateOutlet="planList"></ng-container>
+        @if (startNote) {
+          <div class="start-note">{{ startNote }}</div>
+        }
+      } @else if (state.finished) {
+        <div class="head">
+          <span class="name">
+            @if (state.finishReason === 'target_weight') {
+              {{ "DECENT_PROFILE.FINISHED_WEIGHT" | translate }}
+            } @else {
+              {{ "DECENT_PROFILE.FINISHED" | translate }}
+            }
+          </span>
+        </div>
+        @if (advice) {
+          <div class="advice">{{ advice }}
+            @for (n of notes ?? []; track n) {
+              <div class="advice-note">{{ n }}</div>
+            }
+            @if (guide?.taste) {
+              <div class="advice-taste">{{ guide.taste }}</div>
+            }
+          </div>
+        }
+      } @else {
+        <div class="head">
+          @if (phases?.length) {
+            <span class="name"><span class="index">{{ currentPhase() + 1 }}/{{ phases.length }}</span> {{ phaseName(currentPhase()) }}</span>
+          } @else {
+            <span class="name"><span class="index">{{ state.stepIndex + 1 }}/{{ state.stepCount }}</span> {{ state.step?.name }}</span>
+          }
+          @if (simulated) {
+            <span class="badge">{{ "DECENT_PROFILE.SIMULATED_SHORT" | translate }}</span>
+          }
+          <button type="button" class="next-button"
+                  (pointerdown)="pressStart()" (pointerup)="pressEnd()" (pointerleave)="pressEnd()" (pointercancel)="pressEnd()"
+                  (click)="nextClicked()" (contextmenu)="$event.preventDefault()"
+                  [attr.aria-label]="'DECENT_PROFILE.SKIP_STEP_HINT' | translate">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 3.5v9l6.5-4.5z M10.5 3.5h2v9h-2z" fill="currentColor"/></svg>
+            <span>{{ "DECENT_PROFILE.NEXT_SHORT" | translate }}</span>
+          </button>
+          @if (showNextHint) {
+            <div class="next-hint" role="status">{{ "DECENT_PROFILE.SKIP_STEP_HINT" | translate }}</div>
+          }
+        </div>
+        @if (phases?.length) {
+          <div class="action tappable" (click)="tap(state.stepIndex, 'action')" (keyup.enter)="tap(state.stepIndex, 'action')" tabindex="0" role="button">
+            @if (dial(currentPhase()) !== undefined) {
+              <ng-container *ngTemplateOutlet="dialTpl; context: { f: dial(currentPhase()) }"></ng-container>
+            }
+            {{ phaseAction(currentPhase()) }}
+          </div>
+          @if (overLimit(); as warn) {
+            <div class="over-limit" role="alert">{{ warn }}</div>
+          }
+          <div class="until tappable" (click)="tap(state.stepIndex, 'exits')" (keyup.enter)="tap(state.stepIndex, 'exits')" tabindex="0" role="button">
+            {{ phaseUntil(currentPhase(), true) }}
+          </div>
+          <ng-container *ngTemplateOutlet="stepsTpl; context: { ph: currentPhase() }"></ng-container>
+          <div class="progress"><div class="bar" [style.width.%]="phaseProgress(currentPhase()) * 100"></div></div>
+          @if (nextPhase(); as n) {
+            <div class="next tappable" [class.cue]="isPhaseCueing()" (click)="tap(phases[n.ph].steps[0], 'all')" (keyup.enter)="tap(phases[n.ph].steps[0], 'all')" tabindex="0" role="button">
+              <div class="next-when">
+                @if (n.eta !== undefined) {
+                  {{ "DECENT_PROFILE.NEXT_IN" | translate: { eta: roundEta(n.eta) } }}
+                } @else {
+                  {{ "DECENT_PROFILE.NEXT_LABEL" | translate }}
+                }
+                · {{ phaseName(n.ph) }}
+              </div>
+              <div class="next-what">{{ phaseAction(n.ph) }}</div>
+            </div>
+          }
+        } @else {
+        <div class="action tappable" (click)="tap(state.stepIndex, 'action')" (keyup.enter)="tap(state.stepIndex, 'action')" tabindex="0" role="button">{{ action(state.step) }}</div>
+        @if (overLimit(); as warn) {
+          <div class="over-limit" role="alert">{{ warn }}</div>
+        }
+        <div class="until tappable" (click)="tap(state.stepIndex, 'exits')" (keyup.enter)="tap(state.stepIndex, 'exits')" tabindex="0" role="button">
+          {{ conditionsLine() }}
+          @if (isWaiting()) {
+            <span class="waiting">· {{ "DECENT_PROFILE.WAITING_FOR_YOU" | translate }}</span>
+          }
+        </div>
+        <div class="progress"><div class="bar" [style.width.%]="progress() * 100"></div></div>
+        @if (state.nextStep) {
+          <div class="next tappable" [class.cue]="isCueing()" (click)="tap(nextStepIndex(), 'all')" (keyup.enter)="tap(nextStepIndex(), 'all')" tabindex="0" role="button">
+            <div class="next-when">
+              @if (state.nextStepEta !== undefined && state.nextStepEta !== null) {
+                {{ "DECENT_PROFILE.NEXT_IN" | translate: { eta: roundEta(state.nextStepEta) } }}
+              } @else {
+                {{ "DECENT_PROFILE.NEXT_LABEL" | translate }}
+              }
+              · {{ state.nextStep.name }}
+            </div>
+            <div class="next-what">{{ action(state.nextStep) }}</div>
+          </div>
+        }
+        }
+      }
+      @if (state?.started && !state.finished) {
+        <div class="foot">
+          <span class="tappable" (click)="tapStop()" (keyup.enter)="tapStop()" tabindex="0" role="button">
+            @if (profile.target_weight > 0 && state.finishByWeight !== false) {
+              {{ "DECENT_PROFILE.STOP_AT" | translate: { weight: profile.target_weight } }}
+            } @else {
+              {{ "DECENT_PROFILE.DONE" | translate }}
+            }
+            @if (state.finishEta !== undefined && state.finishEta !== null) {
+              {{ "DECENT_PROFILE.IN_SECONDS" | translate: { eta: roundEta(state.finishEta) } }}
+            }
+          </span>
+          <button type="button" class="plan-toggle" (click)="togglePlan()">
+            {{ (showPlan ? "DECENT_PROFILE.HIDE_PLAN" : "DECENT_PROFILE.SHOW_PLAN") | translate }}
+          </button>
+        </div>
+        @if (showPlan) {
+          <ng-container *ngTemplateOutlet="planList"></ng-container>
+        }
+      }
+    </div>
+  </div>
+}
+
+<ng-template #dialTpl let-f="f">
+  <svg width="30" height="20" viewBox="0 0 34 22" style="vertical-align:-3px;margin-right:6px" aria-hidden="true">
+    <path d="M4 18 A13 13 0 0 1 30 18" fill="none" stroke="#ccc" stroke-width="3" stroke-linecap="round"/>
+    <path [attr.d]="'M4 18 A13 13 0 0 1 ' + dialPath(f).x + ' ' + dialPath(f).y" fill="none" stroke="#7F97A2" stroke-width="3" stroke-linecap="round"/>
+    <circle [attr.cx]="dialPath(f).x" [attr.cy]="dialPath(f).y" r="3" fill="#7F97A2"/>
+  </svg>
+</ng-template>
+
+<ng-template #stepsTpl let-ph="ph">
+  <div class="de1-steps" [class.tappable]="canExpand(ph)" (click)="toggleExpand(ph, $event)" (keyup.enter)="toggleExpand(ph, $any($event))" tabindex="0" role="button">
+    {{ (phaseSteps(ph).length > 1 ? "DECENT_PROFILE.PHASE_DE1_STEPS" : "DECENT_PROFILE.PHASE_DE1_STEP") | translate }}
+    @for (s of phaseStepNames(ph); track $index; let last = $last) {
+      @if (s.current) { <b>{{ s.name }}</b> } @else { {{ s.name }} }
+      @if (!last) { · }
+    }
+    @if (canExpand(ph)) { <span class="chevron" [class.open]="expanded[ph]" aria-hidden="true">›</span> }
+  </div>
+  @if (expanded[ph]) {
+    <ul class="de1-list">
+      @for (s of phaseSteps(ph); track $index) {
+        <!-- one step: the phase line above already says it, show only the DE1 line -->
+        @if (phaseSteps(ph).length > 1) {
+          <li><b>{{ s.name }}</b> – {{ action(s) }} · {{ until(s) }}<span class="raw">DE1: {{ raw(s) }}</span></li>
+        } @else {
+          <li class="raw-only"><span class="raw">DE1: {{ raw(s) }}</span></li>
+        }
+      }
+    </ul>
+  }
+</ng-template>
+
+<ng-template #planList>
+  @if (phases?.length) {
+  <ol class="plan">
+    @for (p of phasePlan(); track p.ph) {
+      <li [class.current]="p.current">
+        <span class="at">{{ "DECENT_PROFILE.AT" | translate: { seconds: p.startsAt } }}</span>
+        <span class="what"><span class="tappable" (click)="tap(phases[p.ph].steps[0], 'all')" (keyup.enter)="tap(phases[p.ph].steps[0], 'all')" tabindex="0" role="button"><b>{{ phaseName(p.ph) }}</b> {{ phaseAction(p.ph) }} · {{ phaseUntil(p.ph, false) }}</span>
+          <ng-container *ngTemplateOutlet="stepsTpl; context: { ph: p.ph }"></ng-container>
+        </span>
+      </li>
+    }
+  </ol>
+  } @else {
+  <ol class="plan">
+    @for (p of planSteps(); track $index) {
+      <li class="tappable" [class.current]="p.current" (click)="tap(p.index, 'all')" (keyup.enter)="tap(p.index, 'all')" tabindex="0" role="button">
+        <span class="at">{{ "DECENT_PROFILE.AT" | translate: { seconds: p.startsAt } }}</span>
+        <span class="what"><b>{{ p.step.name }}</b> {{ action(p.step) }} · {{ until(p.step) }}</span>
+      </li>
+    }
+  </ol>
+  }
+</ng-template>

@@ -12,7 +12,7 @@
           <ion-card class='long-card brew-layout' [class.best-brew]="brew.best_brew" [class.favourite-brew]="brew.favourite" style='z-index:-1'>
             <ion-card-content class='no-ion-col-vertical-padding ion-padding-top' >
               @if (informationContainerWidth) {
-                <graph-display-card [staticChart]="true" [chartWidth]='informationContainerWidth' [chartHeight]='informationContainerHeight' [flowProfilePath]='brew.flow_profile'></graph-display-card>
+                <graph-display-card [staticChart]="true" [hideCalculatedFlow]="followedDecentProfile()" [chartWidth]='informationContainerWidth' [chartHeight]='informationContainerHeight' [flowProfilePath]='brew.flow_profile'></graph-display-card>
               }
             </ion-card-content>
           </ion-card>
@@ -391,6 +391,13 @@
               <ion-label class='card-headline'>{{ "BREW_DATA_COFFEE_FIRST_DRIP_TIME" | translate }}</ion-label>
               <br />
               <ion-text>{{brew | brewFunctionPipe: BREW_FUNCTION_PIPE_ENUM.FORMATTED_TOTAL_COFFEE_FIRST_DRIP_TIME }}</ion-text>
+            </ion-col>
+          }
+          @if (followedGraphName(); as followedName) {
+            <ion-col size='12'>
+              <ion-label class='card-headline'>{{ "DECENT_PROFILE.FOLLOWED" | translate }}</ion-label>
+              <br />
+              <ion-text>{{ followedName }}</ion-text>
             </ion-col>
           }
           @if (brew?.water !== '' && (settings | brewFieldVisiblePipe: [settings.visible_list_view_parameters.water,

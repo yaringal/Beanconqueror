@@ -46,6 +46,7 @@ import { UIBrewHelper } from '../../../../services/uiBrewHelper';
 import { UIBrewStorage } from '../../../../services/uiBrewStorage';
 import { UIExcel } from '../../../../services/uiExcel';
 import { UIFileHelper } from '../../../../services/uiFileHelper';
+import { UIGraphStorage } from '../../../../services/uiGraphStorage.service';
 import { UIHelper } from '../../../../services/uiHelper';
 import { UILog } from '../../../../services/uiLog';
 import { UIMillStorage } from '../../../../services/uiMillStorage';
@@ -147,6 +148,13 @@ describe('BrewBrewingComponent mill visibility', () => {
         {
           provide: UIMillStorage,
           useValue: jasmine.createSpyObj('UIMillStorage', ['getAllEntries']),
+        },
+        {
+          provide: UIGraphStorage,
+          useValue: jasmine.createSpyObj('UIGraphStorage', [
+            'getAllEntries',
+            'getEntryByUUID',
+          ]),
         },
         {
           provide: UIBeanStorage,
