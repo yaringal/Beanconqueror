@@ -324,6 +324,45 @@ export function normaliseDecentMachine(
  */
 /** The positions a pressure hold starts from: ¼, ½, ¾, fully open. */
 export const DECENT_HOLD_POSITIONS = [0.25, 0.5, 0.75, 1];
+
+/**
+ * A pressure-mode fill (D-Flow's): the DE1 pumps as hard as it can until the
+ * pressure starts to build, then backs off on its own at the step's
+ * pressure. A paddle has no such ceiling – fully open drives on towards the
+ * pump's pressure – so by hand it fills at the position nearest the flow
+ * most Decent profiles fill at (DECENT_PRESSURE_FILL_FLOW ml/s): still
+ * fast, slow enough to ease off in time as the pressure builds.
+ */
+export const DECENT_PRESSURE_FILL_FLOW = 4;
+
+/** A step that fills in pressure mode: pressure pump, on past a pressure. */
+export function decentIsPressureFill(_step: {
+  pump?: string;
+  exit?: { type?: string; condition?: string };
+}): boolean {
+  return (
+    _step?.pump === 'pressure' &&
+    _step.exit?.type === 'pressure' &&
+    _step.exit?.condition === 'over'
+  );
+}
+
+/** Where a pressure-mode fill sets the paddle (1: fully open). */
+export function decentFillPosition(_machine: IDecentMachineSettings): number {
+  if (_machine?.control !== 'manual') return 1;
+  let best = 1;
+  let bestD = Infinity;
+  for (const at of DECENT_HOLD_POSITIONS) {
+    const d = Math.abs(
+      decentPositionFlowAt(_machine, at, 0) - DECENT_PRESSURE_FILL_FLOW,
+    );
+    if (d < bestD) {
+      best = at;
+      bestD = d;
+    }
+  }
+  return best;
+}
 /** Before the first drops, until learned: ¼ (the puck only soaks). */
 export const DECENT_PRE_HOLD_POSITION = 0.25;
 

@@ -1,4 +1,7 @@
 import {
+  decentFillPosition,
+  decentIsPressureFill,
+  decentPositionFlowAt,
   DEFAULT_DECENT_MACHINE,
   IDecentMachineSettings,
 } from './decentMachine';
@@ -406,6 +409,17 @@ export class DecentShotModel {
     this.state.stepPumped = 0;
   }
 
+  /** The paddle position of a pressure-mode fill in progress, if not fully. */
+  private fillAt: number | undefined = undefined;
+
+  /** Most the water can come in at now: the pump, or the fill's position. */
+  private capacityNow(_p: number): number {
+    const full = this.pumpCapacity(_p);
+    return this.fillAt === undefined
+      ? full
+      : Math.min(full, decentPositionFlowAt(this.machine, this.fillAt, _p));
+  }
+
   /** Advance the model by `_dt` seconds with the given step and target. */
   public advance(
     _dt: number,
@@ -441,6 +455,12 @@ export class DecentShotModel {
     }
     this.lastTarget = _target;
     this.lastStepPump = _step.pump;
+    // a pressure-mode fill by hand: the paddle at the fill position, not
+    // fully open (decentFillPosition)
+    const at = decentIsPressureFill(_step)
+      ? decentFillPosition(this.machine)
+      : 1;
+    this.fillAt = at < 1 ? at : undefined;
     let target = _target;
     let pump = _step.pump;
     if (
@@ -492,7 +512,7 @@ export class DecentShotModel {
         );
       }
     }
-    flow = Math.min(Math.max(0, flow), this.pumpCapacity(s.pressure));
+    flow = Math.min(Math.max(0, flow), this.capacityNow(s.pressure));
     this.commandedFlow = flow;
     // the pump gets there with a lag
     // (slowing on a flow step: the paddle closing – learned separately)
@@ -504,7 +524,7 @@ export class DecentShotModel {
           : DecentShotModel.flowLag(this.machine);
     flow = s.pumpFlow + (flow - s.pumpFlow) * (1 - Math.exp(-_h / lag));
     // however it is slowing, a pump can't push past its own curve
-    flow = Math.min(flow, this.pumpCapacity(s.pressure));
+    flow = Math.min(flow, this.capacityNow(s.pressure));
     s.pumpFlow = flow;
     s.pumped += flow * _h;
     s.stepPumped += flow * _h;

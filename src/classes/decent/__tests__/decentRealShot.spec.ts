@@ -16,7 +16,9 @@ describe('a real shot, replayed', () => {
       machine: machine,
     } as any);
     s.replay(SHOT, true);
-    expect(s.tracker.getObservedFillVolume()).toBeGreaterThan(20);
+    // (pulled with the paddle fully open for the fill, before fills by hand
+    // were set to ¾: the model, taking ¾, counts less water in than went)
+    expect(s.tracker.getObservedFillVolume()).toBeGreaterThan(12);
     expect(s.tracker.getObservedFillVolume()).toBeLessThan(32);
     const hold = s.holdOutcome();
     expect(hold?.told).toBe(0.25);

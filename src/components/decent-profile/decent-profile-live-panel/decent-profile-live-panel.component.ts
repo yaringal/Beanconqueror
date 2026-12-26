@@ -18,7 +18,10 @@ import { Observable, Subscription } from 'rxjs';
 import { IDecentDialInGuide } from '../../../classes/decent/decentDialIn';
 import { flashDecentCue } from '../../../classes/decent/decentDing';
 import {
+  decentFillPosition,
   decentHoldPosition,
+  decentIsPressureFill,
+  decentPositionFlowAt,
   describeDecentPosition,
   IDecentMachineSettings,
 } from '../../../classes/decent/decentMachine';
@@ -551,7 +554,15 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
     const ph = this.phases[_ph];
     if (!ph || (ph.kind !== 'fill' && ph.kind !== 'open')) return undefined;
     const steps = ph.steps.map((i) => this.profile.steps[i]);
-    if (steps.some((s) => s.pump === 'pressure')) return Infinity;
+    if (steps.some((s) => s.pump === 'pressure')) {
+      // a pressure-mode fill by hand: the fill position (¾ on most paddles),
+      // not fully open – the paddle has no pressure ceiling
+      if (this.machine && steps.some((s) => decentIsPressureFill(s))) {
+        const at = decentFillPosition(this.machine);
+        if (at < 1) return decentPositionFlowAt(this.machine, at, 0);
+      }
+      return Infinity;
+    }
     return Math.max(...steps.map((s) => s.flow));
   }
   public phaseAction(_ph: number): string {

@@ -1,5 +1,7 @@
 import {
+  decentFillPosition,
   decentHoldPosition,
+  decentIsPressureFill,
   decentMachineFromPreset,
   decentPositionFlowAt,
 } from '../decentMachine';
@@ -187,5 +189,25 @@ describe('which of target and limit the chart shows', () => {
     expect(feed(2, lim - 1, aim)).toBeTrue();
     expect(feed(3.5, lim - 1, aim)).toBeFalse();
     s.destroy();
+  });
+});
+
+describe('a pressure-mode fill by hand', () => {
+  it('opens the paddle to the position nearest 4 ml/s, not fully', () => {
+    const m = {
+      ...decentMachineFromPreset('lelit_bianca'),
+      maxFlow: 6.2,
+      positions: [
+        { at: 0, label: 'closed', flow: 0 },
+        { at: 0.25, label: '¼ open', flow: 2.0 },
+        { at: 0.5, label: '½ open', flow: 2.9 },
+        { at: 0.75, label: '¾ open', flow: 4.2 },
+        { at: 1, label: 'fully open', flow: 6.2 },
+      ],
+    } as any;
+    expect(decentFillPosition(m)).toBe(0.75);
+    expect(decentFillPosition({ ...m, control: 'automatic' })).toBe(1);
+    expect(decentIsPressureFill(DFlow.defaultProfile().steps[0])).toBeTrue();
+    expect(decentIsPressureFill(DFlow.defaultProfile().steps[1])).toBeFalse();
   });
 });

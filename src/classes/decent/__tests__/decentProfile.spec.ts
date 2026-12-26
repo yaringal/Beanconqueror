@@ -577,12 +577,12 @@ describe('DecentProfileTracker', () => {
     const cup = de1.curve[de1.curve.length - 1].weight;
     expect(cup).toBeGreaterThanOrEqual(49.9);
     expect(cup).toBeLessThan(51);
-    // a Bianca pumps slower (6 ml/s) into a smaller headspace: its fill ends
-    // about as soon (a real Bianca opened fully builds 0.5 bar after 4.4 s)
+    // a Bianca fills a pressure-mode fill by hand at about ¾ (no pressure
+    // ceiling on a paddle, so not fully open): a little later than the DE1
     const bianca = DecentProfileTracker.buildPrediction(profile, BIANCA);
-    expect(bianca.events[0].t).toBeGreaterThan(4);
-    expect(bianca.events[0].t).toBeLessThan(7);
-    expect(Math.abs(bianca.events[0].t - de1.events[0].t)).toBeLessThan(1.5);
+    expect(bianca.events[0].t).toBeGreaterThan(5);
+    expect(bianca.events[0].t).toBeLessThan(11);
+    expect(bianca.events[0].t).toBeGreaterThan(de1.events[0].t);
   });
 
   it('keeps the predicted pour start stable while the shot runs', () => {
