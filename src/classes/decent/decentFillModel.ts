@@ -15,9 +15,13 @@ export interface IDecentFillPoint {
   grind: number;
   /** dose in g (NaN when the brew has none) */
   dose: number;
+  /** the brew's bean (uuid; '' when none): grind numbers mean different
+   * pucks for different beans */
+  bean: string;
 }
 
 export interface IDecentFillCell {
+  bean: string;
   grind: number;
   dose: number;
   n: number;
@@ -27,8 +31,11 @@ export interface IDecentFillCell {
 
 export interface IDecentFillPrediction {
   value: number;
-  /** model: from the fit; median: no fit, or outside the shots seen */
-  source: 'model' | 'median';
+  /**
+   * model: the bean's line at this grind; bean: the bean's own median (no
+   * slope yet, or far from its shots); median: no shots of this bean
+   */
+  source: 'model' | 'bean' | 'median';
 }
 
 export interface IDecentFillModel {
@@ -37,30 +44,36 @@ export interface IDecentFillModel {
   /** points dropped as outliers */
   dropped: IDecentFillPoint[];
   median: number;
-  /** ml per grind step (+: coarser setting number takes more) */
+  /** ml per grind step (+: a higher setting number takes more), shared by
+   * the beans */
   perGrind?: number;
-  /** ml per g of dose */
+  /** ml per g of dose, shared by the beans */
   perDose?: number;
-  grindRange?: [number, number];
-  doseRange?: [number, number];
+  /** per bean: its shots' grind range */
+  beans: { bean: string; n: number; grinds: [number, number] }[];
   cells: IDecentFillCell[];
-  predict(_grind: number, _dose: number): IDecentFillPrediction | undefined;
+  predict(
+    _grind: number,
+    _dose: number,
+    _bean?: string,
+  ): IDecentFillPrediction | undefined;
 }
 
 export interface IDecentBrewLike {
   grind_size?: string;
   grind_weight?: number;
+  bean?: string;
 }
 
 /** A grind setting as a number: "8", "8.5", "8,5" (NaN otherwise). */
 export function decentGrindNumber(_g: unknown): number {
   if (_g === undefined || _g === null) return NaN;
-  const s = String(_g).trim().replace(',', '.');
-  if (!/^-?\d+(\.\d+)?$/.test(s)) return NaN;
-  return parseFloat(s);
+  const t = String(_g).trim().replace(',', '.');
+  if (!/^-?\d+(\.\d+)?$/.test(t)) return NaN;
+  return parseFloat(t);
 }
 
-/** Each saved shot's measured fill, with its brew's grind and dose. */
+/** Each saved shot's measured fill, with its brew's grind, dose and bean. */
 export function decentFillPoints(
   _machine: IDecentMachineSettings,
   _brew: (_id: string) => IDecentBrewLike | undefined,
@@ -81,7 +94,13 @@ export function decentFillPoints(
     const grind = decentGrindNumber(b?.grind_size);
     const dose = Number(b?.grind_weight) > 0 ? Number(b.grind_weight) : NaN;
     for (const f of fills) {
-      out.push({ brewId: id, fill: f, grind: grind, dose: dose });
+      out.push({
+        brewId: id,
+        fill: f,
+        grind: grind,
+        dose: dose,
+        bean: b?.bean ?? '',
+      });
     }
   }
   return out;
@@ -106,33 +125,14 @@ export function decentRobustFills(_v: number[]): number[] {
   return v.filter((x) => x >= m * 0.5 && x <= m * 2);
 }
 
-/** Least squares for a small system (Gaussian elimination). */
-function solve(_a: number[][], _b: number[]): number[] | undefined {
-  const n = _b.length;
-  const a = _a.map((r, i) => [...r, _b[i]]);
-  for (let c = 0; c < n; c++) {
-    let p = c;
-    for (let r = c + 1; r < n; r++) {
-      if (Math.abs(a[r][c]) > Math.abs(a[p][c])) p = r;
-    }
-    if (Math.abs(a[p][c]) < 1e-9) return undefined;
-    [a[c], a[p]] = [a[p], a[c]];
-    for (let r = 0; r < n; r++) {
-      if (r === c) continue;
-      const f = a[r][c] / a[c][c];
-      for (let k = c; k <= n; k++) a[r][k] -= f * a[c][k];
-    }
-  }
-  return a.map((r, i) => r[n] / r[i]);
-}
+const mean = (_v: number[]) => _v.reduce((s, x) => s + x, 0) / _v.length;
 
-/** distinct values with at least 2 shots each */
-function levels(_v: number[]): number {
-  const n = new Map<number, number>();
-  for (const x of _v) n.set(x, (n.get(x) ?? 0) + 1);
-  return [...n.values()].filter((c) => c >= 2).length;
-}
-
+/**
+ * Each bean has its own level, the change per grind step (and per g of
+ * dose) is shared: compared within each bean (its shots about its own
+ * mean), so a bean shot at 12–14 and another at 7–9 don't make a slope
+ * between them. A slope needs 3 shots in beans shot at 2 grinds or more.
+ */
 export function decentFillModel(
   _points: IDecentFillPoint[],
 ): IDecentFillModel | undefined {
@@ -143,67 +143,89 @@ export function decentFillModel(
   const dropped = all.filter((p) => !keep.has(p.fill));
   const med = median(pts.map((p) => p.fill));
 
-  // the shots so far, by grind and dose
+  const graded = pts.filter((p) => Number.isFinite(p.grind));
+  const byBean = new Map<string, IDecentFillPoint[]>();
+  for (const p of graded) {
+    byBean.set(p.bean, [...(byBean.get(p.bean) ?? []), p]);
+  }
+
+  // the shots so far, by bean, grind and dose
   const cellMap = new Map<string, IDecentFillPoint[]>();
-  for (const p of pts) {
-    if (!Number.isFinite(p.grind)) continue;
-    const k = p.grind + '|' + (Number.isFinite(p.dose) ? p.dose : '');
+  for (const p of graded) {
+    const k = [p.bean, p.grind, Number.isFinite(p.dose) ? p.dose : ''].join(
+      '|',
+    );
     cellMap.set(k, [...(cellMap.get(k) ?? []), p]);
   }
   const cells: IDecentFillCell[] = [...cellMap.values()]
     .map((c) => ({
+      bean: c[0].bean,
       grind: c[0].grind,
       dose: c[0].dose,
       n: c.length,
       fill: median(c.map((p) => p.fill)),
     }))
-    .sort((a, b) => a.grind - b.grind || a.dose - b.dose);
+    .sort(
+      (a, b) =>
+        a.bean.localeCompare(b.bean) || a.grind - b.grind || a.dose - b.dose,
+    );
+  const beans = [...byBean.entries()].map(([bean, ps]) => ({
+    bean: bean,
+    n: ps.length,
+    grinds: [
+      Math.min(...ps.map((p) => p.grind)),
+      Math.max(...ps.map((p) => p.grind)),
+    ] as [number, number],
+  }));
 
-  // a fit over the factors that vary: a grind needs 2 settings with 2 shots
-  // each; the dose likewise
-  const withGrind = pts.filter((p) => Number.isFinite(p.grind));
-  const useGrind =
-    withGrind.length >= 4 && levels(withGrind.map((p) => p.grind)) >= 2;
-  const fitPts = useGrind ? withGrind : [];
-  const withDose = fitPts.filter((p) => Number.isFinite(p.dose));
-  const useDose =
-    useGrind &&
-    withDose.length >= 6 &&
-    withDose.length === fitPts.length &&
-    levels(withDose.map((p) => p.dose)) >= 2;
-
+  // within-bean deviations: grind, dose, fill about each bean's means
+  const multi = [...byBean.values()].filter(
+    (ps) => new Set(ps.map((p) => p.grind)).size >= 2,
+  );
+  const dev: { g: number; d: number; f: number }[] = [];
+  let doseKnown = true;
+  for (const ps of multi) {
+    const gm = mean(ps.map((p) => p.grind));
+    const fm = mean(ps.map((p) => p.fill));
+    const ds = ps.map((p) => p.dose);
+    if (ds.some((d) => !Number.isFinite(d))) doseKnown = false;
+    const dm = doseKnown ? mean(ds) : 0;
+    for (const p of ps) {
+      dev.push({
+        g: p.grind - gm,
+        d: doseKnown ? p.dose - dm : 0,
+        f: p.fill - fm,
+      });
+    }
+  }
   let perGrind: number | undefined;
   let perDose: number | undefined;
-  let base = med;
-  let g0 = 0;
-  let d0 = 0;
-  let grindRange: [number, number] | undefined;
-  let doseRange: [number, number] | undefined;
-  if (useGrind) {
-    const gs = fitPts.map((p) => p.grind);
-    g0 = gs.reduce((s, x) => s + x, 0) / gs.length;
-    grindRange = [Math.min(...gs), Math.max(...gs)];
-    const ds = fitPts.map((p) => p.dose).filter(Number.isFinite);
-    if (ds.length) doseRange = [Math.min(...ds), Math.max(...ds)];
-    if (useDose) d0 = ds.reduce((s, x) => s + x, 0) / ds.length;
-    const rows = fitPts.map((p) =>
-      useDose ? [1, p.grind - g0, p.dose - d0] : [1, p.grind - g0],
-    );
-    const k = rows[0].length;
-    const ata = Array.from({ length: k }, (_, i) =>
-      Array.from({ length: k }, (_, j) =>
-        rows.reduce((s, r) => s + r[i] * r[j], 0),
-      ),
-    );
-    const atb = Array.from({ length: k }, (_, i) =>
-      rows.reduce((s, r, n) => s + r[i] * fitPts[n].fill, 0),
-    );
-    const x = solve(ata, atb);
-    if (x) {
-      base = x[0];
-      perGrind = x[1];
-      perDose = useDose ? x[2] : undefined;
+  if (dev.length >= 3) {
+    const sgg = dev.reduce((s, x) => s + x.g * x.g, 0);
+    const sgf = dev.reduce((s, x) => s + x.g * x.f, 0);
+    const sdd = dev.reduce((s, x) => s + x.d * x.d, 0);
+    const sgd = dev.reduce((s, x) => s + x.g * x.d, 0);
+    const sdf = dev.reduce((s, x) => s + x.d * x.f, 0);
+    // the dose once it varies within the beans (6 shots or more)
+    const det = sgg * sdd - sgd * sgd;
+    if (doseKnown && dev.length >= 6 && sdd > 0.01 && Math.abs(det) > 1e-9) {
+      perGrind = (sgf * sdd - sdf * sgd) / det;
+      perDose = (sdf * sgg - sgf * sgd) / det;
+    } else if (sgg > 1e-9) {
+      perGrind = sgf / sgg;
     }
+  }
+
+  // each bean's level: its mean fill less the slope at its mean grind/dose
+  const level = new Map<string, { a: number; dm: number }>();
+  for (const [bean, ps] of byBean) {
+    const gm = mean(ps.map((p) => p.grind));
+    const ds = ps.map((p) => p.dose).filter(Number.isFinite);
+    const dm = ds.length ? mean(ds) : NaN;
+    level.set(bean, {
+      a: mean(ps.map((p) => p.fill)) - (perGrind ?? 0) * gm,
+      dm: dm,
+    });
   }
   const lo = Math.min(...pts.map((p) => p.fill));
   const hi = Math.max(...pts.map((p) => p.fill));
@@ -213,26 +235,31 @@ export function decentFillModel(
     median: med,
     perGrind: perGrind,
     perDose: perDose,
-    grindRange: grindRange,
-    doseRange: doseRange,
+    beans: beans,
     cells: cells,
-    predict: (_grind: number, _dose: number) => {
+    predict: (_grind: number, _dose: number, _bean?: string) => {
       if (!Number.isFinite(med)) return undefined;
-      // only near the shots seen: a step past them at most
-      const inGrind =
-        perGrind !== undefined &&
-        Number.isFinite(_grind) &&
-        _grind >= grindRange[0] - 1 &&
-        _grind <= grindRange[1] + 1;
-      if (!inGrind) return { value: med, source: 'median' };
-      let v = base + perGrind * (_grind - g0);
+      const b = beans.find((x) => x.bean === (_bean ?? ''));
+      if (!b) return { value: med, source: 'median' };
+      const own = median(byBean.get(b.bean).map((p) => p.fill));
+      // the bean's line, near its shots (2 steps past them at most)
+      if (
+        perGrind === undefined ||
+        !Number.isFinite(_grind) ||
+        _grind < b.grinds[0] - 2 ||
+        _grind > b.grinds[1] + 2
+      ) {
+        return { value: own, source: 'bean' };
+      }
+      const l = level.get(b.bean);
+      let v = l.a + perGrind * _grind;
       if (
         perDose !== undefined &&
         Number.isFinite(_dose) &&
-        _dose >= doseRange[0] - 2 &&
-        _dose <= doseRange[1] + 2
+        Number.isFinite(l.dm) &&
+        Math.abs(_dose - l.dm) <= 3
       ) {
-        v += perDose * (_dose - d0);
+        v += perDose * (_dose - l.dm);
       }
       // never far outside the fills measured
       v = Math.min(hi * 1.25, Math.max(lo * 0.75, v));

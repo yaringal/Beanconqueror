@@ -5300,8 +5300,13 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
           this.data?.config?.uuid,
         ),
       );
-      const p = model?.predict(decentGrindNumber(this.data?.grind_size), _dose);
-      if (p?.source === 'model') machine.learnedFillVolume = p.value;
+      const p = model?.predict(
+        decentGrindNumber(this.data?.grind_size),
+        _dose,
+        this.data?.bean ?? '',
+      );
+      // the bean's line, or its own shots: better than every bean's average
+      if (p && p.source !== 'median') machine.learnedFillVolume = p.value;
     } catch {
       // the average fill stays
     }

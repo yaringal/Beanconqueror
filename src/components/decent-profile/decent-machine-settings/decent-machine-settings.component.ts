@@ -36,6 +36,7 @@ import {
   IDecentMachineSettings,
   normaliseDecentMachine,
 } from '../../../classes/decent/decentMachine';
+import { UIBeanStorage } from '../../../services/uiBeanStorage';
 import { UIBrewStorage } from '../../../services/uiBrewStorage';
 
 type NumericKey =
@@ -76,6 +77,7 @@ export class DecentMachineSettingsComponent implements OnChanges {
 
   public value: IDecentMachineSettings;
   private readonly uiBrewStorage = inject(UIBrewStorage);
+  private readonly uiBeanStorage = inject(UIBeanStorage);
   private readonly translate = inject(TranslateService);
   public readonly presets = DECENT_MACHINE_USER_PRESETS;
   public readonly fields: { key: NumericKey; label: string; step: number }[] = [
@@ -156,10 +158,21 @@ export class DecentMachineSettingsComponent implements OnChanges {
     const t = (_k: string, _p?: object) =>
       this.translate.instant('DECENT_MACHINE.FILL_GRIND_' + _k, _p);
     const f1 = (_v: number) => (Math.round(_v * 10) / 10).toString();
+    const beanName = (_uuid: string) => {
+      try {
+        return (
+          (_uuid && this.uiBeanStorage.getEntryByUUID(_uuid)?.name) ||
+          t('NO_BEAN')
+        );
+      } catch {
+        return t('NO_BEAN');
+      }
+    };
     const lines: string[] = [];
     for (const c of model.cells) {
       lines.push(
         t(Number.isFinite(c.dose) ? 'CELL' : 'CELL_NO_DOSE', {
+          bean: beanName(c.bean),
           grind: c.grind,
           dose: c.dose,
           fill: f1(c.fill),
@@ -169,28 +182,30 @@ export class DecentMachineSettingsComponent implements OnChanges {
     }
     const gaps: string[] = [];
     if (model.perGrind !== undefined) {
-      const g = model.cells.map((c) => c.grind);
-      const mid = g[Math.floor(g.length / 2)];
-      gaps.unshift(
+      gaps.push(
         t('FIT', {
           per: f1(Math.abs(model.perGrind)),
           dir: t(model.perGrind >= 0 ? 'COARSER' : 'FINER'),
-          grind: mid,
-          fill: f1(model.predict(mid, NaN)?.value ?? model.median),
         }),
       );
       if (model.perDose !== undefined) {
         gaps.push(t('FIT_DOSE', { per: f1(model.perDose) }));
       }
-      gaps.push(
-        t('RANGE', { lo: model.grindRange[0], hi: model.grindRange[1] }),
-      );
     } else {
       gaps.push(t('NO_FIT'));
     }
-    const single = model.cells.filter((c) => c.n < 2).map((c) => c.grind);
-    if (single.length) {
-      gaps.push(t('SINGLE', { grinds: [...new Set(single)].join(', ') }));
+    // per bean: the grinds it has shots at, and what is thin
+    for (const b of model.beans) {
+      const cs = model.cells.filter((c) => c.bean === b.bean);
+      const single = cs.every((c) => c.n < 2);
+      gaps.push(
+        t(single ? 'BEAN_RANGE_SINGLE' : 'BEAN_RANGE', {
+          bean: beanName(b.bean),
+          lo: b.grinds[0],
+          hi: b.grinds[1],
+          n: b.n,
+        }),
+      );
     }
     const doses = new Set(
       model.cells.map((c) => c.dose).filter(Number.isFinite),
