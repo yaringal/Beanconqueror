@@ -26,6 +26,7 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   decentFillModel,
   decentFillPoints,
+  decentRobustFills,
 } from '../../../classes/decent/decentFillModel';
 import { decentLearnedValue } from '../../../classes/decent/decentLearning';
 import {
@@ -171,13 +172,17 @@ export class DecentMachineSettingsComponent implements OnChanges {
     const lines: string[] = [];
     for (const c of model.cells) {
       lines.push(
-        t(Number.isFinite(c.dose) ? 'CELL' : 'CELL_NO_DOSE', {
-          bean: beanName(c.bean),
-          grind: c.grind,
-          dose: c.dose,
-          fill: f1(c.fill),
-          n: c.n,
-        }),
+        t(
+          (Number.isFinite(c.dose) ? 'CELL' : 'CELL_NO_DOSE') +
+            (c.n === 1 ? '_ONE' : ''),
+          {
+            bean: beanName(c.bean),
+            grind: c.grind,
+            dose: c.dose,
+            fill: f1(c.fill),
+            n: c.n,
+          },
+        ),
       );
     }
     const gaps: string[] = [];
@@ -247,7 +252,11 @@ export class DecentMachineSettingsComponent implements OnChanges {
       const n = l[_k]?.length ?? 0;
       if (!n) return;
       // as used, then the range of what was measured
-      const m = (l[_k] ?? []).filter(Number.isFinite);
+      // (fills gone wrong are left out of what is used: and of the range)
+      const m =
+        _k === 'fillVolume'
+          ? decentRobustFills(l[_k] ?? [])
+          : (l[_k] ?? []).filter(Number.isFinite);
       const range =
         m.length > 1
           ? ` (${Math.min(...m).toFixed(1)}–${Math.max(...m).toFixed(1)})`

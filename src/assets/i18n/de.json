@@ -2116,6 +2116,8 @@
         "FILL_GRIND_BEAN_RANGE": "{{bean}}: grind {{lo}}–{{hi}} ({{n}} shots); further than 2 steps out, its average is used",
         "FILL_GRIND_CELL": "{{bean}} · grind {{grind}} · {{dose}} g: {{fill}} ml ({{n}} shots)",
         "FILL_GRIND_CELL_NO_DOSE": "{{bean}} · grind {{grind}}: {{fill}} ml ({{n}} shots)",
+        "FILL_GRIND_CELL_ONE": "{{bean}} · grind {{grind}} · {{dose}} g: {{fill}} ml (1 shot)",
+        "FILL_GRIND_CELL_NO_DOSE_ONE": "{{bean}} · grind {{grind}}: {{fill}} ml (1 shot)",
         "FILL_GRIND_FIT": "{{per}} ml more per grind step {{dir}}, the same for every bean (each bean has its own level) – used to cue the close-down",
         "FILL_GRIND_COARSER": "up (coarser)",
         "FILL_GRIND_FINER": "down (finer)",
