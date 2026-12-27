@@ -64,6 +64,19 @@
     <ion-button slot="end" fill="clear" size="small" (click)="forgetLearnedFill()">{{ "DECENT_MACHINE.FORGET" | translate }}</ion-button>
   </ion-item>
 }
+@if (fillByGrind(); as fg) {
+  <ion-item lines="none">
+    <ion-label class="ion-text-wrap">
+      <h3>{{ "DECENT_MACHINE.FILL_GRIND_TITLE" | translate }}</h3>
+      @for (l of fg.lines; track $index) {
+        <p>{{ l }}</p>
+      }
+      @for (g of fg.gaps; track $index) {
+        <p class="learned-n">{{ g }}</p>
+      }
+    </ion-label>
+  </ion-item>
+}
 @if (learnedList().length) {
   <ion-item lines="none">
     <ion-label class="ion-text-wrap">

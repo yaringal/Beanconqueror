@@ -1,3 +1,4 @@
+import { decentRobustFills } from './decentFillModel';
 import { decentLearnedValue } from './decentLearning';
 
 /**
@@ -541,7 +542,11 @@ export function decentEffectiveMachine(
   // saved brews; an older measurement (kept on the machine) is the base
   if (l.fillVolume?.length) {
     m.learnedFillVolume = clamp(
-      decentLearnedValue(l.fillVolume, m.learnedFillVolume ?? m.fillVolume),
+      // (a measurement gone wrong – a timer started late – left out)
+      decentLearnedValue(
+        decentRobustFills(l.fillVolume.slice(-8)),
+        m.learnedFillVolume ?? m.fillVolume,
+      ),
       0,
       200,
     );

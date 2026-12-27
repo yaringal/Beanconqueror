@@ -71,6 +71,11 @@ import {
   unlockDecentAudio,
 } from '../../../classes/decent/decentDing';
 import {
+  decentFillModel,
+  decentFillPoints,
+  decentGrindNumber,
+} from '../../../classes/decent/decentFillModel';
+import {
   decentAddLearning,
   decentEffectiveMachine,
   normaliseDecentMachine,
@@ -5219,9 +5224,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     this.decentSession = new DecentProfileLiveSession(followed, {
       holdTold: holdTold,
       // learned delay and venting in place of the set ones
-      machine: decentEffectiveMachine(
-        normaliseDecentMachine(preparation?.decent_machine, preparation?.type),
-      ),
+      machine: this.decentMachineForShot(preparation, dose),
       puck: dose > 0 ? { dose: dose } : {},
       // a saved shot is replayed from its readings, never simulated
       simulate: recorded.length > 0 ? false : this.decentShouldSimulate(),
@@ -5277,6 +5280,34 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
   }
 
   /** A saved brew's readings (seconds into the shot), for replay(). */
+  /**
+   * The machine with what was learned, and the water before the pressure
+   * builds predicted for this shot's grind and dose (from the saved shots;
+   * a saved shot leaves itself out).
+   */
+  private decentMachineForShot(_preparation: Preparation, _dose: number) {
+    const base = normaliseDecentMachine(
+      _preparation?.decent_machine,
+      _preparation?.type,
+    );
+    const machine = decentEffectiveMachine(base);
+    if (base.useLearned === false) return machine;
+    try {
+      const model = decentFillModel(
+        decentFillPoints(
+          base,
+          (_id) => this.uiBrewStorage.getEntryByUUID(_id),
+          this.data?.config?.uuid,
+        ),
+      );
+      const p = model?.predict(decentGrindNumber(this.data?.grind_size), _dose);
+      if (p?.source === 'model') machine.learnedFillVolume = p.value;
+    } catch {
+      // the average fill stays
+    }
+    return machine;
+  }
+
   private decentRecordedSamples(): {
     t: number;
     weight?: number;
