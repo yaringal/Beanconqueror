@@ -316,6 +316,20 @@ export class DecentShotModel {
     return this.commandedFlow > this.state.pumpFlow + 0.05;
   }
 
+  /**
+   * Seconds until `_fraction` of the fill is in (the space above the puck),
+   * at the flow going in now (or, before it has started, at the most that
+   * can come in): when the pressure will start to build. 0 once filled.
+   */
+  public fillEta(_fraction = 1): number {
+    const s = this.state;
+    if (this.isFilled()) return 0;
+    const left = this.fillVolume * _fraction - s.volume;
+    if (left <= 0) return 0;
+    const flow = s.pumpFlow > 0.5 ? s.pumpFlow : this.capacityNow(0);
+    return flow > 0 ? left / flow : Infinity;
+  }
+
   public isFilled(): boolean {
     return this.state.filledAt !== undefined;
   }

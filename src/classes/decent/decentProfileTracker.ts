@@ -120,6 +120,20 @@ export interface IDecentTrackerState {
    * the live session): 'pressure' – a flow step at its pressure limit.
    */
   limitInCharge?: 'pressure' | 'flow';
+  /**
+   * By hand (set by the live session): the step whose phase the screen
+   * shows ahead of the step running – its move was cued (the ding is "do
+   * this now", so the screen says the same).
+   */
+  aheadStep?: number;
+  /**
+   * By hand: a fill that waits for a pressure is in its second move – the
+   * puck is (about to be) full, close down and let the pressure reach the
+   * step's exit.
+   */
+  fillClosing?: boolean;
+  /** By hand: seconds until that second move is due (before it is cued) */
+  closeEta?: number;
   /** the puck's resistance as measured this shot (bar per g/s), if it was */
   puckResistance?: number;
 }
@@ -481,6 +495,11 @@ export class DecentProfileTracker {
   }
 
   /** Fill volume measured this shot (pressure sensor), for the machine settings. */
+  /** Seconds until that part of the fill is in (see DecentShotModel). */
+  public fillEta(_fraction = 1): number {
+    return this.model.fillEta(_fraction);
+  }
+
   public getObservedFillVolume(): number | undefined {
     return this.model.observedFillVolume;
   }
@@ -1128,7 +1147,7 @@ export class DecentProfileTracker {
     return p;
   }
 
-  private static targetForStep(
+  public static targetForStep(
     _step: IDecentStep,
     _t: number,
     _stepStart: number,

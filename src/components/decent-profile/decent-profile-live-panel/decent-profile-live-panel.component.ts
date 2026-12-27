@@ -412,7 +412,16 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
   private phaseOf(_step: number): number {
     return (this.phases ?? []).findIndex((p) => p.steps.includes(_step));
   }
+  /**
+   * The phase shown as now: by hand, the next phase as soon as its move is
+   * cued – the ding says "do this now", and so does the screen.
+   */
   public currentPhase(): number {
+    // by hand, once the next phase's move is cued (the ding: do this now)
+    const ahead = this.state?.aheadStep;
+    if (ahead !== undefined && this.phaseOf(ahead) >= 0) {
+      return this.phaseOf(ahead);
+    }
     return this.phaseOf(this.state?.stepIndex ?? -1);
   }
   public phaseSteps(_ph: number): IDecentStep[] {
@@ -518,6 +527,8 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
   public dial(_ph: number): number | undefined {
     const ph = this.phases[_ph];
     if (!ph || !this.machine) return undefined;
+    const close = this.closePosition(_ph);
+    if (close !== undefined) return close;
     const hold = this.holdPosition(_ph);
     if (hold !== undefined) return hold;
     const flow = this.phaseOpenFlow(_ph);
@@ -549,6 +560,61 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
     );
   }
 
+  /**
+   * A fill by hand that waits for a pressure, in its second move: the
+   * position that holds the fill's exit pressure (closing down from the
+   * fill position as the pressure starts to build).
+   */
+  private closing(_ph: number): boolean {
+    return (
+      this.phases[_ph]?.kind === 'fill' &&
+      !!this.state?.fillClosing &&
+      this.phaseOf(this.state.stepIndex) === _ph
+    );
+  }
+  private closePosition(_ph: number): number | undefined {
+    if (!this.closing(_ph) || this.machine?.control !== 'manual') {
+      return undefined;
+    }
+    const p = this.fillExit(_ph);
+    return p === undefined
+      ? undefined
+      : decentHoldPosition(this.machine, p, this.state?.puckResistance);
+  }
+  /** "Close to ¼, hold 2.1 bar": the fill's second move */
+  private closeText(_ph: number, _at: number): string {
+    const pressure = fmtT(this.fillExit(_ph));
+    if (_at >= 1) {
+      return this.tr('DECENT_PROFILE.PHASE_OPEN_HOLD', {
+        control: this.noun(),
+        pressure,
+      });
+    }
+    const position = QUARTERS[_at] ?? String(_at);
+    return this.tr(
+      _at < decentFillPosition(this.machine)
+        ? 'DECENT_PROFILE.PHASE_CLOSE_HOLD'
+        : 'DECENT_PROFILE.PHASE_SET_HOLD',
+      { control: this.noun(), position, pressure },
+    );
+  }
+  /** the fill (by hand, pressure-mode) whose second move is still to come */
+  private closeAhead(): number | undefined {
+    const s = this.state;
+    if (
+      !s?.started ||
+      s.finished ||
+      s.fillClosing ||
+      s.closeEta === undefined ||
+      s.aheadStep !== undefined ||
+      this.machine?.control !== 'manual'
+    ) {
+      return undefined;
+    }
+    const ph = this.phaseOf(s.stepIndex);
+    return this.phases[ph]?.kind === 'fill' ? ph : undefined;
+  }
+
   /** flow the phase asks for before the cup can show it (fill / open) */
   private phaseOpenFlow(_ph: number): number | undefined {
     const ph = this.phases[_ph];
@@ -578,6 +644,8 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
       return cur.say;
     }
     if (ph.kind === 'fill') {
+      const at = this.closePosition(_ph);
+      if (at !== undefined) return this.closeText(_ph, at);
       return this.open(this.phaseOpenFlow(_ph));
     }
     if (ph.kind === 'open') {
@@ -720,6 +788,16 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
         cur && ph.steps.includes(this.state.stepIndex)
           ? cur.seconds
           : steps[0].seconds;
+      // a pressure-mode fill by hand hands over as the pressure starts to
+      // build, not at the profile's exit (the setup for any profile)
+      if (
+        ph.kind === 'fill' &&
+        !this.closing(_ph) &&
+        this.machine?.control === 'manual' &&
+        steps.some((x) => decentIsPressureFill(x))
+      ) {
+        return this.tr('DECENT_PROFILE.PHASE_UNTIL_BUILDS');
+      }
       return (
         (ph.kind === 'fill'
           ? this.tr('DECENT_PROFILE.PHASE_UNTIL_GAUGE', { pressure: fmtT(p) })
@@ -778,18 +856,55 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
     }
     return out;
   }
+  /**
+   * The next move, as the Next card shows it – in the same words the
+   * instruction will use once it is cued: the fill's second move ("Close to
+   * ¼, hold 2.1 bar") while it is still to come, else the next phase.
+   */
+  public nextMove():
+    | { step: number; name: string; action: string; eta?: number }
+    | undefined {
+    const f = this.closeAhead();
+    if (f !== undefined) {
+      const p = this.fillExit(f);
+      if (p !== undefined && this.machine) {
+        const at = decentHoldPosition(
+          this.machine,
+          p,
+          this.state?.puckResistance,
+        );
+        return {
+          step: this.state.stepIndex,
+          name: this.phaseName(f),
+          action: this.closeText(f, at),
+          eta: this.state.closeEta,
+        };
+      }
+    }
+    const n = this.nextPhase();
+    return n
+      ? {
+          step: this.phases[n.ph].steps[0],
+          name: this.phaseName(n.ph),
+          action: this.phaseAction(n.ph),
+          eta: n.eta,
+        }
+      : undefined;
+  }
   public nextPhase(): { ph: number; eta?: number } | undefined {
     const plan = this.state?.plan ?? [];
     if (!plan.length) return undefined;
     const cur = this.currentPhase();
     const now = plan[0].startsAt + (this.state.stepElapsed ?? 0);
     const n = plan.find(
-      (p) => this.phaseOf(p.step) !== cur && this.phaseOf(p.step) >= 0,
+      // after the hand-over the plan still starts at the fill: only later
+      // phases come next
+      (p) => this.phaseOf(p.step) > cur,
     );
     return n ? { ph: this.phaseOf(n.step), eta: n.startsAt - now } : undefined;
   }
   public isPhaseCueing(): boolean {
-    const n = this.nextPhase();
+    const n = this.nextMove();
     return (
       this.cueLeadSeconds > 0 &&
       n?.eta !== undefined &&

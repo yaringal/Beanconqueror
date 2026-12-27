@@ -1,6 +1,11 @@
-import { decentMachineFromPreset } from '../decentMachine';
+import {
+  decentAddLearning,
+  decentEffectiveMachine,
+  decentMachineFromPreset,
+} from '../decentMachine';
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
 import { DFlow } from '../dFlow';
+import { FILL_SHOT } from './biancaFillShot.fixture';
 import { SHOT } from './biancaShot.fixture';
 
 // A real D-Flow shot on a Lelit Bianca (scale + Bookoo pressure), 24 Dec 2026:
@@ -75,6 +80,50 @@ describe('a real shot, replayed', () => {
     );
     expect(most).toBeGreaterThan(30);
     expect(s.axisRanges().weight).toBeGreaterThanOrEqual(most - 0.5);
+    s.destroy();
+  });
+});
+
+describe('the fill by hand, the setup for any profile', () => {
+  it('cues the close-down before the pressure builds, inside the fill step', () => {
+    const m = decentMachineFromPreset('lelit_bianca');
+    decentAddLearning(m, 'b', {
+      delay: [0.8],
+      flowCutLag: [0.5],
+      maxFlow: [6.2],
+      fillVolume: [26],
+    } as any);
+    const machine = decentEffectiveMachine(m);
+    const s = new DecentProfileLiveSession(
+      DFlow.presetProfile('fruit' as any),
+      { machine: machine } as any,
+    );
+    let closedAt: number | undefined;
+    let closingInFill = false;
+    let aheadBeforeClose = false;
+    const orig = (s as any).maybeCue.bind(s);
+    (s as any).maybeCue = (st: any) => {
+      orig(st);
+      // (what the screen shows: the published state, a reading behind)
+      const shown = (s as any).state;
+      if (closedAt === undefined && (s as any).closeCued === 0) {
+        closedAt = (s as any).lastTickT;
+      }
+      if (shown.stepIndex === 0 && shown.fillClosing) closingInFill = true;
+      if (closedAt === undefined && shown.aheadStep !== undefined) {
+        aheadBeforeClose = true;
+      }
+    };
+    s.replay(FILL_SHOT as any, false);
+    // the pressure started to build at ~7.3 s (0.3 bar): the close-down is
+    // cued before it, by about the reaction time and the flow's lag
+    const rise = FILL_SHOT.find((x: any) => (x.pressure ?? 0) > 0.3).t;
+    expect(closedAt).toBeDefined();
+    expect(closedAt).toBeLessThan(rise - 0.3);
+    expect(closedAt).toBeGreaterThan(rise - 4);
+    // the second move is inside the fill: nothing skips ahead before it
+    expect(closingInFill).toBeTrue();
+    expect(aheadBeforeClose).toBeFalse();
     s.destroy();
   });
 });

@@ -15,6 +15,7 @@ import {
 } from './decentLearning';
 import {
   decentHoldPosition,
+  decentIsPressureFill,
   decentQuarter,
   IDecentMachineSettings,
 } from './decentMachine';
@@ -163,6 +164,7 @@ type TraceKey =
 /** Kinds of small line labels. */
 /** Least time (s) the chart keeps a target / limit switch. */
 const GOVERN_HOLD = 3;
+/** The part of the learned fill in when a hand fill is cued to hand over. */
 /** How long (s) the target must be met within the limit to take over again. */
 const GOVERN_FREE = 2;
 /** At the limit this long (s), the target out of reach: a traditional shot. */
@@ -252,6 +254,8 @@ export class DecentProfileLiveSession {
   private lastFinished = false;
   private lastTickT: number = undefined;
   private cuedStep = -1;
+  /** the fill step whose second move (close down) has been cued */
+  private closeCued = -1;
   private firstDropsSeen = false;
   private livePressure: number = undefined;
   /** What the simulated person last aimed at (kept until they stop). */
@@ -663,6 +667,7 @@ export class DecentProfileLiveSession {
     this.adviceRead = false;
     this.lastTickT = 0;
     this.cuedStep = -1;
+    this.closeCued = -1;
     this.firstDropsSeen = false;
     this.firstDropsAt = undefined;
     this.samples = [];
@@ -962,6 +967,7 @@ export class DecentProfileLiveSession {
     this.adviceRead = false;
     this.lastTickT = undefined;
     this.cuedStep = -1;
+    this.closeCued = -1;
     this.firstDropsSeen = false;
     this.firstDropsAt = undefined;
     this.samples = [];
@@ -1478,9 +1484,12 @@ export class DecentProfileLiveSession {
     if (this.tracker.isFinished() || this.options.showLabels === false) {
       return -1;
     }
-    return this.tracker.isStarted()
-      ? this.state.stepIndex
-      : this.profile.steps.findIndex((s) => s.seconds > 0);
+    if (!this.tracker.isStarted()) {
+      return this.profile.steps.findIndex((s) => s.seconds > 0);
+    }
+    // a fill by hand that has handed over: aim for what comes next
+    if (this.state.aheadStep !== undefined) return this.state.aheadStep;
+    return this.state.stepIndex;
   }
   /** Steps of the phase the person should aim for now. */
   private aimSteps(): Set<number> {
@@ -1589,11 +1598,7 @@ export class DecentProfileLiveSession {
             : 'target ' + _value);
     const steps = new Set<number>();
     if (!this.tracker.isFinished() && this.options.showLabels !== false) {
-      steps.add(
-        this.tracker.isStarted()
-          ? this.state.stepIndex
-          : this.profile.steps.findIndex((s) => s.seconds > 0),
-      );
+      steps.add(this.aimStep());
     }
     // the finished shot (also a replayed one): every step that ran, to
     // look back at
@@ -2128,14 +2133,35 @@ export class DecentProfileLiveSession {
     if (this.profile.calibration) {
       return;
     }
+    // a fill that waits for a pressure, by hand, is two moves: open at the
+    // fill position, then – as the pressure starts to build – close down
+    // and let it reach the exit. The second move is cued first; what comes
+    // after the fill waits for it
+    if (this.isClosingFill(_state.stepIndex)) {
+      if (this.closeCued !== _state.stepIndex) {
+        const eta = this.closeEta(_state);
+        const lead =
+          this.dingLeadSeconds + DecentShotModel.flowCutLag(this.machine);
+        if (eta !== undefined && eta <= lead + 0.05) {
+          this.closeCued = _state.stepIndex;
+          this.options.onCue?.({
+            kind: 'upcoming',
+            stepName: _state.step.name,
+            stepIndex: _state.stepIndex,
+            seconds: Math.round(eta),
+          });
+        }
+        return;
+      }
+    }
     const np = this.nextPhaseEta(_state);
     let eta = np?.eta;
     let lead = this.dingLeadSeconds;
     const next = np ? this.phases[np.phase].steps[0] : -1;
-    // a step that ends as the pressure passes a value (the fill): the
-    // pressure can climb faster than the model expects (a finer puck), so
-    // the measured climb decides too; and the move is closing the paddle,
-    // so the flow's lag in dropping is part of the lead
+    // a step that ends as the pressure passes a value: the pressure can
+    // climb faster than the model expects (a finer puck), so the measured
+    // climb decides too; and the move is closing the paddle, so the flow's
+    // lag in dropping is part of the lead
     const exit = _state.step?.exit;
     if (np && exit?.type === 'pressure' && exit.condition === 'over') {
       const live = this.livePressureEta(exit.value);
@@ -2143,11 +2169,15 @@ export class DecentProfileLiveSession {
         eta = Math.min(eta, live);
       }
       // the pressure has started to build: the space above the puck is
-      // full – the moment to close down, whatever the projection says
-      if (this.pressureRising()) {
-        eta = Math.min(eta, 0.01);
+      // full – the moment to close down, whatever the projection says. A
+      // fill by hand has closed down already (its second move): the next
+      // phase comes as the pressure reaches the exit
+      if (!this.isClosingFill(_state.stepIndex)) {
+        if (this.pressureRising()) {
+          eta = Math.min(eta, 0.01);
+        }
+        lead += DecentShotModel.flowCutLag(this.machine);
       }
-      lead += DecentShotModel.flowCutLag(this.machine);
     }
     if (
       np &&
@@ -2157,13 +2187,66 @@ export class DecentProfileLiveSession {
       _state.nextStep
     ) {
       this.cuedStep = next;
-      this.options.onCue?.({
-        kind: 'upcoming',
-        stepName: _state.nextStep.name,
-        stepIndex: _state.plan[1]?.step,
-        seconds: Math.round(eta),
-      });
+      // the ding means "move the paddle": none when the next phase keeps
+      // the paddle where it is (¼ for 2.1 bar, then ¼ for 3 bar) – the
+      // screen still moves on with it
+      if (!this.samePosition(_state.stepIndex, next)) {
+        this.options.onCue?.({
+          kind: 'upcoming',
+          stepName: _state.nextStep.name,
+          stepIndex: _state.plan[1]?.step,
+          seconds: Math.round(eta),
+        });
+      }
     }
+  }
+
+  /**
+   * A fill by hand that waits for a pressure (a pressure-mode fill, D-Flow's
+   * "until 2.1 bar"): it ends in a second move inside the step.
+   */
+  public isClosingFill(_step: number): boolean {
+    if (!this.isManual) return false;
+    const s = this.profile.steps[_step];
+    const ph = this.phases[this.phaseOfStep[_step]];
+    return !!s && ph?.kind === 'fill' && decentIsPressureFill(s) && !s.say;
+  }
+
+  /**
+   * Seconds until the fill's second move is due: the model's puck full
+   * (the learned fill at the fill position's flow; the model pumps from the
+   * step's start, the person opens the paddle their reaction time later),
+   * or now once the pressure has started to build.
+   */
+  private closeEta(_state: IDecentTrackerState): number | undefined {
+    if (this.pressureRising()) return 0.01;
+    const f = this.tracker.fillEta(1);
+    if (!Number.isFinite(f)) return undefined;
+    return Math.max(0.01, f + Math.max(0, this.machine.actuationDelay ?? 0));
+  }
+
+  /**
+   * Where the paddle is set for a step by hand, when that is one position:
+   * a pressure held (decentHoldPosition), or the fill's second move (the
+   * position that holds its exit pressure). Undefined otherwise.
+   */
+  public handPosition(_step: number): number | undefined {
+    const s = this.profile.steps[_step];
+    if (!s || this.machine?.control !== 'manual') return undefined;
+    const r = this.state?.puckResistance;
+    if (this.isClosingFill(_step)) {
+      return decentHoldPosition(this.machine, s.exit.value, r);
+    }
+    if (decentIsHoldStep(this.profile, this.phases, this.aims, _step)) {
+      return decentHoldPosition(this.machine, s.pressure, r);
+    }
+    return undefined;
+  }
+
+  private samePosition(_from: number, _to: number): boolean {
+    const a = this.handPosition(_from);
+    const b = this.handPosition(_to);
+    return a !== undefined && b !== undefined && Math.abs(a - b) < 0.01;
   }
 
   /**
@@ -2450,6 +2533,28 @@ export class DecentProfileLiveSession {
       }
     }
     this.updateGoverned(_state);
+    // by hand: the screen says what the ding says – after the fill's
+    // second move or the next phase's move is cued, that is what to do now
+    if (this.isClosingFill(_state.stepIndex)) {
+      _state =
+        this.closeCued === _state.stepIndex
+          ? { ..._state, fillClosing: true }
+          : { ..._state, closeEta: this.closeEta(_state) };
+    }
+    const ahead = this.aheadStep(_state);
+    if (ahead !== undefined) {
+      // the readouts aim for what comes next (as it starts: its entry is
+      // where the step running leaves off)
+      const target = DecentProfileTracker.targetForStep(
+        this.profile.steps[ahead],
+        _state.target.t,
+        _state.target.t,
+        NaN,
+        NaN,
+      );
+      target.step = ahead;
+      _state = { ..._state, aheadStep: ahead, target: target };
+    }
     if (this.governed !== undefined && this.governed === _state.stepIndex) {
       const pump = this.profile.steps[this.governed].pump;
       _state = {
@@ -2566,6 +2671,24 @@ export class DecentProfileLiveSession {
   private govTrailStep = -1;
 
   private governedAt: number | undefined = undefined;
+
+  /** the cued step, while it is in a later phase than the step running */
+  private aheadStep(_state: IDecentTrackerState): number | undefined {
+    if (
+      !this.isManual ||
+      !_state.started ||
+      _state.finished ||
+      this.cuedStep < 0 ||
+      !this.profile.steps[this.cuedStep]
+    ) {
+      return undefined;
+    }
+    const cur = this.phaseOfStep[_state.stepIndex];
+    const to = this.phaseOfStep[this.cuedStep];
+    return cur !== undefined && to !== undefined && to > cur
+      ? this.cuedStep
+      : undefined;
+  }
 
   /** The step's points with its limit as the line to aim along. */
   private asGoverned(_pts: IDecentTargetPoint[]): IDecentTargetPoint[] {

@@ -976,6 +976,9 @@ describe('DecentProfileLiveSession', () => {
                 const exit = session.state.step?.exit;
                 const fill =
                   exit?.type === 'pressure' && exit.condition === 'over';
+                // a pressure-mode fill by hand hands over earlier: as the
+                // pressure starts to build, before its own exit
+                if (fill && session.state.step?.pump === 'pressure') return;
                 etas.push({
                   eta: session.state.nextStepEta ?? -1,
                   at: session.state.stepElapsed,
@@ -1001,6 +1004,80 @@ describe('DecentProfileLiveSession', () => {
       } finally {
         jasmine.clock().uninstall();
       }
+    }
+  });
+
+  it('by hand: the fill closes down inside its step, the screen moves on at the ding, and only a paddle move dings', () => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(2026, 0, 1, 12, 0, 0));
+    try {
+      const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
+      let now = 0;
+      const cues: { step: number; running: number; moves: boolean }[] = [];
+      let pendingAhead: number | undefined;
+      let checkAhead: number | undefined;
+      let aheadShown = true;
+      const session: DecentProfileLiveSession = new DecentProfileLiveSession(
+        profile,
+        {
+          machine: BIANCA.machine,
+          simulate: true,
+          getElapsedSeconds: () => now,
+          onCue: (_cue) => {
+            if (_cue.kind !== 'upcoming') return;
+            const running = session.state.stepIndex;
+            cues.push({
+              step: _cue.stepIndex,
+              running,
+              moves: true,
+            });
+          },
+        },
+      );
+      const orig = (session as any).maybeCue.bind(session);
+      (session as any).maybeCue = (st: any) => {
+        const before = (session as any).cuedStep;
+        orig(st);
+        const after = (session as any).cuedStep;
+        if (after !== before && after >= 0) pendingAhead = after;
+      };
+      session.start();
+      let closing = false;
+      for (let i = 0; i < 400; i++) {
+        now += 0.1;
+        jasmine.clock().tick(100);
+        const st = session.state;
+        if (st.stepIndex === 0 && st.fillClosing) closing = true;
+        // (the cue comes after this reading was shown: check the next one)
+        if (checkAhead !== undefined) {
+          // the reading after the cue: the screen shows it, unless the
+          // step has already moved there
+          const shows =
+            st.aheadStep === checkAhead ||
+            st.stepIndex >= checkAhead ||
+            st.finished;
+          if (!shows) aheadShown = false;
+          checkAhead = undefined;
+        }
+        if (pendingAhead !== undefined) {
+          checkAhead = pendingAhead;
+          pendingAhead = undefined;
+        }
+      }
+      // the fill's second move: cued and shown inside the fill step
+      expect(closing).toBeTrue();
+      expect(cues[0]?.running).toBe(0);
+      expect(cues[0]?.step).toBe(0);
+      expect(aheadShown).toBeTrue();
+      // each ding moves the paddle: never two for the same position
+      for (const c of cues.slice(1)) {
+        const a = session.handPosition(c.running);
+        const b = session.handPosition(c.step);
+        expect(a !== undefined && b !== undefined && a === b).toBeFalse();
+      }
+      session.destroy();
+    } finally {
+      jasmine.clock().uninstall();
     }
   });
 
