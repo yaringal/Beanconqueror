@@ -189,20 +189,25 @@ export class DecentMachineSettingsComponent implements OnChanges {
             shots: t(c.n === 1 ? 'ONE_SHOT' : 'SHOTS', { n: c.n }),
           }),
         );
+      const avg = f1(
+        b.levels.reduce((x, l) => x + l.fill * l.n, 0) / Math.max(1, b.n),
+      );
       let note: string;
       if (b.levels.length > 1) {
         note = t('BEAN_CURVE', {
           lo: b.grinds[0] - reach,
           hi: b.grinds[1] + reach,
+          avg: avg,
         });
       } else if (model.perGrind !== undefined) {
         note = t('BEAN_ONE_SHARED', {
           grind: b.grinds[0],
+          avg: avg,
           lo: b.grinds[0] - reach,
           hi: b.grinds[0] + reach,
         });
       } else {
-        note = t('BEAN_ONE', { grind: b.grinds[0] });
+        note = t('BEAN_ONE', { grind: b.grinds[0], avg: avg });
       }
       return { name: beanName(b.bean), lines, note };
     });
@@ -211,6 +216,7 @@ export class DecentMachineSettingsComponent implements OnChanges {
       model.perGrind !== undefined
         ? t('SHARED', {
             per: f1(Math.abs(model.perGrind)),
+            max: f1(2 * Math.abs(model.perGrind)),
             dir: t(model.perGrind >= 0 ? 'COARSER' : 'FINER'),
           })
         : t('NO_SHARED'),
