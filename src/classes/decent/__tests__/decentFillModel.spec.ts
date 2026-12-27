@@ -51,34 +51,60 @@ describe('the fill by grind and dose', () => {
     ['g9', 31.6, '9', 15, 'guat'],
   ];
 
-  it('shares the change per grind step between beans, each bean on its own level', () => {
+  it("follows each bean's own averages, straight between its grinds", () => {
     const m = machineWith(DRY_RUN);
     const model = decentFillModel(decentFillPoints(m, (id) => brews[id]));
-    // within each bean: +5.2 (Billy-Bob) and +3.45 (Guatemala) per step
+    // the shared slope, compared within each bean: ~4.3 ml per step
     expect(model.perGrind).toBeGreaterThan(4);
     expect(model.perGrind).toBeLessThan(4.6);
-    expect(model.perDose).toBeUndefined();
-    const g9 = model.predict(9, 15, 'guat');
-    expect(g9.source).toBe('model');
-    expect(Math.abs(g9.value - 31.6)).toBeLessThan(2);
-    const b13 = model.predict(13, 15, 'billy');
-    expect(Math.abs(b13.value - 34.8)).toBeLessThan(2);
-    // pooled across beans the slope would be ~1 ml: not used
-    // a bean without shots: the average; far from a bean's shots: its own
+    // at a grind shot: its average; between: straight between them
+    expect(model.predict(9, 15, 'guat').value).toBeCloseTo(31.6, 5);
+    expect(model.predict(8.5, 15, 'guat').value).toBeCloseTo(30.65, 5);
+    // past the grinds: the end segment's slope carries on (8→9: +1.9)
+    expect(model.predict(10, 15, 'guat').value).toBeCloseTo(33.5, 5);
+    // too far: the bean's average; a bean without shots: everyone's
+    expect(model.predict(12, 15, 'guat').source).toBe('bean');
     expect(model.predict(9, 15, 'new').source).toBe('median');
-    expect(model.predict(3, 15, 'guat').source).toBe('bean');
-    expect(model.beans.length).toBe(2);
     // a saved shot leaves itself out
     expect(decentFillPoints(m, (id) => brews[id], 'g9').length).toBe(5);
   });
 
-  it("uses the bean's own fills until it has 3 shots across 2 grinds", () => {
+  it('carries no backwards slope past the grinds, and at most twice the shared one', () => {
+    const m = machineWith([
+      ...DRY_RUN,
+      // a bean whose two shots run backwards (noise), and one at one grind
+      ['n5', 30, '5', 15, 'noisy'],
+      ['n6', 28, '6', 15, 'noisy'],
+      ['s3', 25, '3', 15, 'single'],
+    ]);
+    const model = decentFillModel(decentFillPoints(m, (id) => brews[id]));
+    // between its shots: as measured
+    expect(model.predict(5.5, 15, 'noisy').value).toBeCloseTo(29, 5);
+    // beyond: flat, never less water for coarser
+    expect(model.predict(7, 15, 'noisy').value).toBeCloseTo(28, 5);
+    // one grind: the shared slope
+    const k = model.perGrind;
+    expect(model.predict(4, 15, 'single').value).toBeCloseTo(25 + k, 5);
+    // repeats show how much fills vary
+    const m2 = machineWith([
+      ['r1', 30, '8', 15, 'rep'],
+      ['r2', 32, '8', 15, 'rep'],
+    ]);
+    const cell = decentFillModel(decentFillPoints(m2, (id) => brews[id]))
+      .cells[0];
+    expect(cell.fill).toBe(31);
+    expect(cell.spread).toBeCloseTo(Math.SQRT2, 5);
+  });
+
+  it('needs 3 shots of a bean across 2 grinds for a shared slope', () => {
     const m = machineWith([
       ['a', 26, '8', 15],
       ['b', 30, '9', 15],
     ]);
     const model = decentFillModel(decentFillPoints(m, (id) => brews[id]));
     expect(model.perGrind).toBeUndefined();
-    expect(model.predict(9, 15, 'g')).toEqual({ value: 28, source: 'bean' });
+    // two grinds, one shot each: straight between them, no shared slope
+    expect(model.predict(8.5, 15, 'g')).toEqual({ value: 28, source: 'model' });
+    expect(model.predict(9.5, 15, 'g').value).toBe(32);
   });
 });

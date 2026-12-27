@@ -24,6 +24,7 @@ import {
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 
 import {
+  DECENT_FILL_REACH,
   decentFillModel,
   decentFillPoints,
   decentRobustFills,
@@ -144,7 +145,13 @@ export class DecentMachineSettingsComponent implements OnChanges {
    * The water before the pressure builds, by grind and dose: the saved
    * shots, the prediction from them, and where shots are missing.
    */
-  public fillByGrind(): { lines: string[]; gaps: string[] } | undefined {
+  public fillByGrind():
+    | {
+        how: string;
+        beans: { name: string; lines: string[]; note: string }[];
+        notes: string[];
+      }
+    | undefined {
     let model: ReturnType<typeof decentFillModel>;
     try {
       model = decentFillModel(
@@ -169,65 +176,66 @@ export class DecentMachineSettingsComponent implements OnChanges {
         return t('NO_BEAN');
       }
     };
-    const lines: string[] = [];
-    for (const c of model.cells) {
-      lines.push(
-        t(
-          (Number.isFinite(c.dose) ? 'CELL' : 'CELL_NO_DOSE') +
-            (c.n === 1 ? '_ONE' : ''),
-          {
-            bean: beanName(c.bean),
+    const reach = DECENT_FILL_REACH;
+    const beans = model.beans.map((b) => {
+      const lines = model.cells
+        .filter((c) => c.bean === b.bean)
+        .map((c) =>
+          t('CELL', {
             grind: c.grind,
-            dose: c.dose,
+            dose: Number.isFinite(c.dose) ? ' · ' + c.dose + ' g' : '',
             fill: f1(c.fill),
-            n: c.n,
-          },
-        ),
-      );
-    }
-    const gaps: string[] = [];
-    if (model.perGrind !== undefined) {
-      gaps.push(
-        t('FIT', {
-          per: f1(Math.abs(model.perGrind)),
-          dir: t(model.perGrind >= 0 ? 'COARSER' : 'FINER'),
-        }),
-      );
-      if (model.perDose !== undefined) {
-        gaps.push(t('FIT_DOSE', { per: f1(model.perDose) }));
+            spread: c.spread !== undefined ? ' ±' + f1(c.spread) : '',
+            shots: t(c.n === 1 ? 'ONE_SHOT' : 'SHOTS', { n: c.n }),
+          }),
+        );
+      let note: string;
+      if (b.levels.length > 1) {
+        note = t('BEAN_CURVE', {
+          lo: b.grinds[0] - reach,
+          hi: b.grinds[1] + reach,
+        });
+      } else if (model.perGrind !== undefined) {
+        note = t('BEAN_ONE_SHARED', {
+          grind: b.grinds[0],
+          lo: b.grinds[0] - reach,
+          hi: b.grinds[0] + reach,
+        });
+      } else {
+        note = t('BEAN_ONE', { grind: b.grinds[0] });
       }
-    } else {
-      gaps.push(t('NO_FIT'));
+      return { name: beanName(b.bean), lines, note };
+    });
+    const notes: string[] = [];
+    notes.push(
+      model.perGrind !== undefined
+        ? t('SHARED', {
+            per: f1(Math.abs(model.perGrind)),
+            dir: t(model.perGrind >= 0 ? 'COARSER' : 'FINER'),
+          })
+        : t('NO_SHARED'),
+    );
+    if (model.perDose !== undefined) {
+      notes.push(t('FIT_DOSE', { per: f1(model.perDose) }));
     }
-    // per bean: the grinds it has shots at, and what is thin
-    for (const b of model.beans) {
-      const cs = model.cells.filter((c) => c.bean === b.bean);
-      const single = cs.every((c) => c.n < 2);
-      gaps.push(
-        t(single ? 'BEAN_RANGE_SINGLE' : 'BEAN_RANGE', {
-          bean: beanName(b.bean),
-          lo: b.grinds[0],
-          hi: b.grinds[1],
-          n: b.n,
-        }),
-      );
-    }
+    notes.push(t('NEW_BEAN', { fill: f1(model.median) }));
+    if (!model.cells.some((c) => c.n >= 2)) notes.push(t('REPEAT'));
     const doses = new Set(
       model.cells.map((c) => c.dose).filter(Number.isFinite),
     );
     if (doses.size === 1) {
-      gaps.push(t('ONE_DOSE', { dose: [...doses][0] }));
+      notes.push(t('ONE_DOSE', { dose: [...doses][0] }));
     }
     const noGrind = model.n - model.cells.reduce((s, c) => s + c.n, 0);
-    if (noGrind > 0) gaps.push(t('NO_GRIND', { n: noGrind }));
+    if (noGrind > 0) notes.push(t('NO_GRIND', { n: noGrind }));
     if (model.dropped.length) {
-      gaps.push(
+      notes.push(
         t('DROPPED', {
           values: model.dropped.map((p) => f1(p.fill)).join(', '),
         }),
       );
     }
-    return { lines, gaps };
+    return { how: t('HOW', { reach: reach }), beans, notes };
   }
 
   /** What was measured on this machine, as used (decentEffectiveMachine). */
