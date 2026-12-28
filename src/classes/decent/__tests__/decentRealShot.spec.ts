@@ -1,3 +1,4 @@
+import { decentDialInAdvice } from '../decentDialIn';
 import {
   decentAddLearning,
   decentEffectiveMachine,
@@ -7,6 +8,7 @@ import { DecentProfileLiveSession } from '../decentProfileLiveSession';
 import { DFlow } from '../dFlow';
 import { FILL_SHOT } from './biancaFillShot.fixture';
 import { SHOT } from './biancaShot.fixture';
+import { GENTLE_13, SPIKE_13 } from './biancaSpike.fixture';
 
 // A real D-Flow shot on a Lelit Bianca (scale + Bookoo pressure), 24 Dec 2026:
 // paddle ¼ for the 3 bar pre-infusion, about 6.6 bar in the pour.
@@ -168,5 +170,45 @@ describe("a shot's record", () => {
     // it survives being saved as JSON (the readings file)
     expect(JSON.parse(JSON.stringify(r)).events.length).toBe(r.events.length);
     s.destroy();
+  });
+});
+
+describe('the grind advice after a pressure spike', () => {
+  const advise = (_shot: any[]) => {
+    const m = decentMachineFromPreset('lelit_bianca');
+    decentAddLearning(m, 'b', {
+      delay: [0.9],
+      flowCutLag: [0.5],
+      maxFlow: [6.2],
+      fillVolume: [30.4],
+    } as any);
+    const s = new DecentProfileLiveSession(
+      DFlow.presetProfile('fruit' as any),
+      {
+        machine: decentEffectiveMachine(m),
+        getElapsedSeconds: () => _shot[_shot.length - 1].t,
+      } as any,
+    );
+    s.replay(_shot as any, false);
+    // (the shot's samples as the session recorded them, read as finished)
+    const samples = (s as any).samples;
+    const a = decentDialInAdvice(s.profile, samples, {
+      byWeight: true,
+      endAt: samples[samples.length - 1].t,
+      manual: true,
+    });
+    s.destroy();
+    return a;
+  };
+  it('says the spike compacted the puck, instead of grind coarser', () => {
+    const a = advise(SPIKE_13);
+    expect(a).toContain('compacted the puck');
+    expect(a).toContain('keep the grind');
+    expect(a).not.toMatch(/grind coarser/i);
+  });
+  it('leaves a shot without a spike alone (a slow creep to ~5 bar is not one)', () => {
+    const a = advise(GENTLE_13);
+    expect(a).toMatch(/grind coarser/i);
+    expect(a).not.toContain('compacted');
   });
 });

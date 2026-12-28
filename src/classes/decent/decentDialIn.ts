@@ -395,6 +395,26 @@ function adviceFor(
   _end: IDecentShotEnd,
 ): string {
   const s = new ShotFacts(_profile, _samples, _end.endAt, _end.manual);
+  const advice = profileAdvice(id, _profile, s, _end);
+  // a spike before the pour compacts the puck: the pour runs tighter than
+  // the grind gives, so "grind coarser" would be wrong (shots after it, with
+  // no spike, would run too open)
+  const spike = s.spikeBeforePour();
+  if (spike && /grind coarser/i.test(advice)) {
+    return (
+      `The pressure spiked to ${f1(spike.peak)} bar before the pour (the profile asks for ${f1(spike.target)}), which compacted the puck – this pour was tighter than your grind alone would give, so keep the grind` +
+      (s.manual ? ' and close the paddle at the ding next time.' : '.')
+    );
+  }
+  return advice;
+}
+
+function profileAdvice(
+  id: DecentDialInId,
+  _profile: IDecentProfile,
+  s: ShotFacts,
+  _end: IDecentShotEnd,
+): string {
   switch (id) {
     case 'dflow':
       return DFlow.style(_profile)
@@ -473,6 +493,37 @@ class ShotFacts {
     return pts.length
       ? pts.reduce((a, x) => a + (x.flow ?? 0), 0) / pts.length
       : undefined;
+  }
+  /**
+   * A pressure spike before the pour: the highest pressure up to 3 s after
+   * the first drops, more than 2.5 bar over what the profile asks for
+   * before them (D-Flow: 3 bar infusion – a spike past 5.5 bar). A slow
+   * creep to 4–5 bar in the infusion is not one; 6–8 bar spikes measurably
+   * compacted the puck (Billy-Bob, 28 Dec: 30–40% tighter pour).
+   */
+  public spikeBeforePour(): { peak: number; target: number } | undefined {
+    if (!this.hasP || !this.hasW) return undefined;
+    const drops = this.samples.find((x) => (x.weight ?? 0) >= 0.5);
+    if (!drops) return undefined;
+    const before = (this.profile.steps || []).slice(0, drops.step + 1);
+    const asked = Math.max(
+      0,
+      ...before.map((st) =>
+        st.pump === 'pressure'
+          ? (st.pressure ?? 0)
+          : st.limiter?.value > 0
+            ? st.limiter.value
+            : 0,
+      ),
+    );
+    if (!(asked > 0)) return undefined;
+    const peak = Math.max(
+      0,
+      ...this.samples
+        .filter((x) => x.t <= drops.t + 3)
+        .map((x) => x.pressure ?? 0),
+    );
+    return peak > asked + 2.5 ? { peak, target: asked } : undefined;
   }
   public reached(_step: number): boolean {
     return this.samples.some((x) => x.step >= _step);
