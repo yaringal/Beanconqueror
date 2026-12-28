@@ -10,6 +10,10 @@ import type { WorkBook, WorkSheet } from 'xlsx';
 import { Bean } from '../classes/bean/bean';
 import { Brew } from '../classes/brew/brew';
 import { BrewFlow, IBrewWaterFlow } from '../classes/brew/brewFlow';
+import type {
+  IDecentShotEvent,
+  IDecentShotRecord,
+} from '../classes/decent/decentProfileLiveSession';
 import { sleep } from '../classes/devices';
 import { GreenBean } from '../classes/green-bean/green-bean';
 import { Settings } from '../classes/settings/settings';
@@ -337,7 +341,82 @@ export class UIExcel {
       XLSX.utils.book_append_sheet(wb, wsFinalWeight, 'Brew by weight');
     }
 
+    // a shot by hand that followed a Decent profile: what it was told
+    if (_flow.decentRecord) {
+      try {
+        XLSX.utils.book_append_sheet(
+          wb,
+          XLSX.utils.aoa_to_sheet(this.decentRecordRows(_flow.decentRecord)),
+          'Decent record',
+        );
+      } catch (ex) {
+        this.uiLog.log('Excel export - Decent record: ' + ex?.message);
+      }
+    }
+
     return wb;
+  }
+
+  /**
+   * The Decent record as rows: the shot (app, profile, simulated), the
+   * machine values in use, the timeline of instructions and dings, and the
+   * profile as followed (JSON, to replay it exactly).
+   */
+  private decentRecordRows(_r: IDecentShotRecord): Array<Array<any>> {
+    const rows: Array<Array<any>> = [];
+    rows.push(['Shot']);
+    rows.push(['App version', _r.app ?? '']);
+    rows.push(['Recorded at', _r.recordedAt]);
+    rows.push(['Profile', _r.profileName ?? _r.profile?.title ?? '']);
+    rows.push(['Simulated', _r.simulated ? 'yes' : 'no']);
+    rows.push(['Record format', _r.version]);
+    rows.push([]);
+    rows.push(['Machine values in use']);
+    for (const [k, v] of Object.entries(_r.machine ?? {})) {
+      rows.push([k, typeof v === 'object' ? JSON.stringify(v) : v]);
+    }
+    rows.push([]);
+    rows.push(['Timeline']);
+    const cols: Array<keyof IDecentShotEvent> = [
+      't',
+      'e',
+      'step',
+      'name',
+      'closing',
+      'position',
+      'pressure',
+      'flow',
+      'pressureLimit',
+      'flowLimit',
+      'eta',
+      'reason',
+    ];
+    rows.push([
+      'Time (s)',
+      'Event',
+      'Step',
+      'Step name',
+      'Closing down',
+      'Paddle position',
+      'Pressure (bar)',
+      'Flow (g/s)',
+      'Pressure limit',
+      'Flow limit',
+      'ETA (s)',
+      'Reason',
+    ]);
+    for (const e of _r.events ?? []) {
+      rows.push(
+        cols.map((c) => {
+          const v = e[c];
+          return typeof v === 'boolean' ? (v ? 'yes' : '') : (v ?? '');
+        }),
+      );
+    }
+    rows.push([]);
+    // (a cell holds 32767 characters at most)
+    rows.push(['Profile (JSON)', JSON.stringify(_r.profile).slice(0, 32000)]);
+    return rows;
   }
 
   private exportGrinders(_wb: WorkBook) {

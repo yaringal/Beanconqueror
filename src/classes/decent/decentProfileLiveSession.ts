@@ -14,6 +14,7 @@ import {
   IDecentStopLearning,
 } from './decentLearning';
 import {
+  decentFillPosition,
   decentHoldPosition,
   decentIsPressureFill,
   decentQuarter,
@@ -199,6 +200,55 @@ const HIGHLIGHT_MS = 1800;
  *     dashed), the exits of the current and next step (dotted) and the stop
  *     weight (dashed across the chart).
  */
+/**
+ * What a shot by hand was told, kept with its readings (BrewFlow.decentRecord)
+ * so it can be replayed exactly later: the profile as followed, the machine
+ * values in use, and a timeline of what the screen said and when it dinged.
+ */
+export interface IDecentShotRecord {
+  /** format version */
+  version: 1;
+  /** the app's version (with its build commit) */
+  app?: string;
+  /** when the record was made (ISO) */
+  recordedAt: string;
+  simulated: boolean;
+  profileName?: string;
+  /** the profile as followed */
+  profile: IDecentProfile;
+  /** the machine values in use (learned ones applied), without the history */
+  machine: Partial<IDecentMachineSettings> & {
+    learnedFillVolume?: number;
+    fillPosition?: number;
+  };
+  /** what happened, by shot time (s) */
+  events: IDecentShotEvent[];
+}
+
+export interface IDecentShotEvent {
+  t: number;
+  /**
+   * start / finish; step – the profile moved to a step; screen – the
+   * instruction changed (the step it is for, the fill's close-down, the
+   * paddle position, the target); ding – a cue sounded; quiet – the next
+   * phase was cued without a ding (the paddle stays)
+   */
+  e: 'start' | 'step' | 'screen' | 'ding' | 'quiet' | 'finish';
+  step?: number;
+  name?: string;
+  /** the fill's second move (close down) */
+  closing?: boolean;
+  /** paddle position told (0 … 1), when one */
+  position?: number;
+  pressure?: number;
+  flow?: number;
+  pressureLimit?: number;
+  flowLimit?: number;
+  /** the cue's predicted seconds to the change */
+  eta?: number;
+  reason?: string;
+}
+
 export class DecentProfileLiveSession {
   public readonly tracker: DecentProfileTracker;
   public state: IDecentTrackerState;
@@ -226,6 +276,10 @@ export class DecentProfileLiveSession {
   }
 
   private readonly options: IDecentLiveSessionOptions;
+  /** the shot's timeline (IDecentShotRecord) */
+  private events: IDecentShotEvent[] = [];
+  private lastScreen = '';
+  private lastEventStep = -1;
   private interval: ReturnType<typeof setInterval> = undefined;
   private latest: IDecentSample = {};
   private lastTraceRefresh = -1;
@@ -670,6 +724,9 @@ export class DecentProfileLiveSession {
     this.closeCued = -1;
     this.firstDropsSeen = false;
     this.firstDropsAt = undefined;
+    this.events = [];
+    this.lastScreen = '';
+    this.lastEventStep = -1;
     this.samples = [];
     this.rawPressure = [];
     this.weightSeen = 0;
@@ -970,6 +1027,9 @@ export class DecentProfileLiveSession {
     this.closeCued = -1;
     this.firstDropsSeen = false;
     this.firstDropsAt = undefined;
+    this.events = [];
+    this.lastScreen = '';
+    this.lastEventStep = -1;
     this.samples = [];
     this.weightSeen = 0;
     this.rawPressure = [];
@@ -2144,6 +2204,12 @@ export class DecentProfileLiveSession {
           this.dingLeadSeconds + DecentShotModel.flowCutLag(this.machine);
         if (eta !== undefined && eta <= lead + 0.05) {
           this.closeCued = _state.stepIndex;
+          this.logEvent({
+            e: 'ding',
+            step: _state.stepIndex,
+            closing: true,
+            eta: eta,
+          });
           this.options.onCue?.({
             kind: 'upcoming',
             stepName: _state.step.name,
@@ -2190,7 +2256,9 @@ export class DecentProfileLiveSession {
       // the ding means "move the paddle": none when the next phase keeps
       // the paddle where it is (¼ for 2.1 bar, then ¼ for 3 bar) – the
       // screen still moves on with it
-      if (!this.samePosition(_state.stepIndex, next)) {
+      const moves = !this.samePosition(_state.stepIndex, next);
+      this.logEvent({ e: moves ? 'ding' : 'quiet', step: next, eta: eta });
+      if (moves) {
         this.options.onCue?.({
           kind: 'upcoming',
           stepName: _state.nextStep.name,
@@ -2563,7 +2631,88 @@ export class DecentProfileLiveSession {
       };
     }
     this.state = _state;
+    this.noteTimeline(_state);
     this.stateChanged.next(_state);
+  }
+
+  private logEvent(_e: Omit<IDecentShotEvent, 't'>) {
+    if (this.events.length > 2000) return;
+    const t = Math.round((this.lastTickT ?? 0) * 100) / 100;
+    if (Number.isFinite(_e.eta))
+      _e = { ..._e, eta: Math.round(_e.eta * 100) / 100 };
+    this.events.push({ t, ..._e });
+  }
+
+  /** the shot's timeline: start, steps, what the screen says, finish */
+  private noteTimeline(_state: IDecentTrackerState) {
+    if (!_state.started) return;
+    if (!this.events.length) this.logEvent({ e: 'start' });
+    if (_state.stepIndex !== this.lastEventStep && !_state.finished) {
+      this.lastEventStep = _state.stepIndex;
+      this.logEvent({
+        e: 'step',
+        step: _state.stepIndex,
+        name: _state.step?.name,
+      });
+    }
+    if (_state.finished) {
+      if (this.events[this.events.length - 1]?.e !== 'finish') {
+        this.logEvent({ e: 'finish', reason: _state.finishReason });
+      }
+      return;
+    }
+    if (!this.isManual) return;
+    // what the screen tells: the step it is for, the close-down, the
+    // paddle position, the target
+    const shown = _state.aheadStep ?? _state.stepIndex;
+    const closing = !!_state.fillClosing && shown === _state.stepIndex;
+    // (a fill by hand: its position until the close-down, then the hold's)
+    const position =
+      this.isClosingFill(shown) && !closing
+        ? decentFillPosition(this.machine)
+        : this.handPosition(shown);
+    const tg = _state.target ?? ({} as IDecentTargetPoint);
+    const r = (_v: number) =>
+      Number.isFinite(_v) ? Math.round(_v * 100) / 100 : undefined;
+    const ev: Omit<IDecentShotEvent, 't'> = {
+      e: 'screen',
+      step: shown,
+      name: this.profile.steps[shown]?.name,
+      closing: closing || undefined,
+      position: position,
+      pressure: r(tg.pressure),
+      flow: r(tg.flow),
+      pressureLimit: r(tg.pressureLimit),
+      flowLimit: r(tg.flowLimit),
+    };
+    const key = JSON.stringify({ ...ev, pressure: undefined, flow: undefined });
+    if (key !== this.lastScreen) {
+      this.lastScreen = key;
+      this.logEvent(ev);
+    }
+  }
+
+  /**
+   * The shot's record (IDecentShotRecord): kept with its readings so it can
+   * be replayed exactly – the profile, the machine values, the timeline.
+   */
+  public record(_app?: string): IDecentShotRecord {
+    const m = { ...(this.machine as any) };
+    delete m.learned;
+    delete m.learnedBy;
+    if (this.machine?.control === 'manual') {
+      m.fillPosition = decentFillPosition(this.machine);
+    }
+    return {
+      version: 1,
+      app: _app,
+      recordedAt: new Date().toISOString(),
+      simulated: !!this.simulate,
+      profileName: this.profile.title,
+      profile: JSON.parse(JSON.stringify(this.profile)),
+      machine: m,
+      events: [...this.events],
+    };
   }
 
   /**

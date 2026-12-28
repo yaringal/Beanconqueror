@@ -39,6 +39,7 @@ import {
   waterOutline,
 } from 'ionicons/icons';
 
+import { App } from '@capacitor/app';
 import { CapacitorHttp } from '@capacitor/core';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import moment from 'moment/moment';
@@ -5221,6 +5222,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
         ? normaliseDecentMachine(preparation?.decent_machine, preparation?.type)
             .learnedBy?.[this.data?.config?.uuid]?.preHoldTold?.[0]
         : undefined;
+    void this.decentLookUpAppVersion();
     this.decentSession = new DecentProfileLiveSession(followed, {
       holdTold: holdTold,
       // learned delay and venting in place of the set ones
@@ -5899,6 +5901,17 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** The app's version, for a shot's record (looked up once). */
+  private decentAppVersion: string = undefined;
+  private async decentLookUpAppVersion() {
+    if (this.decentAppVersion !== undefined) return;
+    try {
+      this.decentAppVersion = (await App.getInfo()).version;
+    } catch {
+      this.decentAppVersion = '';
+    }
+  }
+
   /** Shot time (s) at which a started Decent shot was paused. */
   private decentPausedAtSeconds: number | undefined = undefined;
 
@@ -5912,6 +5925,18 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
         : undefined;
     const learned = this.decentSession.pause();
     this.decentState = this.decentSession.state;
+    // what this shot was told, kept with its readings (saved and exported)
+    if (this.isDetail === false && this.decentSession.isStarted()) {
+      try {
+        const record = this.decentSession.record(this.decentAppVersion);
+        if (this.decentFollowedName) {
+          record.profileName = this.decentFollowedName;
+        }
+        this.flow_profile_raw.decentRecord = record;
+      } catch {
+        // the readings are kept without it
+      }
+    }
     this.decentFillBeverageQuantity();
     // The fill volume belongs to the machine: kept with the other learned
     // values when the brew is saved (decentCommitLearning)

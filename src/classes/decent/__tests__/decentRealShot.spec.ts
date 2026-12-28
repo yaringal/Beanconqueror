@@ -127,3 +127,46 @@ describe('the fill by hand, the setup for any profile', () => {
     s.destroy();
   });
 });
+
+describe("a shot's record", () => {
+  it('keeps the profile, the machine values and what the screen said, by time', () => {
+    const m = decentMachineFromPreset('lelit_bianca');
+    decentAddLearning(m, 'b', {
+      delay: [0.8],
+      flowCutLag: [0.5],
+      maxFlow: [6.2],
+      fillVolume: [28],
+    } as any);
+    const machine = decentEffectiveMachine(m);
+    const s = new DecentProfileLiveSession(
+      DFlow.presetProfile('fruit' as any),
+      { machine: machine } as any,
+    );
+    s.replay(FILL_SHOT as any, false);
+    const r = s.record('8.8.2-decent-test');
+    expect(r.version).toBe(1);
+    expect(r.app).toBe('8.8.2-decent-test');
+    expect(r.profile.steps.length).toBe(s.profile.steps.length);
+    expect((r.machine as any).learned).toBeUndefined();
+    expect((r.machine as any).learnedBy).toBeUndefined();
+    expect(r.machine.fillPosition).toBeGreaterThan(0);
+    const kinds = r.events.map((e) => e.e);
+    expect(kinds[0]).toBe('start');
+    // the fill at its position, then the close-down (dinged), in order
+    const fill = r.events.find((e) => e.e === 'screen' && e.step === 0);
+    expect(fill.position).toBe(r.machine.fillPosition);
+    expect(fill.closing).toBeUndefined();
+    const close = r.events.find((e) => e.e === 'screen' && e.closing);
+    expect(close.t).toBeGreaterThan(fill.t);
+    const ding = r.events.find((e) => e.e === 'ding' && e.closing);
+    expect(ding).toBeDefined();
+    expect(kinds).toContain('step');
+    // times only go forward
+    for (let i = 1; i < r.events.length; i++) {
+      expect(r.events[i].t).toBeGreaterThanOrEqual(r.events[i - 1].t);
+    }
+    // it survives being saved as JSON (the readings file)
+    expect(JSON.parse(JSON.stringify(r)).events.length).toBe(r.events.length);
+    s.destroy();
+  });
+});
