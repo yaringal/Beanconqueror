@@ -1,7 +1,6 @@
 import {
   decentAddLearning,
   decentEffectiveMachine,
-  decentHoldPosition,
   decentMachineFromPreset,
 } from '../decentMachine';
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
@@ -126,42 +125,5 @@ describe('the fill by hand, the setup for any profile', () => {
     expect(closingInFill).toBeTrue();
     expect(aheadBeforeClose).toBeFalse();
     s.destroy();
-  });
-});
-
-describe("the puck's resistance at the start", () => {
-  it('is measured directly as the drops start, and gives the hold position before the shot measures its own', () => {
-    const m = decentMachineFromPreset('lelit_bianca');
-    decentAddLearning(m, 'b', {
-      delay: [0.8],
-      flowCutLag: [0.5],
-      maxFlow: [6.2],
-      fillVolume: [28],
-    } as any);
-    const machine = decentEffectiveMachine(m);
-    const s = new DecentProfileLiveSession(
-      DFlow.presetProfile('fruit' as any),
-      {
-        machine: machine,
-        getElapsedSeconds: () => FILL_SHOT[FILL_SHOT.length - 1].t,
-      } as any,
-    );
-    s.replay(FILL_SHOT as any, false);
-    // 27 Dec 09:31, grind 8 after a 6 bar fill spike: ~3.8 bar per g/s
-    const r = s.earlyResistance();
-    expect(r).toBeGreaterThan(3);
-    expect(r).toBeLessThan(5);
-    s.destroy();
-    // a fine puck: ¼ holds 3 bar; a very open one needs the paddle open
-    expect(
-      decentHoldPosition({ ...machine, learnedEarlyResistance: r }, 3),
-    ).toBe(0.25);
-    expect(
-      decentHoldPosition({ ...machine, learnedEarlyResistance: 0.4 }, 3),
-    ).toBe(1);
-    // the shot's own, once measured, comes first
-    expect(
-      decentHoldPosition({ ...machine, learnedEarlyResistance: 0.4 }, 3, r),
-    ).toBe(0.25);
   });
 });

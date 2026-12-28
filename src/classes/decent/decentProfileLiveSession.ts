@@ -1057,54 +1057,6 @@ export class DecentProfileLiveSession {
   }
 
   /**
-   * The puck's resistance at the start of a real shot (not simulated or
-   * replayed; a profile's, not a calibration's) – what holds the infusion's
-   * pressure, so the next shot of this bean and grind is told the right
-   * paddle position before its own is measured.
-   */
-  public learnEarlyResistance(): number | undefined {
-    if (
-      this.replayT !== undefined ||
-      this.simulate ||
-      this.profile.calibration ||
-      !this.isManual
-    ) {
-      return undefined;
-    }
-    return this.earlyResistance();
-  }
-
-  /**
-   * The puck's resistance as the drops start: the pressure over the flow
-   * into the cup, measured directly (bar per g/s), from 1 s after the first
-   * drops (the cup lags the puck) for 2 s – the median. (The model's own
-   * estimate starts from its prior and settles later.)
-   */
-  public earlyResistance(): number | undefined {
-    if (!this.firstDropsSeen || this.firstDropsAt === undefined) {
-      return undefined;
-    }
-    const from = this.firstDropsAt + 1;
-    const to = from + 2;
-    const raw = this.rawPressure;
-    const r: number[] = [];
-    for (const x of this.samples) {
-      if (x.t < from || x.t > to || !(x.flow >= 0.5)) continue;
-      // the pressure reading nearest in time (within 0.3 s)
-      let best: { t: number; pressure: number } | undefined;
-      for (const p of raw) {
-        if (Math.abs(p.t - x.t) > 0.3) continue;
-        if (!best || Math.abs(p.t - x.t) < Math.abs(best.t - x.t)) best = p;
-      }
-      if (best && best.pressure >= 0.5) r.push(best.pressure / x.flow);
-    }
-    if (r.length < 3) return undefined;
-    r.sort((a, b) => a - b);
-    const m = r[Math.floor(r.length / 2)];
-    return m > 0 && m < 50 ? Math.round(m * 100) / 100 : undefined;
-  }
-
-  /**
    * A real shot (not replayed): the pre-infusion hold's position that would
    * have been right, for next time (decentHoldPosition) – and what was
    * given and how it went, for the history in the settings.

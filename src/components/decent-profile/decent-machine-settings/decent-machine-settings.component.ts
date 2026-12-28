@@ -142,14 +142,11 @@ export class DecentMachineSettingsComponent implements OnChanges {
   }
 
   /**
-   * By grind and dose, per bean: the water before the pressure builds
-   * ('fill'), or the puck's resistance at the start ('res') – the saved
+   * The water before the pressure builds, by grind and dose: the saved
    * shots, the prediction from them, and where shots are missing.
    */
-  public readonly byGrindKinds: ('fill' | 'res')[] = ['fill', 'res'];
-  public byGrind(_kind: 'fill' | 'res'):
+  public fillByGrind():
     | {
-        title: string;
         how: string;
         beans: { name: string; lines: string[]; note: string }[];
         notes: string[];
@@ -157,41 +154,18 @@ export class DecentMachineSettingsComponent implements OnChanges {
     | undefined {
     let model: ReturnType<typeof decentFillModel>;
     try {
-      model =
-        _kind === 'res'
-          ? decentFillModel(
-              decentFillPoints(
-                this.value,
-                (_id) => this.uiBrewStorage.getEntryByUUID(_id),
-                undefined,
-                'earlyResistance',
-              ),
-              { direction: -1, robust: false },
-            )
-          : decentFillModel(
-              decentFillPoints(this.value, (_id) =>
-                this.uiBrewStorage.getEntryByUUID(_id),
-              ),
-            );
+      model = decentFillModel(
+        decentFillPoints(this.value, (_id) =>
+          this.uiBrewStorage.getEntryByUUID(_id),
+        ),
+      );
     } catch {
       return undefined;
     }
     if (!model) return undefined;
-    // the resistance has its own wording where it differs
-    const own = ['TITLE', 'HOW', 'SHARED', 'NO_SHARED', 'NEW_BEAN'];
-    const res = _kind === 'res';
-    const unit = res ? 'bar per g/s' : 'ml';
     const t = (_k: string, _p?: object) =>
-      this.translate.instant(
-        'DECENT_MACHINE.' +
-          (res && own.includes(_k) ? 'RES_GRIND_' : 'FILL_GRIND_') +
-          _k,
-        { unit: unit, ..._p },
-      );
-    const f1 = (_v: number) =>
-      res
-        ? (Math.round(_v * 100) / 100).toString()
-        : (Math.round(_v * 10) / 10).toString();
+      this.translate.instant('DECENT_MACHINE.FILL_GRIND_' + _k, _p);
+    const f1 = (_v: number) => (Math.round(_v * 10) / 10).toString();
     const beanName = (_uuid: string) => {
       try {
         return (
@@ -243,12 +217,7 @@ export class DecentMachineSettingsComponent implements OnChanges {
         ? t('SHARED', {
             per: f1(Math.abs(model.perGrind)),
             max: f1(2 * Math.abs(model.perGrind)),
-            dir: res
-              ? this.translate.instant(
-                  'DECENT_MACHINE.RES_GRIND_' +
-                    (model.perGrind <= 0 ? 'LESS' : 'MORE'),
-                )
-              : t(model.perGrind >= 0 ? 'COARSER' : 'FINER'),
+            dir: t(model.perGrind >= 0 ? 'COARSER' : 'FINER'),
           })
         : t('NO_SHARED'),
     );
@@ -272,7 +241,7 @@ export class DecentMachineSettingsComponent implements OnChanges {
         }),
       );
     }
-    return { title: t('TITLE'), how: t('HOW', { reach: reach }), beans, notes };
+    return { how: t('HOW', { reach: reach }), beans, notes };
   }
 
   /** What was measured on this machine, as used (decentEffectiveMachine). */
