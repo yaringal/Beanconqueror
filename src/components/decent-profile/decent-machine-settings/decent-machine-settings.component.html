@@ -69,15 +69,24 @@
     <ion-label class="ion-text-wrap">
       <h3>{{ "DECENT_MACHINE.FILL_GRIND_TITLE" | translate }}</h3>
       <p class="learned-n">{{ fg.how }}</p>
-      @for (b of fg.beans; track $index) {
+    </ion-label>
+  </ion-item>
+  @for (b of fg.beans; track b.uuid) {
+    <ion-item lines="none">
+      <ion-label class="ion-text-wrap">
         <p class="fill-bean">{{ b.name }}</p>
         @for (l of b.lines; track $index) {
           <p>{{ l }}</p>
         }
         <p class="learned-n">{{ b.note }}</p>
-      }
+      </ion-label>
+      <ion-button slot="end" fill="clear" size="small" (click)="forgetBean(b.uuid)">{{ "DECENT_MACHINE.FORGET" | translate }}</ion-button>
+    </ion-item>
+  }
+  <ion-item lines="none">
+    <ion-label class="ion-text-wrap">
       @for (n of fg.notes; track $index) {
-        <p class="learned-n fill-note">{{ n }}</p>
+        <p class="learned-n">{{ n }}</p>
       }
     </ion-label>
   </ion-item>

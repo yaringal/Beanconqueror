@@ -33,6 +33,7 @@ import { decentLearnedValue } from '../../../classes/decent/decentLearning';
 import {
   DECENT_MACHINE_USER_PRESETS,
   decentEffectiveMachine,
+  decentForgetBean,
   DecentLearnedKey,
   decentMachineFromPreset,
   IDecentMachineSettings,
@@ -148,7 +149,7 @@ export class DecentMachineSettingsComponent implements OnChanges {
   public fillByGrind():
     | {
         how: string;
-        beans: { name: string; lines: string[]; note: string }[];
+        beans: { uuid: string; name: string; lines: string[]; note: string }[];
         notes: string[];
       }
     | undefined {
@@ -209,7 +210,7 @@ export class DecentMachineSettingsComponent implements OnChanges {
       } else {
         note = t('BEAN_ONE', { grind: b.grinds[0], avg: avg });
       }
-      return { name: beanName(b.bean), lines, note };
+      return { uuid: b.bean, name: beanName(b.bean), lines, note };
     });
     const notes: string[] = [];
     notes.push(
@@ -417,6 +418,19 @@ export class DecentMachineSettingsComponent implements OnChanges {
   public setUseLearned(_on: boolean) {
     this.value = { ...this.value, useLearned: _on };
     this.emit();
+  }
+
+  /** forget what a bean's shots taught about the bean (its fills) */
+  public forgetBean(_bean: string) {
+    const next = JSON.parse(JSON.stringify(this.value));
+    if (
+      decentForgetBean(next, _bean, (_id) =>
+        this.uiBrewStorage.getEntryByUUID(_id),
+      )
+    ) {
+      this.value = next;
+      this.emit();
+    }
   }
 
   public forgetLearnedFill() {

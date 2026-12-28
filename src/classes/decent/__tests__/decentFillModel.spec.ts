@@ -6,6 +6,7 @@ import {
 } from '../decentFillModel';
 import {
   decentEffectiveMachine,
+  decentForgetBean,
   decentMachineFromPreset,
 } from '../decentMachine';
 
@@ -106,5 +107,26 @@ describe('the fill by grind and dose', () => {
     // two grinds, one shot each: straight between them, no shared slope
     expect(model.predict(8.5, 15, 'g')).toEqual({ value: 28, source: 'model' });
     expect(model.predict(9.5, 15, 'g').value).toBe(32);
+  });
+
+  it("forgets a bean's fills, keeping what its shots taught about the machine", () => {
+    const m = decentMachineFromPreset('lelit_bianca');
+    m.learnedBy = {
+      a: { fillVolume: [26], delay: [0.8] },
+      b: { fillVolume: [34.8] },
+      c: { fillVolume: [30], delay: [0.9] },
+    } as any;
+    m.learned = { fillVolume: [26, 34.8, 30], delay: [0.8, 0.9] } as any;
+    const br: any = {
+      a: { bean: 'billy' },
+      b: { bean: 'billy' },
+      c: { bean: 'g' },
+    };
+    expect(decentForgetBean(m, 'billy', (id) => br[id])).toBe(2);
+    expect((m.learned as any).fillVolume).toEqual([30]);
+    expect((m.learned as any).delay).toEqual([0.8, 0.9]);
+    expect(m.learnedBy.a).toEqual({ delay: [0.8] } as any);
+    expect(m.learnedBy.b).toBeUndefined();
+    expect(m.learnedBy.c).toBeDefined();
   });
 });

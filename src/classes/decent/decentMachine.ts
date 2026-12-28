@@ -609,11 +609,17 @@ export function decentAddLearning(
 export function decentForgetBrew(
   _machine: IDecentMachineSettings,
   _brewId: string,
+  /** only these measurements (the rest of the brew's stay) */
+  _keys?: DecentLearnedKey[],
 ): boolean {
   const mine = _machine?.learnedBy?.[_brewId];
   if (!mine) return false;
   const learned = { ...(_machine.learned ?? {}) };
-  for (const k of Object.keys(mine) as DecentLearnedKey[]) {
+  const keys = (Object.keys(mine) as DecentLearnedKey[]).filter(
+    (k) => !_keys || _keys.includes(k),
+  );
+  if (!keys.length) return false;
+  for (const k of keys) {
     const list = [...(learned[k] ?? [])];
     for (const v of mine[k] ?? []) {
       // the most recent equal value (it may already have dropped out)
@@ -625,7 +631,35 @@ export function decentForgetBrew(
   }
   _machine.learned = learned;
   const by = { ..._machine.learnedBy };
-  delete by[_brewId];
+  const rest = { ...mine };
+  for (const k of keys) delete rest[k];
+  if (Object.keys(rest).length) by[_brewId] = rest;
+  else delete by[_brewId];
   _machine.learnedBy = by;
   return true;
+}
+
+/**
+ * Forget what a bean's shots taught that belongs to the bean (the water
+ * before the pressure builds), keeping what belongs to the machine and the
+ * person (reaction time, paddle flows …). A bag that is finished, or that
+ * behaves differently next time. Returns how many shots it touched.
+ */
+export function decentForgetBean(
+  _machine: IDecentMachineSettings,
+  _bean: string,
+  _brew: (_id: string) => { bean?: string } | undefined,
+): number {
+  let n = 0;
+  for (const id of Object.keys(_machine?.learnedBy ?? {})) {
+    let b: { bean?: string } | undefined;
+    try {
+      b = _brew(id);
+    } catch {
+      b = undefined;
+    }
+    if ((b?.bean ?? '') !== _bean) continue;
+    if (decentForgetBrew(_machine, id, ['fillVolume'])) n++;
+  }
+  return n;
 }
