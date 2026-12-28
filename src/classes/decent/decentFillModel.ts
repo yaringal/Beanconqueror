@@ -92,17 +92,22 @@ export function decentGrindNumber(_g: unknown): number {
   return parseFloat(t);
 }
 
-/** Each saved shot's measured fill, with its brew's grind, dose and bean. */
+/**
+ * Each saved shot's measured fill (or another value learned per shot – the
+ * puck's resistance at the start: `_key`), with its brew's grind, dose and
+ * bean. (The value is in `fill`, whatever it measures.)
+ */
 export function decentFillPoints(
   _machine: IDecentMachineSettings,
   _brew: (_id: string) => IDecentBrewLike | undefined,
   _exclude?: string,
+  _key: 'fillVolume' | 'earlyResistance' = 'fillVolume',
 ): IDecentFillPoint[] {
   const out: IDecentFillPoint[] = [];
   const by = _machine?.learnedBy ?? {};
   for (const id of Object.keys(by)) {
     if (id === _exclude) continue;
-    const fills = (by[id]?.fillVolume ?? []).filter(Number.isFinite);
+    const fills = ((by[id] as any)?.[_key] ?? []).filter(Number.isFinite);
     if (!fills.length) continue;
     let b: IDecentBrewLike | undefined;
     try {
@@ -161,10 +166,21 @@ export const DECENT_FILL_REACH = 2;
  */
 export function decentFillModel(
   _points: IDecentFillPoint[],
+  /**
+   * direction: +1 – coarser never less (the fill); −1 – coarser never more
+   * (the puck's resistance). robust: leave out values far from the rest
+   * (a fill gone wrong; a resistance differs that much between grinds)
+   */
+  _opts: { direction?: 1 | -1; robust?: boolean } = {},
 ): IDecentFillModel | undefined {
+  const dir = _opts.direction ?? 1;
   const all = (_points ?? []).filter((p) => Number.isFinite(p.fill));
   if (!all.length) return undefined;
-  const keep = new Set(decentRobustFills(all.map((p) => p.fill)));
+  const keep = new Set(
+    _opts.robust === false
+      ? all.map((p) => p.fill)
+      : decentRobustFills(all.map((p) => p.fill)),
+  );
   const pts = all.filter((p) => keep.has(p.fill));
   const dropped = all.filter((p) => !keep.has(p.fill));
   const med = median(pts.map((p) => p.fill));
@@ -285,9 +301,11 @@ export function decentFillModel(
       const carry = (_seg: number | undefined) => {
         let k = _seg ?? perGrind;
         if (k === undefined) return undefined;
-        k = Math.max(0, k);
-        if (perGrind !== undefined && perGrind > 0)
-          k = Math.min(k, 2 * perGrind);
+        // (along the direction: never the wrong way)
+        k = dir * Math.max(0, dir * k);
+        if (perGrind !== undefined && dir * perGrind > 0) {
+          k = dir * Math.min(dir * k, 2 * dir * perGrind);
+        }
         return k;
       };
       const seg = (_a: IDecentFillLevel, _b: IDecentFillLevel) =>

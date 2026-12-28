@@ -107,4 +107,26 @@ describe('the fill by grind and dose', () => {
     expect(model.predict(8.5, 15, 'g')).toEqual({ value: 28, source: 'model' });
     expect(model.predict(9.5, 15, 'g').value).toBe(32);
   });
+
+  it('the resistance: coarser never more, values kept as they are', () => {
+    const m = decentMachineFromPreset('lelit_bianca');
+    m.learnedBy = {
+      a: { earlyResistance: [3.8] },
+      b: { earlyResistance: [1.5] },
+      c: { earlyResistance: [1.6] },
+    } as any;
+    const br: any = {
+      a: { grind_size: '8', grind_weight: 15, bean: 'g' },
+      b: { grind_size: '8', grind_weight: 15, bean: 'g' },
+      c: { grind_size: '9', grind_weight: 15, bean: 'g' },
+    };
+    const model = decentFillModel(
+      decentFillPoints(m, (id) => br[id], undefined, 'earlyResistance'),
+      { direction: -1, robust: false },
+    );
+    expect(model.n).toBe(3);
+    // 8 averages 2.65; 9 is 1.6; past 9 the line keeps falling, not rising
+    expect(model.predict(8, 15, 'g').value).toBeCloseTo(2.65, 5);
+    expect(model.predict(10, 15, 'g').value).toBeLessThan(1.6);
+  });
 });

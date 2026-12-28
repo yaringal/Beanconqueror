@@ -401,10 +401,18 @@ export function decentPositionFlowAt(
  * tunes from there, watching the pressure.
  */
 export function decentHoldPosition(
-  _machine: IDecentMachineSettings & { learnedPreHoldPos?: number },
+  _machine: IDecentMachineSettings & {
+    learnedPreHoldPos?: number;
+    learnedEarlyResistance?: number;
+  },
   _pressure: number,
   _puckResistance?: number,
 ): number {
+  // before the puck's resistance is measured: what earlier shots measured
+  // at the start (this bean and grind, when the shot sets it)
+  if (!(_puckResistance > 0)) {
+    _puckResistance = _machine.learnedEarlyResistance;
+  }
   if (!(_puckResistance > 0) || !(_pressure > 0)) {
     return decentQuarter(
       _machine.learnedPreHoldPos ?? DECENT_PRE_HOLD_POSITION,
@@ -481,6 +489,9 @@ export type DecentLearnedKey =
   | 'groupVent'
   | 'fillVolume'
   | 'preHoldPos'
+  /** the puck's resistance at the start (the first 2 s it is known, bar per
+   * g/s): which paddle position holds the infusion's pressure */
+  | 'earlyResistance'
   /** the position given for the pre-infusion hold, and how it went (+1 too
    * open, 0 right, −1 too closed): the history shown in the settings */
   | 'preHoldTold'
@@ -494,6 +505,9 @@ export type IDecentEffectiveMachine = IDecentMachineSettings & {
   learnedAirVolume?: number;
   /** paddle position to start a pressure hold before the first drops */
   learnedPreHoldPos?: number;
+  /** the puck's resistance at the start, from earlier shots (bar per g/s):
+   * the position for a hold before the shot's own is measured */
+  learnedEarlyResistance?: number;
 };
 
 export function decentEffectiveMachine(
@@ -550,6 +564,9 @@ export function decentEffectiveMachine(
       0,
       200,
     );
+  }
+  if (l.earlyResistance?.length) {
+    m.learnedEarlyResistance = decentLearnedValue(l.earlyResistance, NaN);
   }
   if (l.preHoldPos?.length) {
     m.learnedPreHoldPos = decentQuarter(

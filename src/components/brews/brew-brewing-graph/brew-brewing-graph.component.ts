@@ -5292,19 +5292,32 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     );
     const machine = decentEffectiveMachine(base);
     if (base.useLearned === false) return machine;
+    const grind = decentGrindNumber(this.data?.grind_size);
+    const bean = this.data?.bean ?? '';
+    const brew = (_id: string) => this.uiBrewStorage.getEntryByUUID(_id);
+    // the puck's resistance at the start, for this bean and grind: the
+    // paddle position for a hold before the shot's own is measured
     try {
-      const model = decentFillModel(
+      const r = decentFillModel(
         decentFillPoints(
           base,
-          (_id) => this.uiBrewStorage.getEntryByUUID(_id),
+          brew,
           this.data?.config?.uuid,
+          'earlyResistance',
         ),
+        { direction: -1, robust: false },
+      )?.predict(grind, _dose, bean);
+      if (r && r.source !== 'median' && r.value > 0) {
+        machine.learnedEarlyResistance = r.value;
+      }
+    } catch {
+      // the machine's own stays
+    }
+    try {
+      const model = decentFillModel(
+        decentFillPoints(base, brew, this.data?.config?.uuid),
       );
-      const p = model?.predict(
-        decentGrindNumber(this.data?.grind_size),
-        _dose,
-        this.data?.bean ?? '',
-      );
+      const p = model?.predict(grind, _dose, bean);
       // the bean's line, or its own shots: better than every bean's average
       if (p && p.source !== 'median') machine.learnedFillVolume = p.value;
     } catch {
@@ -5676,6 +5689,11 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       const hold = _session.learnHold();
       if (hold) {
         this.decentStoreLearning(hold);
+      }
+      // the puck's resistance at the start: the hold position next time
+      const early = _session.learnEarlyResistance();
+      if (early !== undefined) {
+        this.decentStoreLearning({ earlyResistance: [early] });
       }
     } catch (ex) {
       this.uiLog.error('Could not learn from the shot', ex);
