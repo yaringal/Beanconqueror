@@ -271,7 +271,26 @@ export class BrewDetailComponent {
   public showSectionBeforeBrew(): boolean {
     return this.uiBrewHelper.showSectionBeforeBrew(this.getPreparation());
   }
+  /** the back gesture closes the brew, as the top-left button does */
+  private disableHardwareBack;
+  public ngOnInit() {
+    this.disableHardwareBack = this.platform.backButton.subscribeWithPriority(
+      9999,
+      () => {
+        this.dismiss();
+      },
+    );
+  }
+  public ngOnDestroy() {
+    try {
+      this.disableHardwareBack?.unsubscribe();
+    } catch (ex) {}
+  }
+
   public dismiss(): void {
+    try {
+      this.disableHardwareBack?.unsubscribe();
+    } catch (ex) {}
     try {
       Plotly.purge(this.brewBrewingGraphEl.profileDiv.nativeElement);
     } catch (ex) {}

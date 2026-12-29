@@ -3,6 +3,7 @@ import {
   HostListener,
   inject,
   Input,
+  OnDestroy,
   OnInit,
   ViewChild,
 } from '@angular/core';
@@ -75,7 +76,7 @@ declare var window;
     HeaderButtonComponent,
   ],
 })
-export class BrewEditComponent implements OnInit {
+export class BrewEditComponent implements OnInit, OnDestroy {
   private readonly modalController = inject(ModalController);
   private readonly uiBrewStorage = inject(UIBrewStorage);
   private readonly uiHelper = inject(UIHelper);
@@ -151,9 +152,7 @@ export class BrewEditComponent implements OnInit {
 
   public dismiss(): void {
     try {
-      if (this.settings.security_check_when_going_back === true) {
-        this.disableHardwareBack.unsubscribe();
-      }
+      this.disableHardwareBack?.unsubscribe();
     } catch (ex) {}
     this.stopScaleTimer();
     try {
@@ -285,6 +284,12 @@ export class BrewEditComponent implements OnInit {
     await popover.onWillDismiss();
   }
 
+  public ngOnDestroy() {
+    try {
+      this.disableHardwareBack?.unsubscribe();
+    } catch (ex) {}
+  }
+
   public ngOnInit() {
     if (this.brew !== undefined) {
       this.data.initializeByObject(this.brew);
@@ -293,14 +298,14 @@ export class BrewEditComponent implements OnInit {
       BREW_TRACKING.TITLE,
       BREW_TRACKING.ACTIONS.EDIT,
     );
-    if (this.settings.security_check_when_going_back === true) {
-      this.disableHardwareBack = this.platform.backButton.subscribeWithPriority(
-        9999,
-        async () => {
-          // Only go back after confirmation
-          await this.confirmDismiss();
-        },
-      );
-    }
+    // the back gesture does what the top-left back button does (asks first
+    // when the security check is on) – without a handler of its own the
+    // app's would send it to the background
+    this.disableHardwareBack = this.platform.backButton.subscribeWithPriority(
+      9999,
+      async () => {
+        await this.confirmDismiss();
+      },
+    );
   }
 }

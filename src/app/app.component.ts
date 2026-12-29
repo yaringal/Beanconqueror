@@ -1175,7 +1175,17 @@ export class AppComponent implements AfterViewInit {
       ) {
         this.routerOutlet.pop();
       } else if (this.router.url.indexOf('/home') >= 0) {
-        App.minimizeApp();
+        // a screen open on top (a brew, a bean …) that didn't take the back
+        // gesture itself: never send the app away from under it
+        void this.modalCtrl.getTop().then((_top) => {
+          this.uiLog.log(
+            'Back gesture: ' +
+              (_top ? 'kept – a screen is open on top' : 'app to background'),
+          );
+          if (!_top) {
+            App.minimizeApp();
+          }
+        });
       } else {
         this.router.navigate(['/home/dashboard'], { replaceUrl: true });
         // this.generic.showAlert("Exit", "Do you want to exit the app?", this.onYesHandler, this.onNoHandler, "backPress");
