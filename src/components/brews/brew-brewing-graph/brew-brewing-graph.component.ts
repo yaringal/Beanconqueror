@@ -2498,6 +2498,9 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
 
   public async timerStarted(_event) {
     if (this.decentSession) {
+      // (each way a start can go, in the log: a start that seems to do
+      // nothing can be traced)
+      this.decentLogStart('pressed', _event);
       // still inside the start tap: later (after the scale's tare and the
       // command delays) the browser may no longer let audio start
       unlockDecentAudio();
@@ -2511,6 +2514,9 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       ) {
         const graph = this.uiGraphStorage.getEntryByUUID(this.decentGraphUuid);
         if (graph) {
+          this.decentLogStart(
+            'sensors changed since set-up: set up again and restart',
+          );
           setTimeout(() => this.brewComponent?.timer?.resetWithoutEmit(), 0);
           this.clearDecentAutoFilled();
           this.setupDecentProfileReference(graph, true);
@@ -2531,6 +2537,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
         !this.decentSimulationConfirmed &&
         !this.isDetail
       ) {
+        this.decentLogStart('held: confirm simulation');
         setTimeout(() => this.brewComponent?.timer?.resetWithoutEmit(), 0);
         void this.decentConfirmSimulation();
         return;
@@ -2544,6 +2551,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
         !this.decentNoScaleConfirmed &&
         !this.isDetail
       ) {
+        this.decentLogStart('held: confirm no scale');
         setTimeout(() => this.brewComponent?.timer?.resetWithoutEmit(), 0);
         void this.decentConfirmNoScale();
         return;
@@ -2551,6 +2559,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       // a calibration run measures with its sensor: without it, don't run
       const missing = this.decentCalibrationMissingSensor();
       if (missing) {
+        this.decentLogStart('held: calibration needs ' + missing);
         setTimeout(() => this.brewComponent?.timer?.resetWithoutEmit(), 0);
         this.uiAlert
           .showMessage(
@@ -2567,6 +2576,9 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     }
     if (this.brewComponent.timer.isTimerRunning()) {
       //Maybe we got temperature threshold, bar threshold, and weight threshold, it could be three triggers. so we ignore that one
+      if (this.decentSession) {
+        this.decentLogStart('ignored: the timer is already running');
+      }
       return;
     }
     this.machineStopScriptWasTriggered = false;
@@ -2593,6 +2605,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       this.updateDecentSensorAvailability();
       unlockDecentAudio();
       this.ngZone.runOutsideAngular(() => this.decentSession.start());
+      this.decentLogStart('shot started');
     }
 
     // Reset webhook flag here (not in attachToScaleWeightChange) so a
@@ -5901,6 +5914,29 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** One line in the app log about a shot's start (Settings → Logs). */
+  private decentLogStart(_what: string, _event?: unknown) {
+    try {
+      this.uiLog.log(
+        'Decent start: ' +
+          _what +
+          ' ' +
+          JSON.stringify({
+            event: typeof _event === 'string' ? _event : undefined,
+            edit: !!this.data?.config?.uuid,
+            detail: this.isDetail,
+            started: this.decentSession?.isStarted(),
+            simulate: this.decentSession?.simulate,
+            shouldSimulate: this.decentShouldSimulate(),
+            scale: this.smartScaleConnected(),
+            timerRunning: this.brewComponent?.timer?.isTimerRunning?.(),
+          }),
+      );
+    } catch {
+      // logging never stops a shot
+    }
+  }
+
   /** The app's version, for a shot's record (looked up once). */
   private decentAppVersion: string = undefined;
   private async decentLookUpAppVersion() {
@@ -5919,6 +5955,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     if (!this.decentSession) {
       return;
     }
+    this.decentLogStart('stopped');
     this.decentPausedAtSeconds =
       this.decentSession.isStarted() && this.startingFlowTime
         ? (Date.now() - this.startingFlowTime) / 1000
