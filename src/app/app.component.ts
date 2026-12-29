@@ -1166,6 +1166,18 @@ export class AppComponent implements AfterViewInit {
   }
 
   private __registerBack() {
+    // every back gesture the app receives, in the log (then passed on): a
+    // gesture that sends the app away without this line never reached it
+    this.platform.backButton.subscribeWithPriority(100000, (_next) => {
+      void this.modalCtrl.getTop().then((_top) => {
+        this.uiLog.log(
+          'Back gesture received: ' +
+            this.router.url +
+            (_top ? ' (screen open: ' + (_top.id || _top.component) + ')' : ''),
+        );
+      });
+      _next();
+    });
     this.platform.backButton.subscribeWithPriority(0, () => {
       // NAvigation handler
       if (
