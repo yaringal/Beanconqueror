@@ -1019,5 +1019,109 @@
     ],
     "value": 132,
     "label": "CUPPING_132"
+  },
+  {
+    "name": "Sour & Fermented",
+    "color": "#E1C315",
+    "text": "rgb(51, 51, 51)",
+    "value": 141,
+    "label": "CUPPING_141",
+    "children": [
+      {
+        "name": "Alcohol / Fermented",
+        "color": "#9EA718",
+        "text": "rgb(255, 255, 255)",
+        "value": 142,
+        "label": "CUPPING_142",
+        "children": [
+          {
+            "name": "Winey",
+            "color": "#8C2B38",
+            "text": "rgb(255, 255, 255)",
+            "value": 143,
+            "label": "CUPPING_143"
+          },
+          {
+            "name": "Whiskey",
+            "color": "#B5932A",
+            "text": "rgb(255, 255, 255)",
+            "value": 144,
+            "label": "CUPPING_144"
+          },
+          {
+            "name": "Rum",
+            "color": "#8A5A2B",
+            "text": "rgb(255, 255, 255)",
+            "value": 145,
+            "label": "CUPPING_145"
+          },
+          {
+            "name": "Fermented",
+            "color": "#B9A449",
+            "text": "rgb(255, 255, 255)",
+            "value": 146,
+            "label": "CUPPING_146"
+          },
+          {
+            "name": "Overripe",
+            "color": "#8E5A3D",
+            "text": "rgb(255, 255, 255)",
+            "value": 147,
+            "label": "CUPPING_147"
+          }
+        ]
+      },
+      {
+        "name": "Sour",
+        "color": "#E5D31C",
+        "text": "rgb(51, 51, 51)",
+        "value": 148,
+        "label": "CUPPING_148",
+        "children": [
+          {
+            "name": "Sour aromatics",
+            "color": "#9DB04A",
+            "text": "rgb(255, 255, 255)",
+            "value": 149,
+            "label": "CUPPING_149"
+          },
+          {
+            "name": "Acetic acid",
+            "color": "#D7C83F",
+            "text": "rgb(51, 51, 51)",
+            "value": 150,
+            "label": "CUPPING_150"
+          },
+          {
+            "name": "Butyric acid",
+            "color": "#E2C54C",
+            "text": "rgb(51, 51, 51)",
+            "value": 151,
+            "label": "CUPPING_151"
+          },
+          {
+            "name": "Isovaleric acid",
+            "color": "#BFC459",
+            "text": "rgb(51, 51, 51)",
+            "value": 152,
+            "label": "CUPPING_152"
+          },
+          {
+            "name": "Citric acid",
+            "color": "#F1E54A",
+            "text": "rgb(51, 51, 51)",
+            "value": 153,
+            "label": "CUPPING_153"
+          },
+          {
+            "name": "Malic acid",
+            "color": "#E8DE6A",
+            "text": "rgb(51, 51, 51)",
+            "value": 154,
+            "label": "CUPPING_154"
+          }
+        ]
+      }
+    ]
   }
 ]
