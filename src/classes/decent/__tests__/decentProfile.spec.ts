@@ -979,6 +979,9 @@ describe('DecentProfileLiveSession', () => {
                 // a pressure-mode fill by hand hands over earlier: as the
                 // pressure starts to build, before its own exit
                 if (fill && session.state.step?.pump === 'pressure') return;
+                // a pre-drop hold's close-down: inside its step, cued by
+                // the pressure's climb (not a step change)
+                if ((session as any).holdCued === _cue.stepIndex) return;
                 etas.push({
                   eta: session.state.nextStepEta ?? -1,
                   at: session.state.stepElapsed,
@@ -1013,7 +1016,12 @@ describe('DecentProfileLiveSession', () => {
     try {
       const profile = DecentProfileParser.parseText(DFLOW_DEFAULT_TCL);
       let now = 0;
-      const cues: { step: number; running: number; moves: boolean }[] = [];
+      const cues: {
+        step: number;
+        running: number;
+        moves: boolean;
+        closing?: boolean;
+      }[] = [];
       let pendingAhead: number | undefined;
       let checkAhead: number | undefined;
       let aheadShown = true;
@@ -1029,6 +1037,8 @@ describe('DecentProfileLiveSession', () => {
             cues.push({
               step: _cue.stepIndex,
               running,
+              // a pre-drop hold's close-down (a move inside its step)
+              closing: (session as any).holdCued === _cue.stepIndex,
               moves: true,
             });
           },
@@ -1071,6 +1081,7 @@ describe('DecentProfileLiveSession', () => {
       expect(aheadShown).toBeTrue();
       // each ding moves the paddle: never two for the same position
       for (const c of cues.slice(1)) {
+        if (c.closing) continue;
         const a = session.handPosition(c.running);
         const b = session.handPosition(c.step);
         expect(a !== undefined && b !== undefined && a === b).toBeFalse();

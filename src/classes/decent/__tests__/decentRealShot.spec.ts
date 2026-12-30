@@ -28,11 +28,12 @@ describe('a real shot, replayed', () => {
     // were set to ¾: the model, taking ¾, counts less water in than went)
     expect(s.tracker.getObservedFillVolume()).toBeGreaterThan(12);
     expect(s.tracker.getObservedFillVolume()).toBeLessThan(32);
-    const hold = s.holdOutcome();
-    expect(hold?.told).toBe(0.25);
-    expect(hold?.outcome).toBe(0);
+    // the 3 bar hold's close-down is cued as the pressure nears it (before
+    // the drops nothing leaves the puck): the opening only set how fast it
+    // climbed, so there is no verdict on it
+    expect(s.holdOutcome()).toBeUndefined();
     const notes = (s as any).readShotNotes() as string[];
-    expect(notes.some((n) => n.startsWith('Pre-infusion'))).toBeTrue();
+    expect(notes.some((n) => n.startsWith('Pre-infusion'))).toBeFalse();
     expect(notes.some((n) => n.startsWith('Puck resistance'))).toBeTrue();
     s.destroy();
   });
@@ -220,5 +221,64 @@ describe('the grind advice after a pressure spike', () => {
     const a = advise(GENTLE_13);
     expect(a).toMatch(/grind coarser/i);
     expect(a).not.toContain('compacted');
+  });
+});
+
+describe('by hand, what the model expects to blow up is followed earlier', () => {
+  const replay = (_shot: any[]) => {
+    const m = decentMachineFromPreset('lelit_bianca');
+    decentAddLearning(m, 'b', {
+      delay: [0.85],
+      flowCutLag: [0.475],
+      maxFlow: [6.19],
+      fillVolume: [21.7],
+    } as any);
+    const s = new DecentProfileLiveSession(
+      DFlow.presetProfile('fruit' as any),
+      {
+        machine: decentEffectiveMachine(m),
+        getElapsedSeconds: () => _shot[_shot.length - 1].t,
+      } as any,
+    );
+    s.replay(_shot as any, false);
+    const events = s.record().events;
+    s.destroy();
+    return events;
+  };
+  const pressureAt = (_shot: any[], _p: number) =>
+    _shot.find((x) => (x.pressure ?? 0) >= _p)?.t;
+
+  it('cues the 3 bar hold’s close-down before the pressure gets there', () => {
+    for (const shot of [SEASONAL_10, GENTLE_13, SHOT]) {
+      const ev = replay(shot);
+      const shown = ev.find((e) => e.e === 'screen' && e.step === 1);
+      const ding = ev.find((e) => e.e === 'ding' && e.step === 1 && e.closing);
+      expect(shown).toBeDefined();
+      expect(ding).toBeDefined();
+      expect(ding.t).toBeGreaterThanOrEqual(shown.t);
+      expect(ding.t).toBeLessThan(pressureAt(shot, 3));
+      // the screen then says to close almost fully
+      const close = ev.find(
+        (e) => e.e === 'screen' && e.step === 1 && e.closing,
+      );
+      expect(close.position).toBeLessThan(0.25);
+    }
+  });
+
+  it('puts a tight puck’s pour on its pressure limit from the cue', () => {
+    // Seasonal Espresso: ~9 bar per g/s early in the pour – 2.5 g/s would
+    // need far more than the 7 bar limit
+    const ev = replay(SEASONAL_10);
+    const pour = ev.find((e) => e.e === 'screen' && e.step === 2);
+    expect(pour.limit).toBeTrue();
+    const ding = ev.find((e) => e.e === 'ding' && e.step === 2);
+    expect(pour.t - ding.t).toBeLessThan(0.3);
+  });
+
+  it('hands the pour back to its flow once that is met within the limit', () => {
+    const ev = replay(FILL_SHOT);
+    const pours = ev.filter((e) => e.e === 'screen' && e.step === 2);
+    expect(pours[0].limit).toBeTrue();
+    expect(pours.some((e) => !e.limit)).toBeTrue();
   });
 });

@@ -598,6 +598,45 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
       { control: this.noun(), position, pressure },
     );
   }
+  /** the step the screen shows (the cued one, by hand), once started */
+  private shownStep(): number | undefined {
+    const s = this.state;
+    return s?.started ? (s.aheadStep ?? s.stepIndex) : undefined;
+  }
+  /**
+   * A pressure held before the first drops (by hand, with the pressure
+   * sensor): 'keep' / 'set' while it climbs, 'closing' once its close-down
+   * is cued – for the step on the screen, or the next phase's.
+   */
+  private holdRise(_step: number): 'keep' | 'set' | 'closing' | undefined {
+    const s = this.state;
+    if (!s?.started || s.finished) return undefined;
+    if (_step === this.shownStep()) {
+      return s.holdClosing ? 'closing' : s.holdRising;
+    }
+    if (s.riseNext?.step === _step) return s.riseNext.keep ? 'keep' : 'set';
+    return undefined;
+  }
+  /** "Close almost fully, hold 3 bar": a pre-drop hold's close-down */
+  private holdCloseText(_pressure: number): string {
+    return this.tr('DECENT_PROFILE.PHASE_CLOSE_NEARLY_HOLD', {
+      control: this.noun(),
+      pressure: fmtT(_pressure),
+    });
+  }
+  /** a pour whose pressure limit the screen says to follow first */
+  private limitFirst(_step: number): boolean {
+    const s = this.state;
+    const st = this.profile?.steps?.[_step];
+    if (!s?.started || s.finished || this.machine?.control !== 'manual') {
+      return false;
+    }
+    if (st?.pump !== 'flow' || !(st.limiter?.value > 0)) return false;
+    return _step === this.shownStep()
+      ? s.limitInCharge === 'pressure'
+      : s.limitNext === _step;
+  }
+
   /** the fill (by hand, pressure-mode) whose second move is still to come */
   private closeAhead(): number | undefined {
     const s = this.state;
@@ -670,6 +709,24 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
     // a pressure to hold, by hand: where to set the paddle first (the
     // person tunes from there, watching the pressure)
     const at = this.holdPosition(_ph);
+    // before the first drops it climbs at any opening: say so while it
+    // climbs, then the close-down that holds it
+    const rise = this.holdRise(ci);
+    if (at !== undefined && rise === 'closing') {
+      return this.holdCloseText(cur.pressure);
+    }
+    if (at !== undefined && at < 1 && rise) {
+      return this.tr(
+        rise === 'keep'
+          ? 'DECENT_PROFILE.PHASE_KEEP_RISE'
+          : 'DECENT_PROFILE.PHASE_SET_RISE',
+        {
+          control: this.noun(),
+          position: QUARTERS[at] ?? String(at),
+          pressure: fmtT(cur.pressure),
+        },
+      );
+    }
     if (at !== undefined) {
       return at >= 1
         ? this.tr('DECENT_PROFILE.PHASE_OPEN_HOLD', {
@@ -681,6 +738,15 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
             position: QUARTERS[at] ?? String(at),
             pressure: fmtT(cur.pressure),
           });
+    }
+    // a pour whose limit the model expects to be in charge first: the limit
+    // is what to follow, the flow comes as the puck opens
+    if (this.limitFirst(ci)) {
+      return this.tr('DECENT_PROFILE.PHASE_LIMIT_FIRST', {
+        control: this.noun(),
+        pressure: fmtT(cur.limiter.value),
+        flow: fmtT(cur.flow),
+      });
     }
     const aim = this.aims[ci];
     if (aim?.exitIsTarget && cur.pump === 'pressure') {
@@ -880,6 +946,20 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
           eta: this.state.closeEta,
         };
       }
+    }
+    // a pre-drop hold climbing: its close-down is the next move
+    const shown = this.shownStep();
+    if (
+      shown !== undefined &&
+      this.state.holdRising &&
+      !this.state.holdClosing
+    ) {
+      return {
+        step: shown,
+        name: this.phaseName(this.phaseOf(shown)),
+        action: this.holdCloseText(this.profile.steps[shown]?.pressure),
+        eta: this.state.holdCloseEta,
+      };
     }
     const n = this.nextPhase();
     return n

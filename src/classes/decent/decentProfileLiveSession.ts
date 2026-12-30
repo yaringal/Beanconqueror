@@ -172,6 +172,13 @@ const GOVERN_FREE = 2;
 const GOVERN_SUSTAIN = 3;
 /** Within this (s) by its trend, the target counts as in reach. */
 const GOVERN_REACH = 5;
+/**
+ * How far ahead (s) into a pour the model's forecast is read for its limit
+ * being in charge from the start (DecentProfileLiveSession.limitFirst).
+ */
+const LIMIT_FIRST_WINDOW = 6;
+/** The paddle position told for a hold's close-down: almost closed. */
+const NEARLY_CLOSED = 0.1;
 
 export type DecentLabelKind = 'target' | 'limit' | 'exit';
 
@@ -236,8 +243,10 @@ export interface IDecentShotEvent {
   e: 'start' | 'step' | 'screen' | 'ding' | 'quiet' | 'finish';
   step?: number;
   name?: string;
-  /** the fill's second move (close down) */
+  /** the fill's second move (close down), or a pre-drop hold's */
   closing?: boolean;
+  /** a pour's pressure limit is what the screen says to follow */
+  limit?: boolean;
   /** paddle position told (0 … 1), when one */
   position?: number;
   pressure?: number;
@@ -311,6 +320,12 @@ export class DecentProfileLiveSession {
   private cuedStep = -1;
   /** the fill step whose second move (close down) has been cued */
   private closeCued = -1;
+  /** the pre-drop hold whose close-down was cued (holdCloseEta) */
+  private holdCued = -1;
+  /** the pour whose limit was put in charge from its cue (limitFirst) */
+  private limitFirstTaken = -1;
+  /** the newest prediction, as drawn (refreshTraces) */
+  private lastPrediction: IDecentPrediction | undefined = undefined;
   private firstDropsSeen = false;
   private livePressure: number = undefined;
   /** What the simulated person last aimed at (kept until they stop). */
@@ -723,6 +738,8 @@ export class DecentProfileLiveSession {
     this.lastTickT = 0;
     this.cuedStep = -1;
     this.closeCued = -1;
+    this.holdCued = -1;
+    this.limitFirstTaken = -1;
     this.firstDropsSeen = false;
     this.firstDropsAt = undefined;
     this.events = [];
@@ -1026,6 +1043,8 @@ export class DecentProfileLiveSession {
     this.lastTickT = undefined;
     this.cuedStep = -1;
     this.closeCued = -1;
+    this.holdCued = -1;
+    this.limitFirstTaken = -1;
     this.firstDropsSeen = false;
     this.firstDropsAt = undefined;
     this.events = [];
@@ -1090,6 +1109,8 @@ export class DecentProfileLiveSession {
       if (!decentIsHoldStep(this.profile, phases, aims, h)) continue;
       const start = this.samples.find((x) => x.step === h)?.t;
       if (start === undefined || start >= firstDrops) continue;
+      // its close-down was cued: the opening only set how fast it climbed
+      if (this.holdCued === h) return undefined;
       const target = this.profile.steps[h].pressure;
       const told = _told ?? decentHoldPosition(this.machine, target);
       // from when the paddle moved and the flow followed, for 2 s (before
@@ -1298,6 +1319,7 @@ export class DecentProfileLiveSession {
     const prediction = finished
       ? { points: [], events: [], curve: [] }
       : this.tracker.getPrediction(_t);
+    this.lastPrediction = prediction;
     const smoothed = this.smoothPrediction(prediction, _t);
     // once the shot is over, "now" stays at its end: the brew timer may keep
     // running, but the chart should not stretch with it
@@ -2226,6 +2248,25 @@ export class DecentProfileLiveSession {
         return;
       }
     }
+    // a pressure held before the first drops: the paddle's opening only
+    // sets how fast it climbs (nothing leaves the puck yet) – the move that
+    // holds it is closing down as it nears the target, cued like the fill's
+    const hold = this.aheadStep(_state) ?? _state.stepIndex;
+    if (this.holdCued !== hold && this.isRisingHold(hold)) {
+      const eta = this.holdCloseEta(hold);
+      const lead =
+        this.dingLeadSeconds + DecentShotModel.flowCutLag(this.machine);
+      if (eta !== undefined && eta <= lead + 0.05) {
+        this.holdCued = hold;
+        this.logEvent({ e: 'ding', step: hold, closing: true, eta: eta });
+        this.options.onCue?.({
+          kind: 'upcoming',
+          stepName: this.profile.steps[hold]?.name,
+          stepIndex: hold,
+          seconds: Math.round(eta),
+        });
+      }
+    }
     const np = this.nextPhaseEta(_state);
     let eta = np?.eta;
     let lead = this.dingLeadSeconds;
@@ -2312,9 +2353,79 @@ export class DecentProfileLiveSession {
       return decentHoldPosition(this.machine, s.exit.value, r);
     }
     if (decentIsHoldStep(this.profile, this.phases, this.aims, _step)) {
+      if (this.holdCued === _step) return NEARLY_CLOSED;
       return decentHoldPosition(this.machine, s.pressure, r);
     }
     return undefined;
+  }
+
+  /**
+   * A pressure held by hand before the first drops, with the pressure
+   * sensor: nothing leaves the puck yet, so no opening holds it – at any
+   * opening it climbs (ever faster, as the trapped air is squeezed), and
+   * it is held by closing almost fully as it nears the target. The
+   * opening (handPosition) only sets how fast it climbs.
+   */
+  public isRisingHold(_step: number): boolean {
+    return (
+      this.isManual &&
+      !this.profile.calibration &&
+      !this.firstDropsSeen &&
+      this.tracker.hasPressure &&
+      decentIsHoldStep(this.profile, this.phases, this.aims, _step)
+    );
+  }
+
+  /**
+   * Seconds until such a hold's pressure reaches its target, from the
+   * measured climb (livePressureEta); 0 once it is about there. In a
+   * simulation (no live climb) only the latter.
+   */
+  private holdCloseEta(_step: number): number | undefined {
+    const target = this.profile.steps[_step]?.pressure;
+    const p = this.state?.measured?.pressure;
+    if (!(target > 0)) return undefined;
+    if (Number.isFinite(p) && p >= target - 0.2) return 0;
+    return this.livePressureEta(target);
+  }
+
+  /**
+   * By hand, a pour (a flow step with a pressure limit) whose limit the
+   * model expects to be in charge from its start: in the forecast for its
+   * first LIMIT_FIRST_WINDOW s the pressure reaches the limit while the flow
+   * is still short of its target. A fresh puck is at its tightest; opening
+   * for the flow only shows in the cup after the pressure has gone past the
+   * limit – so the limit is what to follow first, as on a DE1.
+   */
+  private limitFirst(_step: number, _state: IDecentTrackerState): boolean {
+    const s = this.profile.steps[_step];
+    if (
+      !this.isManual ||
+      !s ||
+      s.pump !== 'flow' ||
+      !(s.flow > 0) ||
+      !(s.limiter?.value > 0) ||
+      decentSoftFlowLimit(s)
+    ) {
+      return false;
+    }
+    const curve = this.lastPrediction?.curve ?? [];
+    const plan = _state.plan ?? [];
+    if (!curve.length || !plan.length) return false;
+    const now = plan[0].startsAt + (_state.stepElapsed ?? 0);
+    const k = plan.findIndex((x) => x.step === _step);
+    if (k < 0) return false;
+    const from = Math.max(now, plan[k].startsAt);
+    const next = plan[k + 1]?.startsAt ?? Infinity;
+    const to = Math.min(next, plan[k].startsAt + LIMIT_FIRST_WINDOW);
+    const lim = s.limiter.value;
+    return curve.some(
+      (q) =>
+        q.t >= from &&
+        q.t <= to &&
+        q.pressure >= lim - 0.3 &&
+        q.flow < s.flow - 0.3,
+    );
   }
 
   private samePosition(_from: number, _to: number): boolean {
@@ -2629,7 +2740,37 @@ export class DecentProfileLiveSession {
       target.step = ahead;
       _state = { ..._state, aheadStep: ahead, target: target };
     }
-    if (this.governed !== undefined && this.governed === _state.stepIndex) {
+    if (this.isManual && _state.started && !_state.finished) {
+      const shown = _state.aheadStep ?? _state.stepIndex;
+      const keep = (_step: number) => {
+        const ph = this.phaseOfStep[_step];
+        const prev = this.phases[ph - 1]?.steps;
+        return (
+          !!prev?.length && this.samePosition(prev[prev.length - 1], _step)
+        );
+      };
+      if (this.holdCued === shown) {
+        _state = { ..._state, holdClosing: true };
+      } else if (this.isRisingHold(shown)) {
+        _state = {
+          ..._state,
+          holdRising: keep(shown) ? 'keep' : 'set',
+          holdCloseEta: this.holdCloseEta(shown),
+        };
+      }
+      const np = this.nextPhaseEta(_state);
+      const next = np ? this.phases[np.phase]?.steps[0] : undefined;
+      if (next !== undefined && next !== shown) {
+        if (this.isRisingHold(next)) {
+          _state = { ..._state, riseNext: { step: next, keep: keep(next) } };
+        }
+        if (this.limitFirst(next, _state)) {
+          _state = { ..._state, limitNext: next };
+        }
+      }
+    }
+    const shownNow = _state.aheadStep ?? _state.stepIndex;
+    if (this.governed !== undefined && this.governed === shownNow) {
       const pump = this.profile.steps[this.governed].pump;
       _state = {
         ..._state,
@@ -2671,7 +2812,9 @@ export class DecentProfileLiveSession {
     // what the screen tells: the step it is for, the close-down, the
     // paddle position, the target
     const shown = _state.aheadStep ?? _state.stepIndex;
-    const closing = !!_state.fillClosing && shown === _state.stepIndex;
+    const closing =
+      (!!_state.fillClosing && shown === _state.stepIndex) ||
+      !!_state.holdClosing;
     // (a fill by hand: its position until the close-down, then the hold's)
     const position =
       this.isClosingFill(shown) && !closing
@@ -2686,6 +2829,7 @@ export class DecentProfileLiveSession {
       name: this.profile.steps[shown]?.name,
       closing: closing || undefined,
       position: position,
+      limit: _state.limitInCharge === 'pressure' || undefined,
       pressure: r(tg.pressure),
       flow: r(tg.flow),
       pressureLimit: r(tg.pressureLimit),
@@ -2733,6 +2877,25 @@ export class DecentProfileLiveSession {
   public governed: number | undefined = undefined;
 
   private updateGoverned(_state: IDecentTrackerState) {
+    // by hand, a pour whose limit the model expects to be in charge from its
+    // start (limitFirst): the limit is what to follow from its cue; its own
+    // target takes over once that is met within the limit (below)
+    const shown = this.aheadStep(_state) ?? _state.stepIndex;
+    if (
+      _state.started &&
+      !_state.finished &&
+      this.limitFirstTaken !== shown &&
+      this.limitFirst(shown, _state)
+    ) {
+      this.limitFirstTaken = shown;
+      this.governed = shown;
+      this.governedAt = this.elapsed();
+      this.freeSince = undefined;
+    }
+    // cued, not running yet: its own rules start as it runs
+    if (shown !== _state.stepIndex && this.governed === shown) {
+      return;
+    }
     const i = _state.stepIndex;
     const step = this.profile.steps[i];
     if (

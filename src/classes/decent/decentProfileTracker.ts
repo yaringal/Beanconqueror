@@ -134,6 +134,24 @@ export interface IDecentTrackerState {
   fillClosing?: boolean;
   /** By hand: seconds until that second move is due (before it is cued) */
   closeEta?: number;
+  /**
+   * By hand, a pressure held before the first drops (the step on the
+   * screen): nothing leaves the puck yet, so it climbs at any opening –
+   * 'keep' (the paddle stays where it was) or 'set' while it climbs, until
+   * the close-down is cued (holdClosing).
+   */
+  holdRising?: 'keep' | 'set';
+  /** By hand: that hold's close-down was cued – close almost fully */
+  holdClosing?: boolean;
+  /** By hand: seconds until the hold's close-down is due (while it climbs) */
+  holdCloseEta?: number;
+  /** By hand: the next phase's step, when it is such a hold (and how) */
+  riseNext?: { step: number; keep: boolean };
+  /**
+   * By hand: the next phase's step, when it is a pour whose pressure limit
+   * the model expects to be in charge from its start (limitInCharge)
+   */
+  limitNext?: number;
   /** the puck's resistance as measured this shot (bar per g/s), if it was */
   puckResistance?: number;
 }
@@ -480,6 +498,11 @@ export class DecentProfileTracker {
 
   public get machine(): IDecentMachineSettings {
     return this.model.machine;
+  }
+
+  /** A pressure sensor is (said to be) connected. */
+  public get hasPressure(): boolean {
+    return this.sensors.pressure;
   }
 
   /** Tell the tracker which sensors exist, before the first data arrives. */
