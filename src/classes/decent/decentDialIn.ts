@@ -43,6 +43,8 @@ export type DecentDialInId =
 export interface IDecentShotSample {
   t: number;
   step: number;
+  /** the step on the screen then (by hand: the next one from its ding) */
+  shown?: number;
   pressure?: number;
   flow?: number;
   weight?: number;
@@ -517,10 +519,13 @@ class ShotFacts {
       ),
     );
     if (!(asked > 0)) return undefined;
+    // up to 3 s after the drops (the pressure keeps rising a moment), while
+    // the screen still showed a step before the pour – once it shows the
+    // pour, the pressure is the pour's (its own limit), not a spike
     const peak = Math.max(
       0,
       ...this.samples
-        .filter((x) => x.t <= drops.t + 3)
+        .filter((x) => x.t <= drops.t + 3 && (x.shown ?? x.step) <= drops.step)
         .map((x) => x.pressure ?? 0),
     );
     return peak > asked + 2.5 ? { peak, target: asked } : undefined;

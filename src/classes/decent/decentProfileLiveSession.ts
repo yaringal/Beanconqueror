@@ -290,6 +290,7 @@ export class DecentProfileLiveSession {
   private samples: {
     t: number;
     step: number;
+    shown?: number;
     pressure?: number;
     flow?: number;
     weight?: number;
@@ -2022,7 +2023,12 @@ export class DecentProfileLiveSession {
   /** Append the smoothed measurements to the live lines. */
   private recordLive(_t: number) {
     const m = { ...this.state.measured };
-    this.samples.push({ t: _t, step: this.state.stepIndex, ...m });
+    this.samples.push({
+      t: _t,
+      step: this.state.stepIndex,
+      shown: this.state.aheadStep ?? this.state.stepIndex,
+      ...m,
+    });
     // a touch more smoothing for drawing (the step rules use the raw-er value)
     if (Number.isFinite(m.pressure)) {
       const dt =

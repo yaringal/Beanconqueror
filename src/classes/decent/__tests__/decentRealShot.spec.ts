@@ -7,6 +7,7 @@ import {
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
 import { DFlow } from '../dFlow';
 import { FILL_SHOT } from './biancaFillShot.fixture';
+import { SEASONAL_10 } from './biancaSeasonal.fixture';
 import { SHOT } from './biancaShot.fixture';
 import { GENTLE_13, SPIKE_13 } from './biancaSpike.fixture';
 
@@ -205,6 +206,15 @@ describe('the grind advice after a pressure spike', () => {
     expect(a).toContain('compacted the puck');
     expect(a).toContain('keep the grind');
     expect(a).not.toMatch(/grind coarser/i);
+  });
+  it('counts the spike only while the screen showed a step before the pour', () => {
+    // Seasonal Espresso, 30 Dec: ~5.7 bar as the pour was cued, then 8.7 bar
+    // in the pour (its limit 7) – the 8.7 is the pour's, not a spike
+    const a = advise(SEASONAL_10);
+    expect(a).toContain('spiked to');
+    const peak = parseFloat(a.split('spiked to ')[1]);
+    expect(peak).toBeGreaterThan(5.5);
+    expect(peak).toBeLessThan(8); // not the pour's 8.7
   });
   it('leaves a shot without a spike alone (a slow creep to ~5 bar is not one)', () => {
     const a = advise(GENTLE_13);
