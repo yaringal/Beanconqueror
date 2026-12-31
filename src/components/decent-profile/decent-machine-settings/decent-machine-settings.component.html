@@ -93,14 +93,19 @@
 }
 @if (learnedList().length) {
   <ion-item lines="none">
-    <ion-label class="ion-text-wrap">
-      <h3>{{ "DECENT_MACHINE.LEARNED_TITLE" | translate }}</h3>
-      @for (r of learnedList(); track r.key) {
-        <p>{{ ("DECENT_MACHINE.LEARNED_" + r.key) | translate }}: {{ r.value }} <span class="learned-n">({{ "DECENT_MACHINE.LEARNED_N" | translate: { n: r.n } }})</span>@if (r.limit) { – {{ "DECENT_MACHINE.LEARNED_AT_LIMIT" | translate: { value: r.limit } }}}@if (r.first) { – {{ "DECENT_MACHINE.LEARNED_FIRST" | translate: { value: r.first } }}}</p>
-      }
-    </ion-label>
-    <ion-button slot="end" fill="clear" size="small" (click)="forgetLearned()">{{ "DECENT_MACHINE.FORGET" | translate }}</ion-button>
+    <ion-label class="ion-text-wrap"><h3>{{ "DECENT_MACHINE.LEARNED_TITLE" | translate }}</h3></ion-label>
   </ion-item>
+  @for (g of learnedGroups(); track g.kind) {
+    <ion-item lines="none">
+      <ion-label class="ion-text-wrap">
+        <p class="learned-group">{{ ("DECENT_MACHINE.LEARNED_GROUP_" + g.kind) | translate }}</p>
+        @for (r of g.rows; track r.key) {
+          <p>{{ ("DECENT_MACHINE.LEARNED_" + r.key) | translate }}: {{ r.value }} <span class="learned-n">({{ "DECENT_MACHINE.LEARNED_N" | translate: { n: r.n } }})</span>@if (r.limit) { – {{ "DECENT_MACHINE.LEARNED_AT_LIMIT" | translate: { value: r.limit } }}}@if (r.first) { – {{ "DECENT_MACHINE.LEARNED_FIRST" | translate: { value: r.first } }}}</p>
+        }
+      </ion-label>
+      <ion-button slot="end" fill="clear" size="small" (click)="forgetGroup(g.kind)">{{ "DECENT_MACHINE.FORGET" | translate }}</ion-button>
+    </ion-item>
+  }
   <ion-item lines="none">
     <ion-toggle [checked]="value.useLearned !== false" (ionChange)="setUseLearned($event.detail.checked)">{{ "DECENT_MACHINE.USE_LEARNED" | translate }}</ion-toggle>
   </ion-item>

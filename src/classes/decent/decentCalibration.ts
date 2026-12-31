@@ -16,19 +16,28 @@ import { DecentProfileParser } from './decentProfileParser';
  *   builds and the air trapped in it, how fast the group vents when the
  *   pump stops. Needs the pressure sensor (and the water run first, for the
  *   flow and the reaction time).
+ * puck: a real shot – after a gentle fill and soak, the pour holds the
+ *   paddle at ½, ¾, fully open, ½ and ¼ in turn: the flow each passes with
+ *   the puck's pressure behind it. The paddle is a valve before the puck:
+ *   its flow depends on its opening and the pressure across it, the puck
+ *   only sets where the pressure sits – so one curve per position, which
+ *   the puck walks along as it loosens (½ comes twice, on a tighter and a
+ *   looser puck: the check). Needs the scale and the pressure sensor (and
+ *   both runs above first, for the free flows and the pump's pressure).
  */
-export type DecentCalibrationKind = 'water' | 'blind';
+export type DecentCalibrationKind = 'water' | 'blind' | 'puck';
 
 export const DECENT_CALIBRATION_IDS: Record<DecentCalibrationKind, string> = {
   water: 'calibrate-water',
   blind: 'calibrate-blind',
+  puck: 'calibrate-puck',
 };
 
-/** The sensor each run needs. */
+/** The sensors each run needs. */
 export const DECENT_CALIBRATION_NEEDS: Record<
   DecentCalibrationKind,
-  'scale' | 'pressure'
-> = { water: 'scale', blind: 'pressure' };
+  ('scale' | 'pressure')[]
+> = { water: ['scale'], blind: ['pressure'], puck: ['scale', 'pressure'] };
 
 interface ICalStep {
   name: string;
@@ -36,6 +45,12 @@ interface ICalStep {
   /** 0 closed … 1 fully open; −1 pump off */
   at: number;
   seconds: number;
+  /** ends early: as the pressure passes this (bar) */
+  pressureOver?: number;
+  /** ends early: at this weight in the cup (g) */
+  weight?: number;
+  /** a position held to measure (the puck run's pour) */
+  measure?: boolean;
 }
 
 const WATER: ICalStep[] = [
@@ -84,6 +99,65 @@ const BLIND: ICalStep[] = [
   { name: 'Pump off again', say: 'Lower the lever', at: -1, seconds: 8 },
 ];
 
+const PUCK: ICalStep[] = [
+  {
+    name: 'Ready',
+    say: 'A shot: 15 g of coffee, as you would pull it. Pump off',
+    at: -1,
+    seconds: 5,
+  },
+  {
+    name: 'Fill',
+    say: 'Paddle ¾ open, lift the lever',
+    at: 0.75,
+    seconds: 15,
+    pressureOver: 0.5,
+  },
+  {
+    name: 'Soak',
+    say: 'Close to ¼ – let it soak until the first drops',
+    at: 0.25,
+    seconds: 20,
+    weight: 1,
+  },
+  {
+    name: '½ open',
+    say: 'Paddle to ½ open',
+    at: 0.5,
+    seconds: 4,
+    measure: true,
+  },
+  {
+    name: '¾ open',
+    say: 'Paddle to ¾ open',
+    at: 0.75,
+    seconds: 4,
+    measure: true,
+  },
+  {
+    name: 'Fully open',
+    say: 'Open the paddle fully',
+    at: 1,
+    seconds: 4,
+    measure: true,
+  },
+  {
+    name: '½ open again',
+    say: 'Paddle to ½ open',
+    at: 0.5,
+    seconds: 4,
+    measure: true,
+  },
+  {
+    name: '¼ open',
+    say: 'Paddle to ¼ open',
+    at: 0.25,
+    seconds: 4,
+    measure: true,
+  },
+  { name: 'Pump off', say: 'Lower the lever', at: -1, seconds: 5 },
+];
+
 function build(_title: string, _notes: string, _steps: ICalStep[]) {
   // parse one plain step for the full shape, then set each from the list
   const base = DecentProfileParser.parseText(
@@ -104,7 +178,12 @@ function build(_title: string, _notes: string, _steps: ICalStep[]) {
       // for the chart: roughly the flow of that position (no puck)
       flow: s.at < 0 ? 0 : 1.5 + 6.5 * s.at,
       seconds: s.seconds,
-      exit: undefined,
+      exit:
+        s.pressureOver > 0
+          ? { type: 'pressure', condition: 'over', value: s.pressureOver }
+          : undefined,
+      weight: s.weight ?? 0,
+      calibrationMeasure: s.measure || undefined,
       limiter: undefined,
     }),
   );
@@ -115,17 +194,23 @@ export function decentCalibrationProfile(
   _kind: DecentCalibrationKind,
 ): IDecentProfile {
   const p =
-    _kind === 'water'
+    _kind === 'puck'
       ? build(
-          'Calibrate (flow)',
-          'No coffee and no portafilter: a large cup (300 ml or more) on the scale under the group. Needs the scale. On each ding move the paddle or the lever as asked, as quickly as you can. Measures the flow at each paddle position, how fast the flow follows the paddle, and your reaction time.',
-          WATER,
+          'Calibrate (paddle with a puck)',
+          'A real shot: 15 g of coffee, the scale and the pressure sensor; run the flow and the pressure calibrations first. On each ding move the paddle as asked, as quickly as you can. After a gentle fill and soak, the pour holds the paddle at ½, ¾, fully open, ½ again and ¼ for 4 s each: how much each position lets through with the puck behind it, so that pours can say where to set the paddle. The cup comes out long (about 1:4).',
+          PUCK,
         )
-      : build(
-          'Calibrate (pressure)',
-          'No coffee: a blind basket in the portafilter. Needs the pressure sensor; run the water calibration first. On each ding move the paddle or the lever as asked, as quickly as you can. Measures the pump pressure, the water and air in the group, and how fast it vents.',
-          BLIND,
-        );
+      : _kind === 'water'
+        ? build(
+            'Calibrate (flow)',
+            'No coffee and no portafilter: a large cup (300 ml or more) on the scale under the group. Needs the scale. On each ding move the paddle or the lever as asked, as quickly as you can. Measures the flow at each paddle position, how fast the flow follows the paddle, and your reaction time.',
+            WATER,
+          )
+        : build(
+            'Calibrate (pressure)',
+            'No coffee: a blind basket in the portafilter. Needs the pressure sensor; run the water calibration first. On each ding move the paddle or the lever as asked, as quickly as you can. Measures the pump pressure, the water and air in the group, and how fast it vents.',
+            BLIND,
+          );
   p.calibration = _kind;
   p.builtin_id = DECENT_CALIBRATION_IDS[_kind];
   p.target_weight = 0;

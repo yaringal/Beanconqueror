@@ -5669,8 +5669,8 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     const kind = this.decentSession?.profile?.calibration;
     if (!kind) return undefined;
     const need = DECENT_CALIBRATION_NEEDS[kind];
-    if (need === 'scale' && !this.smartScaleConnected()) return 'scale';
-    if (need === 'pressure' && !this.pressureDeviceConnected()) {
+    if (need.includes('scale') && !this.smartScaleConnected()) return 'scale';
+    if (need.includes('pressure') && !this.pressureDeviceConnected()) {
       return 'pressure';
     }
     return undefined;

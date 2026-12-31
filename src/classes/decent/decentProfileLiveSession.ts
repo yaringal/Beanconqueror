@@ -1217,7 +1217,13 @@ export class DecentProfileLiveSession {
         .map((x) => ({ t: x.t, weight: x.weight })),
       this.pressureSamples(),
       // the water run's flow and reaction time, for the blind basket's fill
-      { delay: this.machine.actuationDelay, maxFlow: this.machine.maxFlow },
+      {
+        delay: this.machine.actuationDelay,
+        maxFlow: this.machine.maxFlow,
+        // the puck run: the free flows and the pump's pressure
+        positions: this.machine.positions,
+        maxPressure: this.machine.maxPressure,
+      },
     );
   }
 

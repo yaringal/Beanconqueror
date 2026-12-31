@@ -31,9 +31,12 @@ import {
 } from '../../../classes/decent/decentFillModel';
 import { decentLearnedValue } from '../../../classes/decent/decentLearning';
 import {
+  DECENT_CALIBRATION_KEYS,
   DECENT_MACHINE_USER_PRESETS,
   decentEffectiveMachine,
   decentForgetBean,
+  decentForgetCalibration,
+  decentForgetShots,
   DecentLearnedKey,
   decentMachineFromPreset,
   IDecentMachineSettings,
@@ -321,6 +324,21 @@ export class DecentMachineSettingsComponent implements OnChanges {
     add('groupVent', med('groupVent'), 's');
     add('ventTau', eff.learnedVentTau ?? 0, 's');
     add('fillVolume', eff.learnedFillVolume ?? 0, 'ml');
+    // the puck calibration: what ½ open passes with 6 bar on the puck, by
+    // the fitted curve – then how well the curve fits the run
+    if (l.valveExp?.length && eff.learnedValveExp !== undefined) {
+      const half = pos(0.5);
+      const pm = eff.maxPressure;
+      const q =
+        pm > 6 ? half * Math.pow((pm - 6) / pm, eff.learnedValveExp) : 0;
+      rows.push({
+        key: 'valveExp',
+        value: `${q.toFixed(1)} g/s (exponent ${eff.learnedValveExp.toFixed(2)})`,
+        n: l.valveExp.length,
+      });
+    }
+    add('valveRms', med('valveRms'), 'g/s');
+    add('valveRepeat', med('valveRepeat'), 'g/s');
     // how each position given for the pre-infusion hold went
     // (per saved brew: a deleted brew's go is gone with it)
     const told: number[] = [];
@@ -407,10 +425,33 @@ export class DecentMachineSettingsComponent implements OnChanges {
     return p ? `${p.flow.toFixed(1)} g/s` : '';
   }
 
-  public forgetLearned() {
-    const next = { ...this.value };
-    delete next.learned;
-    delete next.useLearned;
+  /**
+   * What was learned, by where it came from: each calibration (with its
+   * own Forget), then the shots – the reaction time comes from all of them
+   * and is shown with the shots.
+   */
+  public learnedGroups(): {
+    kind: 'water' | 'blind' | 'puck' | 'shots';
+    rows: ReturnType<DecentMachineSettingsComponent['learnedList']>;
+  }[] {
+    const rows = this.learnedList();
+    const of = (_k: string) =>
+      (
+        Object.keys(DECENT_CALIBRATION_KEYS) as ('water' | 'blind' | 'puck')[]
+      ).find((c) => (DECENT_CALIBRATION_KEYS[c] as string[]).includes(_k)) ??
+      'shots';
+    return (['water', 'blind', 'puck', 'shots'] as const)
+      .map((kind) => ({ kind, rows: rows.filter((r) => of(r.key) === kind) }))
+      .filter((g) => g.rows.length);
+  }
+
+  public forgetGroup(_kind: 'water' | 'blind' | 'puck' | 'shots') {
+    const next = JSON.parse(JSON.stringify(this.value));
+    const changed =
+      _kind === 'shots'
+        ? decentForgetShots(next)
+        : decentForgetCalibration(next, _kind);
+    if (!changed) return;
     this.value = next;
     this.emit();
   }

@@ -484,7 +484,34 @@ export type DecentLearnedKey =
   /** the position given for the pre-infusion hold, and how it went (+1 too
    * open, 0 right, −1 too closed): the history shown in the settings */
   | 'preHoldTold'
-  | 'preHoldOutcome';
+  | 'preHoldOutcome'
+  /** the puck calibration (decentLearning): how the paddle's flow falls
+   * with the puck's pressure, how well that fits, and how far apart the
+   * same position came out on a tighter and a looser puck */
+  | 'valveExp'
+  | 'valveRms'
+  | 'valveRepeat';
+
+/**
+ * What each calibration run measures (its own; the reaction time comes
+ * from every run and every shot). A run's values are recognised by these.
+ */
+export const DECENT_CALIBRATION_KEYS: Record<
+  'water' | 'blind' | 'puck',
+  DecentLearnedKey[]
+> = {
+  water: [
+    'maxFlow',
+    'minFlow',
+    'pos25',
+    'pos50',
+    'pos75',
+    'flowLag',
+    'flowCutLag',
+  ],
+  blind: ['maxPressure', 'airVolume', 'deadVolume', 'groupVent'],
+  puck: ['valveExp', 'valveRms', 'valveRepeat'],
+};
 
 /** The machine with what was learned that has no setting of its own. */
 export type IDecentEffectiveMachine = IDecentMachineSettings & {
@@ -494,6 +521,8 @@ export type IDecentEffectiveMachine = IDecentMachineSettings & {
   learnedAirVolume?: number;
   /** paddle position to start a pressure hold before the first drops */
   learnedPreHoldPos?: number;
+  /** the puck calibration: q = free flow · ((Pmax − p)/Pmax)^n */
+  learnedValveExp?: number;
 };
 
 export function decentEffectiveMachine(
@@ -550,6 +579,9 @@ export function decentEffectiveMachine(
       0,
       200,
     );
+  }
+  if (l.valveExp?.length) {
+    m.learnedValveExp = clamp(decentLearnedValue(l.valveExp, NaN), 0.2, 1.5);
   }
   if (l.preHoldPos?.length) {
     m.learnedPreHoldPos = decentQuarter(
@@ -662,4 +694,62 @@ export function decentForgetBean(
     if (decentForgetBrew(_machine, id, ['fillVolume'])) n++;
   }
   return n;
+}
+
+/**
+ * Forget one calibration: every run of it (by what each saved run measured,
+ * its reaction times too) and whatever of its own measurements is left
+ * from runs no longer remembered. The rest – the other calibrations, the
+ * shots – stays.
+ */
+export function decentForgetCalibration(
+  _machine: IDecentMachineSettings,
+  _kind: 'water' | 'blind' | 'puck',
+): boolean {
+  const own = DECENT_CALIBRATION_KEYS[_kind];
+  let changed = false;
+  for (const [id, mine] of Object.entries(_machine?.learnedBy ?? {})) {
+    if (own.some((k) => mine[k]?.length)) {
+      changed = decentForgetBrew(_machine, id) || changed;
+    }
+  }
+  const learned = { ...(_machine.learned ?? {}) };
+  for (const k of own) {
+    if (learned[k]) {
+      delete learned[k];
+      changed = true;
+    }
+  }
+  _machine.learned = learned;
+  return changed;
+}
+
+/**
+ * Forget what the shots taught (not the calibrations): each remembered
+ * shot's measurements, and what only shots measure.
+ */
+export function decentForgetShots(_machine: IDecentMachineSettings): boolean {
+  const cal = Object.values(DECENT_CALIBRATION_KEYS).flat();
+  let changed = false;
+  for (const [id, mine] of Object.entries(_machine?.learnedBy ?? {})) {
+    if (!cal.some((k) => mine[k]?.length)) {
+      changed = decentForgetBrew(_machine, id) || changed;
+    }
+  }
+  const learned = { ...(_machine.learned ?? {}) };
+  const shotOnly: DecentLearnedKey[] = [
+    'ventTau',
+    'fillVolume',
+    'preHoldPos',
+    'preHoldTold',
+    'preHoldOutcome',
+  ];
+  for (const k of shotOnly) {
+    if (learned[k]) {
+      delete learned[k];
+      changed = true;
+    }
+  }
+  _machine.learned = learned;
+  return changed;
 }

@@ -52,6 +52,8 @@ export interface IDecentStep {
   say?: string;
   /** calibration: the paddle position the step asks for (0 closed … 1 fully open), −1 pump off */
   calibrationAt?: number;
+  /** calibration: a position held to measure (the puck run's pour) */
+  calibrationMeasure?: boolean;
 }
 
 export type DecentProfileFamily = 'D-Flow' | 'A-Flow' | undefined;
@@ -86,7 +88,7 @@ export interface IDecentProfile {
   /** Set on profiles that come with Beanconqueror (see builtInDecentProfiles). */
   builtin_id?: string;
   /** a calibration run (decentCalibration), not a coffee profile */
-  calibration?: 'water' | 'blind';
+  calibration?: 'water' | 'blind' | 'puck';
   /**
    * A D-Flow profile set up as one of Damian Brakel's own (the D-Flow
    * wizard's Q or La Pavoni preset): dialled in for a 6–9 bar peak rather

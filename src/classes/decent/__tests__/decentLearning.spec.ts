@@ -13,6 +13,8 @@ import {
   decentAddLearning,
   decentEffectiveMachine,
   decentForgetBrew,
+  decentForgetCalibration,
+  decentForgetShots,
   normaliseDecentMachine,
 } from '../decentMachine';
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
@@ -432,5 +434,136 @@ describe('the shot fill, learned from saved brews', () => {
     decentAddLearning(m, 'cal', { airVolume: [30] });
     const model = new DecentShotModel(decentEffectiveMachine(m), undefined);
     expect(model.air).toBe(DecentShotModel.AIR_VOLUME);
+  });
+});
+
+describe('the puck calibration', () => {
+  /**
+   * The run as recorded: its pour holds each position; the puck loosens
+   * over the pour (its resistance falls), the paddle passes
+   * q = F·((10 − p)/10)^n and the puck takes p = R·q.
+   */
+  const run = (_n: number, _lateHalf = 1) => {
+    const profile = decentCalibrationProfile('puck');
+    const free: Record<number, number> = {
+      0.25: 2,
+      0.5: 2.9,
+      0.75: 4.2,
+      1: 6.2,
+    };
+    const samples: {
+      t: number;
+      step: number;
+      weight: number;
+      pressure: number;
+    }[] = [];
+    let t = 0;
+    let w = 0;
+    let half = 0;
+    profile.steps.forEach((st, i) => {
+      const dur = st.calibrationMeasure ? st.seconds : 3;
+      const at = st.calibrationAt;
+      if (st.calibrationMeasure && at === 0.5) half++;
+      for (let k = 0; k < dur * 10; k++, t = Math.round((t + 0.1) * 10) / 10) {
+        let q = 0;
+        let p = 0;
+        if (st.calibrationMeasure) {
+          // resistance from 3 to 1.5 bar per g/s over the pour
+          const r = 3 - (1.5 * (t - 30)) / 20;
+          // solve q = F((10 − R q)/10)^n by bisection
+          let lo = 0;
+          let hi = free[at];
+          for (let j = 0; j < 40; j++) {
+            const m = (lo + hi) / 2;
+            const f = free[at] * Math.pow(Math.max(0, (10 - r * m) / 10), _n);
+            if (f > m) lo = m;
+            else hi = m;
+          }
+          q = lo * (half === 2 ? _lateHalf : 1);
+          p = r * lo;
+        }
+        w += q * 0.1;
+        samples.push({ t, step: i, weight: w, pressure: p });
+      }
+    });
+    return decentLearnCalibration(
+      'puck',
+      decentCalibrationSteps(profile, samples),
+      samples.map((x) => ({ t: x.t, weight: x.weight })),
+      samples,
+      {
+        delay: 0.9,
+        maxFlow: 6.2,
+        positions: Object.entries(free).map(([at, flow]) => ({
+          at: +at,
+          flow,
+        })),
+        maxPressure: 10,
+      },
+    );
+  };
+
+  it('fits one curve for the paddle with the puck behind it', () => {
+    const r = run(0.6);
+    expect(Math.abs(r.valveExp[0] - 0.6)).toBeLessThan(0.05);
+    expect(r.valveRms[0]).toBeLessThan(0.05);
+    // ½ twice, on a tighter and a looser puck: on the same curve
+    expect(r.valveRepeat[0]).toBeLessThan(0.05);
+  });
+
+  it('shows when the same position comes out differently on a looser puck', () => {
+    const r = run(0.6, 1.3);
+    expect(r.valveRepeat[0]).toBeGreaterThan(0.3);
+  });
+
+  it('is a shot: says so, needs both sensors, ends its fill and soak early', () => {
+    const p = decentCalibrationProfile('puck');
+    expect(p.calibration).toBe('puck');
+    expect(p.steps[0].say).toContain('15 g');
+    expect(p.steps[1].exit?.type).toBe('pressure');
+    expect(p.steps[2].weight).toBeGreaterThan(0);
+    expect(p.steps.filter((s) => s.calibrationMeasure).length).toBe(5);
+  });
+});
+
+describe('forgetting one calibration', () => {
+  const machine = () => {
+    const m = normaliseDecentMachine(undefined, 'PORTAFILTER' as any);
+    decentAddLearning(m, 'water', {
+      delay: [0.7],
+      pos50: [2.9],
+      maxFlow: [6.2],
+    });
+    decentAddLearning(m, 'blind', { delay: [0.6], maxPressure: [10] });
+    decentAddLearning(m, 'puck', { valveExp: [0.6], valveRms: [0.1] });
+    decentAddLearning(m, 'shot', { delay: [1.1], fillVolume: [22] });
+    return m;
+  };
+
+  it('takes out that calibration only (its reaction time too)', () => {
+    const m = machine();
+    expect(decentForgetCalibration(m, 'water')).toBeTrue();
+    expect(m.learned.pos50).toBeUndefined();
+    expect(m.learned.maxFlow).toBeUndefined();
+    expect(m.learned.delay).toEqual([0.6, 1.1]);
+    expect(m.learned.maxPressure).toEqual([10]);
+    expect(m.learned.valveExp).toEqual([0.6]);
+    expect(m.learned.fillVolume).toEqual([22]);
+  });
+
+  it('forgets a calibration even once its runs are no longer remembered', () => {
+    const m = machine();
+    delete m.learnedBy.puck;
+    expect(decentForgetCalibration(m, 'puck')).toBeTrue();
+    expect(m.learned.valveExp).toBeUndefined();
+    expect(m.learned.valveRms).toBeUndefined();
+  });
+
+  it('the shots: only what they taught', () => {
+    const m = machine();
+    expect(decentForgetShots(m)).toBeTrue();
+    expect(m.learned.fillVolume).toBeUndefined();
+    expect(m.learned.delay).toEqual([0.7, 0.6]);
+    expect(m.learned.pos50).toEqual([2.9]);
   });
 });

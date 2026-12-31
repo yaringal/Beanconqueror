@@ -110,7 +110,7 @@ export class DecentBuiltInProfilesService {
       });
     }
     // calibration runs (decentCalibration): learn the machine and the person
-    for (const kind of ['water', 'blind'] as DecentCalibrationKind[]) {
+    for (const kind of ['water', 'blind', 'puck'] as DecentCalibrationKind[]) {
       const profile = decentCalibrationProfile(kind);
       list.push({
         id: DECENT_CALIBRATION_IDS[kind],
@@ -120,9 +120,15 @@ export class DecentBuiltInProfilesService {
           'Beanconqueror',
           kind === 'water'
             ? 'DECENT_PROFILE.BUILTIN_FOR_CALIBRATE_WATER'
-            : 'DECENT_PROFILE.BUILTIN_FOR_CALIBRATE_BLIND',
+            : kind === 'blind'
+              ? 'DECENT_PROFILE.BUILTIN_FOR_CALIBRATE_BLIND'
+              : 'DECENT_PROFILE.BUILTIN_FOR_CALIBRATE_PUCK',
         ),
-        note: this.tr('DECENT_PROFILE.BUILTIN_NOTE_CALIBRATE'),
+        note: this.tr(
+          kind === 'puck'
+            ? 'DECENT_PROFILE.BUILTIN_NOTE_CALIBRATE_PUCK'
+            : 'DECENT_PROFILE.BUILTIN_NOTE_CALIBRATE',
+        ),
       });
     }
     for (const entry of [

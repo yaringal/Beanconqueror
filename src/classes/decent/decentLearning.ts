@@ -183,6 +183,8 @@ export interface IDecentCalibrationStep {
   /** paddle position before / asked for: 0 closed … 1 fully open, −1 pump off */
   from: number;
   to: number;
+  /** a position held to measure (the puck run's pour) */
+  measure?: boolean;
 }
 
 /** What a calibration run measured (each value once per change). */
@@ -200,6 +202,9 @@ export type IDecentCalibrationResult = Partial<
     | 'airVolume'
     | 'deadVolume'
     | 'groupVent'
+    | 'valveExp'
+    | 'valveRms'
+    | 'valveRepeat'
     | 'skipped',
     number[]
   >
@@ -231,11 +236,17 @@ const POSITION_KEY: Record<string, keyof IDecentCalibrationResult> = {
  * reaction time directly.
  */
 export function decentLearnCalibration(
-  _kind: 'water' | 'blind',
+  _kind: 'water' | 'blind' | 'puck',
   _steps: IDecentCalibrationStep[],
   _weight: IDecentWeightSample[],
   _pressure: { t: number; pressure: number }[],
-  _known?: { delay: number; maxFlow: number },
+  _known?: {
+    delay: number;
+    maxFlow: number;
+    /** the puck run: the free flows (water run) and the pump's pressure */
+    positions?: { at: number; flow: number }[];
+    maxPressure?: number;
+  },
 ): IDecentCalibrationResult {
   const out: IDecentCalibrationResult = {};
   const add = (k: keyof IDecentCalibrationResult, v: number) => {
@@ -248,6 +259,10 @@ export function decentLearnCalibration(
     .filter((x) => Number.isFinite(x.t) && Number.isFinite(x.pressure))
     .sort((a, b) => a.t - b.t);
   let firstStart = true;
+  if (_kind === 'puck') {
+    decentLearnPuckValve(_steps, w, p, _known, add);
+    return out;
+  }
   if (_kind === 'water') {
     decentLearnWaterChanges(_steps, w, add);
   }
@@ -335,7 +350,9 @@ export function decentLearnCalibration(
  * end; with the paddle position before and after (`calibrationAt`).
  */
 export function decentCalibrationSteps(
-  _profile: { steps: { calibrationAt?: number }[] },
+  _profile: {
+    steps: { calibrationAt?: number; calibrationMeasure?: boolean }[];
+  },
   _samples: { t: number; step: number }[],
 ): IDecentCalibrationStep[] {
   const steps: IDecentCalibrationStep[] = [];
@@ -347,7 +364,13 @@ export function decentCalibrationSteps(
     const to = _profile.steps[x.step]?.calibrationAt;
     last = x.step;
     if (x.step > 0 && Number.isFinite(to) && Number.isFinite(from)) {
-      steps.push({ at: x.t, until: x.t, from: from, to: to });
+      steps.push({
+        at: x.t,
+        until: x.t,
+        from: from,
+        to: to,
+        measure: _profile.steps[x.step]?.calibrationMeasure || undefined,
+      });
     }
   }
   const end = _samples?.[_samples.length - 1]?.t;
@@ -397,6 +420,9 @@ const SUMMARY: [keyof IDecentCalibrationResult, string, string][] = [
   ['deadVolume', 'water before pressure', 'ml'],
   ['airVolume', 'trapped air', 'ml'],
   ['groupVent', 'group vents in', 's'],
+  ['valveExp', 'paddle with a puck, exponent', ''],
+  ['valveRms', 'that curve fits within', 'g/s'],
+  ['valveRepeat', '½ early vs late, apart', 'g/s'],
 ];
 
 /**
@@ -520,4 +546,74 @@ function decentLearnWaterChanges(
     // one lag per run (a run is one measurement of it)
     if (fitted) _add(opening ? 'flowLag' : 'flowCutLag', best.tau);
   }
+}
+
+/**
+ * The puck run's pour: each position held (`measure`) gives the flow it
+ * passes with the puck's pressure behind it – the cup's flow and the
+ * group's pressure over the last 1.5 s of the hold (the cup's flow lags the
+ * paddle). The paddle is a valve before the puck; with the pump at its
+ * pressure Pmax (blind basket) and the position's free flow F (water run,
+ * the group at 0 bar), the flow with p bar on the puck is taken as
+ *   q = F · ((Pmax − p) / Pmax)^n
+ * with one n for all positions: 1 if the flow goes with the pressure across
+ * the valve, ½ if it goes like a tap's. Fitted to all the holds; how well it
+ * fits (rms), and how far apart the two holds at the same position come out
+ * from the curve – one on a tighter puck, one on a looser – are measured
+ * too: if those disagree, the flow depends on more than the opening.
+ */
+function decentLearnPuckValve(
+  _steps: IDecentCalibrationStep[],
+  _w: IDecentWeightSample[],
+  _p: { t: number; pressure: number }[],
+  _known: { positions?: { at: number; flow: number }[]; maxPressure?: number },
+  _add: (k: keyof IDecentCalibrationResult, v: number) => void,
+) {
+  const pmax = _known?.maxPressure;
+  const free = (_at: number) =>
+    _known?.positions?.find((x) => Math.abs(x.at - _at) < 0.01)?.flow;
+  if (!(pmax > 0)) return;
+  const pts: { at: number; p: number; q: number; free: number }[] = [];
+  for (const st of _steps) {
+    if (!st.measure || !(st.to > 0)) continue;
+    const from = st.until - 1.5;
+    const win = _w.filter((x) => x.t >= from && x.t <= st.until);
+    const pr = _p
+      .filter((x) => x.t >= from && x.t <= st.until)
+      .map((x) => x.pressure);
+    const f = free(st.to);
+    if (win.length < 5 || pr.length < 3 || !(f > 0)) {
+      _add('skipped', 1);
+      continue;
+    }
+    const q = Math.max(0, line(win).slope);
+    const pressure = median(pr);
+    // the pump's pressure on the puck (or more): nothing across the valve
+    if (!(pressure < pmax - 0.3)) {
+      _add('skipped', 1);
+      continue;
+    }
+    pts.push({ at: st.to, p: pressure, q: q, free: f });
+  }
+  if (pts.length < 3) return;
+  const resid = (_n: number) =>
+    pts.map((x) => x.q - x.free * Math.pow((pmax - x.p) / pmax, _n));
+  let best = { n: 1, sse: Infinity };
+  for (let n = 0.2; n <= 1.5001; n += 0.01) {
+    const sse = resid(n).reduce((a, r) => a + r * r, 0);
+    if (sse < best.sse) best = { n, sse };
+  }
+  _add('valveExp', best.n);
+  _add('valveRms', Math.sqrt(best.sse / pts.length));
+  // the same position twice: how far apart they come out from the curve
+  const r = resid(best.n);
+  let apart: number | undefined;
+  for (let i = 0; i < pts.length; i++) {
+    for (let j = i + 1; j < pts.length; j++) {
+      if (Math.abs(pts[i].at - pts[j].at) < 0.01) {
+        apart = Math.max(apart ?? 0, Math.abs(r[i] - r[j]));
+      }
+    }
+  }
+  if (apart !== undefined) _add('valveRepeat', apart);
 }
