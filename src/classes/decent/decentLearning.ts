@@ -447,7 +447,7 @@ export function decentCalibrationSummary(
     'Measured: ' +
     parts.join(' · ') +
     (skipped
-      ? ` · ${skipped} change(s) left out: the curve didn't fit them`
+      ? ` · ${skipped} left out: not settled, or the curve didn't fit them`
       : '')
   );
 }
@@ -551,8 +551,9 @@ function decentLearnWaterChanges(
 /**
  * The puck run's pour: each position held (`measure`) gives the flow it
  * passes with the puck's pressure behind it – the cup's flow and the
- * group's pressure over the last 1.5 s of the hold (the cup's flow lags the
- * paddle). The paddle is a valve before the puck; with the pump at its
+ * group's pressure over the last 2 s of the hold, if they have settled (the
+ * cup's flow lags the paddle; the puck and the headspace take a while to
+ * fill or empty after a move). The paddle is a valve before the puck; with the pump at its
  * pressure Pmax (blind basket) and the position's free flow F (water run,
  * the group at 0 bar), the flow with p bar on the puck is taken as
  *   q = F · ((Pmax − p) / Pmax)^n
@@ -562,6 +563,10 @@ function decentLearnWaterChanges(
  * from the curve – one on a tighter puck, one on a looser – are measured
  * too: if those disagree, the flow depends on more than the opening.
  */
+/** A hold has settled when its last 2 s halves agree within these. */
+const PUCK_SETTLED_FLOW = 0.2;
+const PUCK_SETTLED_PRESSURE = 0.15;
+
 function decentLearnPuckValve(
   _steps: IDecentCalibrationStep[],
   _w: IDecentWeightSample[],
@@ -576,13 +581,34 @@ function decentLearnPuckValve(
   const pts: { at: number; p: number; q: number; free: number }[] = [];
   for (const st of _steps) {
     if (!st.measure || !(st.to > 0)) continue;
-    const from = st.until - 1.5;
+    // the last 2 s of the hold, in two halves: settled if the flow and the
+    // pressure agree between them – a hold still moving after the paddle
+    // (or the puck and headspace still filling or emptying) is left out
+    const from = st.until - 2;
+    const mid = st.until - 1;
     const win = _w.filter((x) => x.t >= from && x.t <= st.until);
-    const pr = _p
-      .filter((x) => x.t >= from && x.t <= st.until)
-      .map((x) => x.pressure);
+    const winA = win.filter((x) => x.t <= mid);
+    const winB = win.filter((x) => x.t >= mid);
+    const prOf = (_a: number, _b: number) =>
+      _p.filter((x) => x.t >= _a && x.t <= _b).map((x) => x.pressure);
+    const pr = prOf(from, st.until);
+    const prA = prOf(from, mid);
+    const prB = prOf(mid, st.until);
     const f = free(st.to);
-    if (win.length < 5 || pr.length < 3 || !(f > 0)) {
+    if (
+      winA.length < 4 ||
+      winB.length < 4 ||
+      prA.length < 2 ||
+      prB.length < 2 ||
+      !(f > 0)
+    ) {
+      _add('skipped', 1);
+      continue;
+    }
+    const settled =
+      Math.abs(line(winA).slope - line(winB).slope) <= PUCK_SETTLED_FLOW &&
+      Math.abs(median(prA) - median(prB)) <= PUCK_SETTLED_PRESSURE;
+    if (!settled) {
       _add('skipped', 1);
       continue;
     }

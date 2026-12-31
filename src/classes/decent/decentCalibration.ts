@@ -16,13 +16,13 @@ import { DecentProfileParser } from './decentProfileParser';
  *   builds and the air trapped in it, how fast the group vents when the
  *   pump stops. Needs the pressure sensor (and the water run first, for the
  *   flow and the reaction time).
- * puck: a real shot – after a gentle fill and soak, the pour holds the
- *   paddle at ½, ¾, fully open, ½ and ¼ in turn: the flow each passes with
- *   the puck's pressure behind it. The paddle is a valve before the puck:
+ * puck: a real shot (coffee to throw away) – after a gentle fill and soak,
+ *   the pour holds the paddle at ¼, ½, ¾, fully open, then ¾, ½ and ¼
+ *   again: the flow each passes with the puck's pressure behind it. The paddle is a valve before the puck:
  *   its flow depends on its opening and the pressure across it, the puck
  *   only sets where the pressure sits – so one curve per position, which
- *   the puck walks along as it loosens (½ comes twice, on a tighter and a
- *   looser puck: the check). Needs the scale and the pressure sensor (and
+ *   the puck walks along as it loosens (each position but fully open comes
+ *   twice, on a tighter and a looser puck: the check). Needs the scale and the pressure sensor (and
  *   both runs above first, for the free flows and the pump's pressure).
  */
 export type DecentCalibrationKind = 'water' | 'blind' | 'puck';
@@ -99,10 +99,17 @@ const BLIND: ICalStep[] = [
   { name: 'Pump off again', say: 'Lower the lever', at: -1, seconds: 8 },
 ];
 
+/**
+ * The puck run's holds (s): long enough for the flow and the pressure to
+ * settle after each move (4 s was not – the cup's flow was still moving);
+ * only a hold that settled is used (decentLearnPuckValve).
+ */
+const PUCK_HOLD = 8;
+
 const PUCK: ICalStep[] = [
   {
     name: 'Ready',
-    say: 'A shot: 15 g of coffee, as you would pull it. Pump off',
+    say: 'A shot: 15 g of coffee you can throw away, a big cup. Pump off',
     at: -1,
     seconds: 5,
   },
@@ -120,41 +127,25 @@ const PUCK: ICalStep[] = [
     seconds: 20,
     weight: 1,
   },
-  {
-    name: '½ open',
-    say: 'Paddle to ½ open',
-    at: 0.5,
-    seconds: 4,
-    measure: true,
-  },
-  {
-    name: '¾ open',
-    say: 'Paddle to ¾ open',
-    at: 0.75,
-    seconds: 4,
-    measure: true,
-  },
-  {
-    name: 'Fully open',
-    say: 'Open the paddle fully',
-    at: 1,
-    seconds: 4,
-    measure: true,
-  },
-  {
-    name: '½ open again',
-    say: 'Paddle to ½ open',
-    at: 0.5,
-    seconds: 4,
-    measure: true,
-  },
-  {
-    name: '¼ open',
-    say: 'Paddle to ¼ open',
-    at: 0.25,
-    seconds: 4,
-    measure: true,
-  },
+  ...(
+    [
+      ['¼ open', 'Keep the paddle at ¼ open', 0.25],
+      ['½ open', 'Paddle to ½ open', 0.5],
+      ['¾ open', 'Paddle to ¾ open', 0.75],
+      ['Fully open', 'Open the paddle fully', 1],
+      ['¾ open again', 'Paddle to ¾ open', 0.75],
+      ['½ open again', 'Paddle to ½ open', 0.5],
+      ['¼ open again', 'Paddle to ¼ open', 0.25],
+    ] as [string, string, number][]
+  ).map(
+    ([name, say, at]): ICalStep => ({
+      name,
+      say,
+      at,
+      seconds: PUCK_HOLD,
+      measure: true,
+    }),
+  ),
   { name: 'Pump off', say: 'Lower the lever', at: -1, seconds: 5 },
 ];
 
@@ -197,7 +188,7 @@ export function decentCalibrationProfile(
     _kind === 'puck'
       ? build(
           'Calibrate (paddle with a puck)',
-          'A real shot: 15 g of coffee, the scale and the pressure sensor; run the flow and the pressure calibrations first. On each ding move the paddle as asked, as quickly as you can. After a gentle fill and soak, the pour holds the paddle at ½, ¾, fully open, ½ again and ¼ for 4 s each: how much each position lets through with the puck behind it, so that pours can say where to set the paddle. The cup comes out long (about 1:4).',
+          'A real shot: 15 g of coffee, the scale and the pressure sensor; run the flow and the pressure calibrations first. On each ding move the paddle as asked, as quickly as you can. After a gentle fill and soak, the pour holds the paddle at ¼, ½, ¾, fully open, then ¾, ½ and ¼ again, 8 s each: how much each position lets through with the puck behind it (each on a tighter and a looser puck), so that pours can say where to set the paddle. About 170 g comes out: use coffee you can throw away, and a big cup.',
           PUCK,
         )
       : _kind === 'water'

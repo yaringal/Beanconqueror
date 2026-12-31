@@ -300,7 +300,7 @@ describe('decentCalibrationSummary', () => {
     });
     expect(text).toContain('reaction time 0.6 s (0.4–0.9, 3)');
     expect(text).toContain('fully open 9.0 g/s');
-    expect(text).toContain('1 change(s) left out');
+    expect(text).toContain('1 left out');
     expect(decentCalibrationSummary({})).toContain('Measured nothing');
   });
 });
@@ -443,7 +443,7 @@ describe('the puck calibration', () => {
    * over the pour (its resistance falls), the paddle passes
    * q = F·((10 − p)/10)^n and the puck takes p = R·q.
    */
-  const run = (_n: number, _lateHalf = 1) => {
+  const run = (_n: number, _lateHalf = 1, _drift = false) => {
     const profile = decentCalibrationProfile('puck');
     const free: Record<number, number> = {
       0.25: 2,
@@ -460,16 +460,19 @@ describe('the puck calibration', () => {
     let t = 0;
     let w = 0;
     let half = 0;
+    let hold = -1;
     profile.steps.forEach((st, i) => {
       const dur = st.calibrationMeasure ? st.seconds : 3;
       const at = st.calibrationAt;
+      if (st.calibrationMeasure) hold++;
       if (st.calibrationMeasure && at === 0.5) half++;
       for (let k = 0; k < dur * 10; k++, t = Math.round((t + 0.1) * 10) / 10) {
         let q = 0;
         let p = 0;
         if (st.calibrationMeasure) {
-          // resistance from 3 to 1.5 bar per g/s over the pour
-          const r = 3 - (1.5 * (t - 30)) / 20;
+          // the puck loosens from hold to hold: 3 down to 1.5 bar per g/s
+          // (one hold still settling, if asked: its flow climbing to the end)
+          const r = 3 - 0.25 * hold;
           // solve q = F((10 − R q)/10)^n by bisection
           let lo = 0;
           let hi = free[at];
@@ -479,8 +482,14 @@ describe('the puck calibration', () => {
             if (f > m) lo = m;
             else hi = m;
           }
-          q = lo * (half === 2 ? _lateHalf : 1);
+          q = lo * (half === 2 && at === 0.5 ? _lateHalf : 1);
           p = r * lo;
+          if (_drift && hold === 1) {
+            // still climbing at the end: the flow and the pressure
+            const f = 0.5 + (0.5 * k) / (dur * 10);
+            q *= f;
+            p *= f;
+          }
         }
         w += q * 0.1;
         samples.push({ t, step: i, weight: w, pressure: p });
@@ -511,6 +520,12 @@ describe('the puck calibration', () => {
     expect(r.valveRepeat[0]).toBeLessThan(0.05);
   });
 
+  it('leaves out a hold that had not settled', () => {
+    const r = run(0.6, 1, true);
+    expect(r.skipped?.length).toBe(1);
+    expect(Math.abs(r.valveExp[0] - 0.6)).toBeLessThan(0.05);
+  });
+
   it('shows when the same position comes out differently on a looser puck', () => {
     const r = run(0.6, 1.3);
     expect(r.valveRepeat[0]).toBeGreaterThan(0.3);
@@ -522,7 +537,10 @@ describe('the puck calibration', () => {
     expect(p.steps[0].say).toContain('15 g');
     expect(p.steps[1].exit?.type).toBe('pressure');
     expect(p.steps[2].weight).toBeGreaterThan(0);
-    expect(p.steps.filter((s) => s.calibrationMeasure).length).toBe(5);
+    expect(p.steps.filter((s) => s.calibrationMeasure).length).toBe(7);
+    expect(
+      p.steps.every((s) => !s.calibrationMeasure || s.seconds >= 8),
+    ).toBeTrue();
   });
 });
 
