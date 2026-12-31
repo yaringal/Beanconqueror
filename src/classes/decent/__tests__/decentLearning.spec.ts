@@ -13,8 +13,7 @@ import {
   decentAddLearning,
   decentEffectiveMachine,
   decentForgetBrew,
-  decentForgetCalibration,
-  decentForgetShots,
+  decentForgetKeys,
   normaliseDecentMachine,
 } from '../decentMachine';
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
@@ -544,44 +543,32 @@ describe('the puck calibration', () => {
   });
 });
 
-describe('forgetting one calibration', () => {
-  const machine = () => {
+describe('forgetting one learned value', () => {
+  it('takes out that value only, from every brew that measured it', () => {
     const m = normaliseDecentMachine(undefined, 'PORTAFILTER' as any);
     decentAddLearning(m, 'water', {
       delay: [0.7],
+      pos25: [2.0],
+      pos75: [4.2],
       pos50: [2.9],
-      maxFlow: [6.2],
     });
-    decentAddLearning(m, 'blind', { delay: [0.6], maxPressure: [10] });
-    decentAddLearning(m, 'puck', { valveExp: [0.6], valveRms: [0.1] });
-    decentAddLearning(m, 'shot', { delay: [1.1], fillVolume: [22] });
-    return m;
-  };
-
-  it('takes out that calibration only (its reaction time too)', () => {
-    const m = machine();
-    expect(decentForgetCalibration(m, 'water')).toBeTrue();
-    expect(m.learned.pos50).toBeUndefined();
-    expect(m.learned.maxFlow).toBeUndefined();
-    expect(m.learned.delay).toEqual([0.6, 1.1]);
-    expect(m.learned.maxPressure).toEqual([10]);
-    expect(m.learned.valveExp).toEqual([0.6]);
-    expect(m.learned.fillVolume).toEqual([22]);
-  });
-
-  it('forgets a calibration even once its runs are no longer remembered', () => {
-    const m = machine();
-    delete m.learnedBy.puck;
-    expect(decentForgetCalibration(m, 'puck')).toBeTrue();
-    expect(m.learned.valveExp).toBeUndefined();
-    expect(m.learned.valveRms).toBeUndefined();
-  });
-
-  it('the shots: only what they taught', () => {
-    const m = machine();
-    expect(decentForgetShots(m)).toBeTrue();
-    expect(m.learned.fillVolume).toBeUndefined();
-    expect(m.learned.delay).toEqual([0.7, 0.6]);
-    expect(m.learned.pos50).toEqual([2.9]);
+    decentAddLearning(m, 'water2', { pos25: [1.9], pos50: [2.8] });
+    decentAddLearning(m, 'shot', {
+      preHoldTold: [0.25],
+      preHoldOutcome: [1],
+      fillVolume: [22],
+    });
+    expect(decentForgetKeys(m, ['pos25', 'pos75'])).toBeTrue();
+    expect(m.learned.pos25).toBeUndefined();
+    expect(m.learned.pos75).toBeUndefined();
+    expect(m.learned.pos50).toEqual([2.9, 2.8]);
+    expect(m.learned.delay).toEqual([0.7]);
+    expect(m.learnedBy.water.pos25).toBeUndefined();
+    expect(m.learnedBy.water.pos50).toEqual([2.9]);
+    expect(m.learnedBy.water2).toEqual({ pos50: [2.8] });
+    // the pre-infusion history: both its lists
+    expect(decentForgetKeys(m, ['preHoldTold', 'preHoldOutcome'])).toBeTrue();
+    expect(m.learned.preHoldTold).toBeUndefined();
+    expect(m.learnedBy.shot).toEqual({ fillVolume: [22] });
   });
 });

@@ -20,3 +20,19 @@
   font-weight: 600;
   color: var(--ion-color-dark);
 }
+/* one learned value per row, with its own Forget (a small pill) */
+.learned-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.row-forget {
+  flex: none;
+  border: 1px solid var(--ion-color-medium);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ion-color-medium-shade);
+  font-size: 11px;
+  padding: 1px 8px;
+}

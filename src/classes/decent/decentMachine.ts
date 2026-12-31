@@ -697,54 +697,19 @@ export function decentForgetBean(
 }
 
 /**
- * Forget one calibration: every run of it (by what each saved run measured,
- * its reaction times too) and whatever of its own measurements is left
- * from runs no longer remembered. The rest – the other calibrations, the
- * shots – stays.
+ * Forget single measurements (a row of the settings' list): their values,
+ * and each remembered brew's share of them – the rest stays.
  */
-export function decentForgetCalibration(
+export function decentForgetKeys(
   _machine: IDecentMachineSettings,
-  _kind: 'water' | 'blind' | 'puck',
+  _keys: DecentLearnedKey[],
 ): boolean {
-  const own = DECENT_CALIBRATION_KEYS[_kind];
   let changed = false;
-  for (const [id, mine] of Object.entries(_machine?.learnedBy ?? {})) {
-    if (own.some((k) => mine[k]?.length)) {
-      changed = decentForgetBrew(_machine, id) || changed;
-    }
+  for (const id of Object.keys(_machine?.learnedBy ?? {})) {
+    changed = decentForgetBrew(_machine, id, _keys) || changed;
   }
   const learned = { ...(_machine.learned ?? {}) };
-  for (const k of own) {
-    if (learned[k]) {
-      delete learned[k];
-      changed = true;
-    }
-  }
-  _machine.learned = learned;
-  return changed;
-}
-
-/**
- * Forget what the shots taught (not the calibrations): each remembered
- * shot's measurements, and what only shots measure.
- */
-export function decentForgetShots(_machine: IDecentMachineSettings): boolean {
-  const cal = Object.values(DECENT_CALIBRATION_KEYS).flat();
-  let changed = false;
-  for (const [id, mine] of Object.entries(_machine?.learnedBy ?? {})) {
-    if (!cal.some((k) => mine[k]?.length)) {
-      changed = decentForgetBrew(_machine, id) || changed;
-    }
-  }
-  const learned = { ...(_machine.learned ?? {}) };
-  const shotOnly: DecentLearnedKey[] = [
-    'ventTau',
-    'fillVolume',
-    'preHoldPos',
-    'preHoldTold',
-    'preHoldOutcome',
-  ];
-  for (const k of shotOnly) {
+  for (const k of _keys) {
     if (learned[k]) {
       delete learned[k];
       changed = true;

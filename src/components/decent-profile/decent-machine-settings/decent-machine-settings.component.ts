@@ -35,8 +35,7 @@ import {
   DECENT_MACHINE_USER_PRESETS,
   decentEffectiveMachine,
   decentForgetBean,
-  decentForgetCalibration,
-  decentForgetShots,
+  decentForgetKeys,
   DecentLearnedKey,
   decentMachineFromPreset,
   IDecentMachineSettings,
@@ -426,8 +425,8 @@ export class DecentMachineSettingsComponent implements OnChanges {
   }
 
   /**
-   * What was learned, by where it came from: each calibration (with its
-   * own Forget), then the shots – the reaction time comes from all of them
+   * What was learned, by where it came from: each calibration, then the
+   * shots (each value with its own Forget) – the reaction time comes from all of them
    * and is shown with the shots.
    */
   public learnedGroups(): {
@@ -445,13 +444,15 @@ export class DecentMachineSettingsComponent implements OnChanges {
       .filter((g) => g.rows.length);
   }
 
-  public forgetGroup(_kind: 'water' | 'blind' | 'puck' | 'shots') {
+  /** forget one row of what was learned (its measurements only) */
+  public forgetRow(_key: string) {
+    const keys: Record<string, DecentLearnedKey[]> = {
+      preHoldHistory: ['preHoldTold', 'preHoldOutcome'],
+    };
     const next = JSON.parse(JSON.stringify(this.value));
-    const changed =
-      _kind === 'shots'
-        ? decentForgetShots(next)
-        : decentForgetCalibration(next, _kind);
-    if (!changed) return;
+    if (!decentForgetKeys(next, keys[_key] ?? [_key as DecentLearnedKey])) {
+      return;
+    }
     this.value = next;
     this.emit();
   }
