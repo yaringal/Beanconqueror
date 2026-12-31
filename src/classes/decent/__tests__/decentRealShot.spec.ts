@@ -7,7 +7,7 @@ import {
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
 import { DFlow } from '../dFlow';
 import { FILL_SHOT } from './biancaFillShot.fixture';
-import { SEASONAL_10 } from './biancaSeasonal.fixture';
+import { SEASONAL_10, SEASONAL_10_GENTLE } from './biancaSeasonal.fixture';
 import { SHOT } from './biancaShot.fixture';
 import { GENTLE_13, SPIKE_13 } from './biancaSpike.fixture';
 
@@ -249,7 +249,7 @@ describe('by hand, what the model expects to blow up is followed earlier', () =>
     _shot.find((x) => (x.pressure ?? 0) >= _p)?.t;
 
   it('cues the 3 bar hold’s close-down before the pressure gets there', () => {
-    for (const shot of [SEASONAL_10, GENTLE_13, SHOT]) {
+    for (const shot of [SEASONAL_10, SEASONAL_10_GENTLE, GENTLE_13, SHOT]) {
       const ev = replay(shot);
       const shown = ev.find((e) => e.e === 'screen' && e.step === 1);
       const ding = ev.find((e) => e.e === 'ding' && e.step === 1 && e.closing);
@@ -268,11 +268,14 @@ describe('by hand, what the model expects to blow up is followed earlier', () =>
   it('puts a tight puck’s pour on its pressure limit from the cue', () => {
     // Seasonal Espresso: ~9 bar per g/s early in the pour – 2.5 g/s would
     // need far more than the 7 bar limit
-    const ev = replay(SEASONAL_10);
-    const pour = ev.find((e) => e.e === 'screen' && e.step === 2);
-    expect(pour.limit).toBeTrue();
-    const ding = ev.find((e) => e.e === 'ding' && e.step === 2);
-    expect(pour.t - ding.t).toBeLessThan(0.3);
+    // (and on 31 Dec, the cues followed: ~3.3 bar per g/s, ~2 g/s at the limit)
+    for (const shot of [SEASONAL_10, SEASONAL_10_GENTLE]) {
+      const ev = replay(shot);
+      const pour = ev.find((e) => e.e === 'screen' && e.step === 2);
+      expect(pour.limit).toBeTrue();
+      const ding = ev.find((e) => e.e === 'ding' && e.step === 2);
+      expect(pour.t - ding.t).toBeLessThan(0.3);
+    }
   });
 
   it('hands the pour back to its flow once that is met within the limit', () => {
