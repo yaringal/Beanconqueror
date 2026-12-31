@@ -1,6 +1,14 @@
 import { IGraph } from '../../interfaces/graph/iGraph';
+import { DECENT_CALIBRATION_IDS } from '../decent/decentCalibration';
 import { IDecentProfile } from '../decent/decentProfile';
 import { Config } from '../objectConfig/objectConfig';
+
+/** The calibration runs, in the order they are meant to be run. */
+const CALIBRATION_ORDER = [
+  DECENT_CALIBRATION_IDS.water,
+  DECENT_CALIBRATION_IDS.blind,
+  DECENT_CALIBRATION_IDS.puck,
+];
 
 export class Graph implements IGraph {
   public name: string;
@@ -18,6 +26,19 @@ export class Graph implements IGraph {
         : 0;
     const byKind = last(a) - last(b);
     if (byKind) return byKind;
+    // calibrations in the order they are run (flow, pressure, the puck),
+    // then cleaning
+    if (last(a)) {
+      const rank = (g: Graph) => {
+        const i = CALIBRATION_ORDER.indexOf(g?.decent_profile?.builtin_id);
+        if (i >= 0) return i;
+        return g?.decent_profile?.beverage_type === 'cleaning'
+          ? CALIBRATION_ORDER.length + 1
+          : CALIBRATION_ORDER.length;
+      };
+      const byRank = rank(a) - rank(b);
+      if (byRank) return byRank;
+    }
     const ta = a?.config?.unix_timestamp ?? 0;
     const tb = b?.config?.unix_timestamp ?? 0;
     return tb - ta || (a?.name ?? '').localeCompare(b?.name ?? '');

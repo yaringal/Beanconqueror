@@ -56,13 +56,13 @@ interface ICalStep {
 const WATER: ICalStep[] = [
   {
     name: 'Ready',
-    say: 'No coffee, no portafilter – big cup on the scale. Pump off',
+    say: 'No coffee, no portafilter – big cup on the scale. Paddle closed, pump off',
     at: -1,
     seconds: 5,
   },
   {
     name: 'Pump on, closed',
-    say: 'Lift the lever, paddle closed',
+    say: 'Lift the lever (the paddle stays closed)',
     at: 0,
     seconds: 5,
   },
@@ -79,13 +79,13 @@ const WATER: ICalStep[] = [
 const BLIND: ICalStep[] = [
   {
     name: 'Ready',
-    say: 'No coffee: blind basket in, pressure sensor on. Pump off',
+    say: 'No coffee: blind basket in, pressure sensor on. Paddle fully open, pump off',
     at: -1,
     seconds: 5,
   },
   {
     name: 'Pump on, fully open',
-    say: 'Paddle fully open, lift the lever',
+    say: 'Lift the lever (the paddle stays fully open)',
     at: 1,
     seconds: 12,
   },
@@ -109,13 +109,13 @@ const PUCK_HOLD = 8;
 const PUCK: ICalStep[] = [
   {
     name: 'Ready',
-    say: 'A shot: 15 g of coffee you can throw away, a big cup. Pump off',
+    say: 'A shot: 15 g of coffee you can throw away, a big cup. Paddle ¾ open, pump off',
     at: -1,
     seconds: 5,
   },
   {
     name: 'Fill',
-    say: 'Paddle ¾ open, lift the lever',
+    say: 'Lift the lever (the paddle stays ¾ open)',
     at: 0.75,
     seconds: 15,
     pressureOver: 0.5,

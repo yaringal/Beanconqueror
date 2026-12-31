@@ -328,6 +328,42 @@ describe('calibration and cleaning in lists', () => {
   });
 });
 
+describe('calibrations in lists', () => {
+  it('come in the order they are run, whichever was added last', () => {
+    const g = (id: string, t: number) => {
+      const x = new Graph();
+      x.name = id;
+      x.config.unix_timestamp = t;
+      x.decent_profile = { beverage_type: 'calibrate', builtin_id: id } as any;
+      return x;
+    };
+    const clean = new Graph();
+    clean.name = 'clean';
+    clean.config.unix_timestamp = 9;
+    clean.decent_profile = { beverage_type: 'cleaning' } as any;
+    const list = [
+      g('calibrate-puck', 9),
+      clean,
+      g('calibrate-blind', 1),
+      g('calibrate-water', 1),
+    ];
+    expect(list.sort(Graph.newestFirst).map((x) => x.name)).toEqual([
+      'calibrate-water',
+      'calibrate-blind',
+      'calibrate-puck',
+      'clean',
+    ]);
+  });
+
+  it('say where to set the paddle before the pump goes on', () => {
+    for (const kind of ['water', 'blind', 'puck'] as const) {
+      const p = decentCalibrationProfile(kind);
+      expect(p.steps[0].say).toMatch(/Paddle .*, pump off/);
+      expect(p.steps[1].say).toContain('stays');
+    }
+  });
+});
+
 describe('the cleaning built-in', () => {
   it('tells an E61 what to do at each step: lever up, lever down', () => {
     const entry = BUILT_IN_DECENT_CLEANING.find(
