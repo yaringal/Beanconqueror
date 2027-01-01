@@ -278,6 +278,46 @@ describe('by hand, what the model expects to blow up is followed earlier', () =>
     }
   });
 
+  it('gives a forecast limit back at once when the puck turns out looser', () => {
+    // put on its 7 bar limit from the forecast; then 2.3 g/s (target 2.5)
+    // at only 3.8 bar: the target takes over without waiting
+    let now = 20;
+    const s = new DecentProfileLiveSession(
+      DFlow.presetProfile('fruit' as any),
+      {
+        machine: decentMachineFromPreset('lelit_bianca'),
+        getElapsedSeconds: () => now,
+      } as any,
+    );
+    const x = s as any;
+    const state = (_p: number, _f: number) =>
+      ({
+        started: true,
+        finished: false,
+        stepIndex: 2,
+        target: { flow: 2.5 },
+        measured: { pressure: _p, flow: _f },
+      }) as any;
+    const run = (_p: number, _f: number) => {
+      x.governed = 2;
+      x.governedAt = 19;
+      x.limitFirstTaken = 2;
+      x.updateGoverned(state(_p, _f));
+      return x.governed;
+    };
+    expect(run(3.8, 2.3)).toBeUndefined();
+    // near the limit, or the flow still short: the limit stays in charge
+    expect(run(6.2, 2.3)).toBe(2);
+    expect(run(3.8, 1.9)).toBe(2);
+    // a limit taken from the readings (not the forecast) keeps its rules
+    x.governed = 2;
+    x.governedAt = 19;
+    x.limitFirstTaken = -1;
+    x.updateGoverned(state(3.8, 2.3));
+    expect(x.governed).toBe(2);
+    s.destroy();
+  });
+
   it('hands the pour back to its flow once that is met within the limit', () => {
     const ev = replay(FILL_SHOT);
     const pours = ev.filter((e) => e.e === 'screen' && e.step === 2);

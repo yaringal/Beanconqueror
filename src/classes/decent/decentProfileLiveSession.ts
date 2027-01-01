@@ -177,6 +177,13 @@ const GOVERN_REACH = 5;
  * being in charge from the start (DecentProfileLiveSession.limitFirst).
  */
 const LIMIT_FIRST_WINDOW = 6;
+/**
+ * A limit put in charge from the forecast (limitFirst) is given back at once
+ * when the flow is within this (g/s) of its target…
+ */
+const LIMIT_FIRST_WRONG_SHORT = 0.3;
+/** …while the pressure is still more than this (bar) under the limit. */
+const LIMIT_FIRST_WRONG_UNDER = 1.5;
 /** The paddle position told for a hold's close-down: almost closed. */
 const NEARLY_CLOSED = 0.1;
 
@@ -2973,6 +2980,21 @@ export class DecentProfileLiveSession {
     // GOVERN_FREE s, and a switch holds for at least GOVERN_HOLD s – the
     // chart doesn't flip with each wobble of the paddle
     this.freeSince = free ? (this.freeSince ?? t) : undefined;
+    // put in charge from the forecast alone (limitFirst), and the readings
+    // say otherwise – the target nearly met, the pressure far under the
+    // limit: the puck is looser than forecast, the target takes over at once
+    if (
+      this.governed === i &&
+      this.limitFirstTaken === i &&
+      has(a) &&
+      has(l) &&
+      a >= aim - LIMIT_FIRST_WRONG_SHORT &&
+      l < lim - LIMIT_FIRST_WRONG_UNDER
+    ) {
+      this.governed = undefined;
+      this.governedAt = t;
+      return;
+    }
     if (this.governedAt !== undefined && t - this.governedAt < GOVERN_HOLD) {
       return;
     }
