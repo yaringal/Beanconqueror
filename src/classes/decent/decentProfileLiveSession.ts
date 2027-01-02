@@ -17,6 +17,7 @@ import {
   decentFillPosition,
   decentHoldPosition,
   decentIsPressureFill,
+  decentPourPosition,
   decentQuarter,
   IDecentMachineSettings,
 } from './decentMachine';
@@ -184,6 +185,13 @@ const LIMIT_FIRST_WINDOW = 6;
 const LIMIT_FIRST_WRONG_SHORT = 0.3;
 /** …while the pressure is still more than this (bar) under the limit. */
 const LIMIT_FIRST_WRONG_UNDER = 1.5;
+/** A pour's new paddle position is dinged once it has held this (s)… */
+const POUR_REPOSITION_HOLD = 2;
+/** …at least this long (s) after the last such ding… */
+const POUR_REPOSITION_GAP = 3;
+/** …and only with the flow (g/s) or the pressure (bar) off by more. */
+const POUR_OFF_FLOW = 0.3;
+const POUR_OFF_PRESSURE = 0.5;
 /** The paddle position told for a hold's close-down: almost closed. */
 const NEARLY_CLOSED = 0.1;
 
@@ -260,6 +268,8 @@ export interface IDecentShotEvent {
   flow?: number;
   pressureLimit?: number;
   flowLimit?: number;
+  /** a ding for a pour's new paddle position (the puck has changed) */
+  reposition?: boolean;
   /** the cue's predicted seconds to the change */
   eta?: number;
   reason?: string;
@@ -329,6 +339,11 @@ export class DecentProfileLiveSession {
   private closeCued = -1;
   /** the pre-drop hold whose close-down was cued (holdCloseEta) */
   private holdCued = -1;
+  /** a pour's paddle position as last told with a ding (or at its start) */
+  private pourBase: { step: number; at: number } | undefined = undefined;
+  /** a different position for it, and since when */
+  private pourCand: { at: number; since: number } | undefined = undefined;
+  private pourDingAt = -Infinity;
   /** the pour whose limit was put in charge from its cue (limitFirst) */
   private limitFirstTaken = -1;
   /** the newest prediction, as drawn (refreshTraces) */
@@ -747,6 +762,9 @@ export class DecentProfileLiveSession {
     this.closeCued = -1;
     this.holdCued = -1;
     this.limitFirstTaken = -1;
+    this.pourBase = undefined;
+    this.pourCand = undefined;
+    this.pourDingAt = -Infinity;
     this.firstDropsSeen = false;
     this.firstDropsAt = undefined;
     this.events = [];
@@ -1052,6 +1070,9 @@ export class DecentProfileLiveSession {
     this.closeCued = -1;
     this.holdCued = -1;
     this.limitFirstTaken = -1;
+    this.pourBase = undefined;
+    this.pourCand = undefined;
+    this.pourDingAt = -Infinity;
     this.firstDropsSeen = false;
     this.firstDropsAt = undefined;
     this.events = [];
@@ -2327,6 +2348,80 @@ export class DecentProfileLiveSession {
         });
       }
     }
+    this.maybeCueReposition(_state);
+  }
+
+  /**
+   * A pour by hand: its paddle position follows the puck's resistance (the
+   * screen's text changes with it). A ding for the new position only when
+   * it has held POUR_REPOSITION_HOLD s, at least POUR_REPOSITION_GAP s
+   * after the last, and the shot isn't already on target the way the new
+   * position would move it – more open with the flow short of its target
+   * (or the pressure short of the limit in charge), less open with it over.
+   * Someone already steering by the flow hears nothing.
+   */
+  private maybeCueReposition(_state: IDecentTrackerState) {
+    const i = _state.stepIndex;
+    const step = this.profile.steps[i];
+    if (
+      this.aheadStep(_state) !== undefined ||
+      !step ||
+      step.transition === 'smooth'
+    ) {
+      this.pourCand = undefined;
+      return;
+    }
+    const at = decentPourPosition(this.machine, step, _state.puckResistance);
+    if (at === undefined) {
+      this.pourCand = undefined;
+      return;
+    }
+    const t = this.elapsed();
+    if (this.pourBase?.step !== i) {
+      this.pourBase = { step: i, at: at };
+      this.pourCand = undefined;
+      return;
+    }
+    if (at === this.pourBase.at) {
+      this.pourCand = undefined;
+      return;
+    }
+    if (this.pourCand?.at !== at) {
+      this.pourCand = { at: at, since: t };
+      return;
+    }
+    if (
+      t - this.pourCand.since < POUR_REPOSITION_HOLD ||
+      t - this.pourDingAt < POUR_REPOSITION_GAP
+    ) {
+      return;
+    }
+    const opens = at > this.pourBase.at;
+    const f = _state.measured?.flow;
+    const p = _state.measured?.pressure;
+    const onLimit = _state.limitInCharge === 'pressure';
+    const lim = _state.target?.pressureLimit ?? step.limiter?.value;
+    const aim = _state.target?.flow ?? step.flow;
+    let off = false;
+    if (onLimit && lim > 0 && Number.isFinite(p)) {
+      off = opens ? p < lim - POUR_OFF_PRESSURE : p > lim + POUR_OFF_PRESSURE;
+    } else if (aim > 0 && Number.isFinite(f)) {
+      off = opens
+        ? f < aim - POUR_OFF_FLOW &&
+          !(lim > 0 && Number.isFinite(p) && p >= lim - 0.3)
+        : f > aim + POUR_OFF_FLOW;
+    }
+    if (!off) return;
+    this.pourBase = { step: i, at: at };
+    this.pourCand = undefined;
+    this.pourDingAt = t;
+    this.logEvent({ e: 'ding', step: i, reposition: true, position: at });
+    this.options.onCue?.({
+      kind: 'upcoming',
+      stepName: step.name,
+      stepIndex: i,
+      seconds: 0,
+    });
   }
 
   /**
@@ -2829,10 +2924,15 @@ export class DecentProfileLiveSession {
       (!!_state.fillClosing && shown === _state.stepIndex) ||
       !!_state.holdClosing;
     // (a fill by hand: its position until the close-down, then the hold's)
+    // (a pour by hand: where it starts, once the puck's resistance is known)
+    const step = this.profile.steps[shown];
     const position =
       this.isClosingFill(shown) && !closing
         ? decentFillPosition(this.machine)
-        : this.handPosition(shown);
+        : (this.handPosition(shown) ??
+          (step?.transition === 'smooth'
+            ? undefined
+            : decentPourPosition(this.machine, step, _state.puckResistance)));
     const tg = _state.target ?? ({} as IDecentTargetPoint);
     const r = (_v: number) =>
       Number.isFinite(_v) ? Math.round(_v * 100) / 100 : undefined;

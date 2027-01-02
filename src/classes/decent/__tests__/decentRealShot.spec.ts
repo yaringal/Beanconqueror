@@ -318,6 +318,77 @@ describe('by hand, what the model expects to blow up is followed earlier', () =>
     s.destroy();
   });
 
+  describe('a pour’s paddle position as the puck changes', () => {
+    // the 2 Jan flow calibration (¼ 1.6, ½ 3.1, ¾ 4.5, fully open 6.1 g/s)
+    // and puck calibration's exponent: at 2.7 bar per g/s 2.5 g/s takes ¾,
+    // at 1.5 it takes ½
+    let now = 20;
+    const make = () => {
+      now = 20;
+      const s = new DecentProfileLiveSession(
+        DFlow.presetProfile('fruit' as any),
+        {
+          machine: {
+            ...decentMachineFromPreset('lelit_bianca'),
+            maxFlow: 6.1,
+            maxPressure: 10,
+            learnedValveExp: 0.47,
+            positions: [
+              { label: 'closed', flow: 0, at: 0 },
+              { label: '¼ open', flow: 1.6, at: 0.25 },
+              { label: '½ open', flow: 3.1, at: 0.5 },
+              { label: '¾ open', flow: 4.5, at: 0.75 },
+              { label: 'fully open', flow: 6.1, at: 1 },
+            ],
+          },
+          getElapsedSeconds: () => now,
+        } as any,
+      );
+      return s as any;
+    };
+    const tick = (x: any, t: number, r: number, f: number, p = 4) => {
+      now = t;
+      x.maybeCueReposition({
+        started: true,
+        finished: false,
+        stepIndex: 2,
+        puckResistance: r,
+        measured: { flow: f, pressure: p },
+        target: { flow: 2.5, pressureLimit: 7 },
+      });
+      return x.events.filter((e: any) => e.reposition);
+    };
+
+    it('says nothing to someone already on target', () => {
+      const x = make();
+      tick(x, 20, 2.7, 2.5);
+      for (let t = 21; t < 30; t += 0.5) {
+        expect(tick(x, t, 1.5, 2.6).length).toBe(0);
+      }
+      x.destroy();
+    });
+
+    it('dings for ½ once the flow runs over, the new position held 2 s', () => {
+      const x = make();
+      tick(x, 20, 2.7, 2.5);
+      tick(x, 21, 1.5, 3.0);
+      expect(tick(x, 22.5, 1.5, 3.0).length).toBe(0);
+      const d = tick(x, 23.1, 1.5, 3.0);
+      expect(d.length).toBe(1);
+      expect(d[0].position).toBe(0.5);
+      x.destroy();
+    });
+
+    it('dings for ¾ only with the flow short, not over', () => {
+      const x = make();
+      tick(x, 20, 1.5, 2.5);
+      tick(x, 21, 2.7, 3.0);
+      expect(tick(x, 23.5, 2.7, 3.0).length).toBe(0);
+      expect(tick(x, 24, 2.7, 2.0).length).toBe(1);
+      x.destroy();
+    });
+  });
+
   it('hands the pour back to its flow once that is met within the limit', () => {
     const ev = replay(FILL_SHOT);
     const pours = ev.filter((e) => e.e === 'screen' && e.step === 2);

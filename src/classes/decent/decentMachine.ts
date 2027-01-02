@@ -377,10 +377,11 @@ export function decentQuarter(_at: number): number {
  * Flow through the paddle at a position against `_p` bar in the group: the
  * calibrated flow (no puck, the pump's full pressure across the valve),
  * less as the group's pressure pushes back – like an orifice, with the
- * square root of the pressure across it.
+ * square root of the pressure across it; with the puck calibration run, its
+ * measured power in place of the square root (learnedValveExp).
  */
 export function decentPositionFlowAt(
-  _machine: IDecentMachineSettings,
+  _machine: IDecentMachineSettings & { learnedValveExp?: number },
   _at: number,
   _p: number,
 ): number {
@@ -390,7 +391,45 @@ export function decentPositionFlowAt(
     (_at >= 1 ? _machine.maxFlow : _machine.maxFlow * Math.max(0, _at));
   const top = _machine.maxPressure > 0 ? _machine.maxPressure : 9;
   const across = Math.max(0, top - Math.max(0, _p)) / top;
-  return open * Math.sqrt(across);
+  const n = _machine.learnedValveExp > 0 ? _machine.learnedValveExp : 0.5;
+  return open * Math.pow(across, n);
+}
+
+/**
+ * Where to set the paddle for a pour by hand (a flow step), from ¼ … fully
+ * open, once the puck's resistance is measured (after the first drops): the
+ * pressure that flow takes through the puck – or the step's pressure limit,
+ * if that comes first – and the position that passes what the puck takes at
+ * that pressure (decentHoldPosition). The person steers from there by the
+ * flow. Undefined before the resistance is known, or for a step that isn't
+ * a steady flow.
+ */
+export function decentPourPosition(
+  _machine: IDecentMachineSettings & { learnedValveExp?: number },
+  _step:
+    | {
+        pump?: string;
+        flow?: number;
+        limiter?: { value?: number };
+      }
+    | undefined,
+  _puckResistance: number | undefined,
+): number | undefined {
+  if (
+    _machine?.control !== 'manual' ||
+    _step?.pump !== 'flow' ||
+    !(_step.flow > 0) ||
+    !(_puckResistance > 0)
+  ) {
+    return undefined;
+  }
+  const top = _machine.maxPressure > 0 ? _machine.maxPressure : 9;
+  const cap = Math.min(
+    _step.limiter?.value > 0 ? _step.limiter.value : Infinity,
+    top - 0.5,
+  );
+  const pressure = Math.min(_step.flow * _puckResistance, cap);
+  return decentHoldPosition(_machine, pressure, _puckResistance);
 }
 
 /**

@@ -14,6 +14,7 @@ import {
   decentEffectiveMachine,
   decentForgetBrew,
   decentForgetKeys,
+  decentPourPosition,
   normaliseDecentMachine,
 } from '../decentMachine';
 import { DecentProfileLiveSession } from '../decentProfileLiveSession';
@@ -606,5 +607,46 @@ describe('forgetting one learned value', () => {
     expect(decentForgetKeys(m, ['preHoldTold', 'preHoldOutcome'])).toBeTrue();
     expect(m.learned.preHoldTold).toBeUndefined();
     expect(m.learnedBy.shot).toEqual({ fillVolume: [22] });
+  });
+});
+
+// Where a pour by hand starts (2 Jan puck calibration: exponent 0.47; the
+// flow calibration ¼ 1.6, ½ 3.1, ¾ 4.5, fully open 6.1 g/s; pump 10 bar)
+describe('pour position', () => {
+  const machine: any = {
+    control: 'manual',
+    maxFlow: 6.1,
+    maxPressure: 10,
+    learnedValveExp: 0.47,
+    positions: [
+      { label: 'closed', flow: 0, at: 0 },
+      { label: '¼ open', flow: 1.6, at: 0.25 },
+      { label: '½ open', flow: 3.1, at: 0.5 },
+      { label: '¾ open', flow: 4.5, at: 0.75 },
+      { label: 'fully open', flow: 6.1, at: 1 },
+    ],
+  };
+  const pour = { pump: 'flow', flow: 2.5, limiter: { value: 7 } };
+
+  it('is the position that passes the flow at the pressure it takes', () => {
+    // 2.7 bar per g/s: 2.5 g/s takes 6.75 bar – ½ passes only 1.8 there
+    expect(decentPourPosition(machine, pour, 2.7)).toBe(0.75);
+    // a looser puck, 1.5 bar per g/s: 3.75 bar – ½ passes 2.5 there
+    expect(decentPourPosition(machine, pour, 1.5)).toBe(0.5);
+  });
+
+  it('holds the limit when the flow would need more', () => {
+    // 4 bar per g/s: 2.5 g/s would take 10 bar; at 7 the puck takes 1.75
+    expect(decentPourPosition(machine, pour, 4)).toBe(0.5);
+  });
+
+  it('says nothing before the puck is measured, or for a pressure step', () => {
+    expect(decentPourPosition(machine, pour, undefined)).toBeUndefined();
+    expect(
+      decentPourPosition(machine, { pump: 'pressure', flow: 2.5 }, 2),
+    ).toBeUndefined();
+    expect(
+      decentPourPosition({ ...machine, control: 'auto' }, pour, 2),
+    ).toBeUndefined();
   });
 });

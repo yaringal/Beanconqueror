@@ -22,6 +22,7 @@ import {
   decentHoldPosition,
   decentIsPressureFill,
   decentPositionFlowAt,
+  decentPourPosition,
   describeDecentPosition,
   IDecentMachineSettings,
 } from '../../../classes/decent/decentMachine';
@@ -531,9 +532,42 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
     if (close !== undefined) return close;
     const hold = this.holdPosition(_ph);
     if (hold !== undefined) return hold;
+    const pour = this.pourPosition(_ph);
+    if (pour !== undefined) return pour;
     const flow = this.phaseOpenFlow(_ph);
     if (flow === undefined) return undefined;
     return describeDecentPosition(this.machine, flow).fraction;
+  }
+  /**
+   * A pour by hand (a steady flow step): the paddle position to start from,
+   * once the puck's resistance is measured (decentPourPosition).
+   */
+  private pourPosition(_ph: number): number | undefined {
+    const ph = this.phases[_ph];
+    if (!ph || !this.machine) return undefined;
+    const cur =
+      this.state?.started && ph.steps.includes(this.state.stepIndex)
+        ? this.state.stepIndex
+        : ph.steps[0];
+    return decentPourPosition(
+      this.machine,
+      this.profile.steps[cur],
+      this.state?.puckResistance,
+    );
+  }
+  /** "Set to ¾, keep 2.5 g/s": the position, then what to follow */
+  private setThen(_at: number, _then: string): string {
+    const then = _then.charAt(0).toLowerCase() + _then.slice(1);
+    return _at >= 1
+      ? this.tr('DECENT_PROFILE.PHASE_OPEN_FULLY_THEN', {
+          control: this.noun(),
+          then,
+        })
+      : this.tr('DECENT_PROFILE.PHASE_SET_THEN', {
+          control: this.noun(),
+          position: QUARTERS[_at] ?? String(_at),
+          then,
+        });
   }
   /**
    * A phase that holds a pressure by hand (one steady pressure step, not the
@@ -739,14 +773,27 @@ export class DecentProfileLivePanelComponent implements OnChanges, OnDestroy {
             pressure: fmtT(cur.pressure),
           });
     }
+    // a pour by hand, the puck's resistance measured: where to set the
+    // paddle first (the person steers from there by the flow)
+    const pour =
+      cur.transition === 'smooth' ? undefined : this.pourPosition(_ph);
     // a pour whose limit the model expects to be in charge first: the limit
     // is what to follow, the flow comes as the puck opens
     if (this.limitFirst(ci)) {
-      return this.tr('DECENT_PROFILE.PHASE_LIMIT_FIRST', {
+      const values = {
         control: this.noun(),
         pressure: fmtT(cur.limiter.value),
         flow: fmtT(cur.flow),
-      });
+      };
+      return pour === undefined
+        ? this.tr('DECENT_PROFILE.PHASE_LIMIT_FIRST', values)
+        : this.setThen(
+            pour,
+            this.tr('DECENT_PROFILE.PHASE_HOLD_LIMIT_RISE', values),
+          );
+    }
+    if (pour !== undefined) {
+      return this.setThen(pour, this.action(cur));
     }
     const aim = this.aims[ci];
     if (aim?.exitIsTarget && cur.pump === 'pressure') {
