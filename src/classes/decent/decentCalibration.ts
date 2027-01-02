@@ -129,7 +129,7 @@ const PUCK: ICalStep[] = [
   },
   ...(
     [
-      ['¼ open', 'Keep the paddle at ¼ open', 0.25],
+      ['¼ open', 'Paddle to ¼ open – keep it there if it already is', 0.25],
       ['½ open', 'Paddle to ½ open', 0.5],
       ['¾ open', 'Paddle to ¾ open', 0.75],
       ['Fully open', 'Open the paddle fully', 1],
