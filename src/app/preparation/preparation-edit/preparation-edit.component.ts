@@ -27,6 +27,7 @@ import { TranslatePipe } from '@ngx-translate/core';
 
 import { Preparation } from '../../../classes/preparation/preparation';
 import { PreparationTool } from '../../../classes/preparation/preparationTool';
+import { DecentMachineSettingsComponent } from '../../../components/decent-profile/decent-machine-settings/decent-machine-settings.component';
 import { HeaderDismissButtonComponent } from '../../../components/header/header-dismiss-button.component';
 import { HeaderComponent } from '../../../components/header/header.component';
 import { PhotoAddComponent } from '../../../components/photo-add/photo-add.component';
@@ -50,6 +51,7 @@ import { UIToast } from '../../../services/uiToast';
   templateUrl: './preparation-edit.component.html',
   styleUrls: ['./preparation-edit.component.scss'],
   imports: [
+    DecentMachineSettingsComponent,
     FormsModule,
     TooltipDirective,
     PhotoAddComponent,
@@ -113,7 +115,12 @@ export class PreparationEditComponent implements OnInit {
       PREPARATION_TRACKING.ACTIONS.EDIT,
     );
     if (this.preparation !== undefined) {
-      this.data.initializeByObject(this.preparation);
+      // the stored one: the list's copy can be older (e.g. machine values a
+      // shot or a calibration learned since the list was loaded)
+      const stored = this.preparation.config?.uuid
+        ? this.uiPreparationStorage.getByUUID(this.preparation.config.uuid)
+        : undefined;
+      this.data.initializeByObject(stored ?? this.preparation);
     }
   }
 

@@ -52,6 +52,7 @@ import { register } from 'swiper/element/bundle';
 
 import { Bean } from '../classes/bean/bean';
 import { BrewInstanceHelper } from '../classes/brew/brew';
+import { decentForgetBrew } from '../classes/decent/decentMachine';
 import {
   Logger,
   PressureType,
@@ -309,6 +310,10 @@ export class AppComponent implements AfterViewInit {
   public uiRoastingSectionVisible: boolean = false;
 
   constructor() {
+    // a deleted brew takes back what its Decent shot taught the machine
+    this.uiBrewStorage.attachOnRemove().subscribe((_ev: { id: string }) => {
+      void this.decentForgetDeletedBrew(_ev?.id);
+    });
     // Dont remove androidPlatformService && iosPlatformservice, we need to initialize it via constructor
     try {
       // Touch DB Factory to make sure, it is properly initialized even on iOS 14.6
@@ -1161,6 +1166,18 @@ export class AppComponent implements AfterViewInit {
   }
 
   private __registerBack() {
+    // every back gesture the app receives, in the log (then passed on): a
+    // gesture that sends the app away without this line never reached it
+    this.platform.backButton.subscribeWithPriority(100000, (_next) => {
+      void this.modalCtrl.getTop().then((_top) => {
+        this.uiLog.log(
+          'Back gesture received: ' +
+            this.router.url +
+            (_top ? ' (screen open: ' + (_top.id || _top.component) + ')' : ''),
+        );
+      });
+      _next();
+    });
     this.platform.backButton.subscribeWithPriority(0, () => {
       // NAvigation handler
       if (
@@ -1170,7 +1187,17 @@ export class AppComponent implements AfterViewInit {
       ) {
         this.routerOutlet.pop();
       } else if (this.router.url.indexOf('/home') >= 0) {
-        App.minimizeApp();
+        // a screen open on top (a brew, a bean …) that didn't take the back
+        // gesture itself: never send the app away from under it
+        void this.modalCtrl.getTop().then((_top) => {
+          this.uiLog.log(
+            'Back gesture: ' +
+              (_top ? 'kept – a screen is open on top' : 'app to background'),
+          );
+          if (!_top) {
+            App.minimizeApp();
+          }
+        });
       } else {
         this.router.navigate(['/home/dashboard'], { replaceUrl: true });
         // this.generic.showAlert("Exit", "Do you want to exit the app?", this.onYesHandler, this.onNoHandler, "backPress");
@@ -1327,6 +1354,23 @@ export class AppComponent implements AfterViewInit {
         });
         this.uiAnalytics.trackBulkContentImpressions(impressionsToTrack);
       }, 5000);
+    }
+  }
+
+  private async decentForgetDeletedBrew(_brewId: string) {
+    if (!_brewId) return;
+    try {
+      for (const preparation of this.uiPreparationStorage.getAllEntries()) {
+        const machine = preparation.decent_machine;
+        if (
+          machine?.learnedBy?.[_brewId] &&
+          decentForgetBrew(machine, _brewId)
+        ) {
+          await this.uiPreparationStorage.update(preparation);
+        }
+      }
+    } catch (ex) {
+      // the brew is gone either way; the learning stays as it was
     }
   }
 }

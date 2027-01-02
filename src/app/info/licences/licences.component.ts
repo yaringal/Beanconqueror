@@ -673,6 +673,41 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.`,
     },
+    decent_de1app: {
+      TITLE: 'de1app (Decent Espresso)',
+      LINK: 'https://github.com/decentespresso/de1app',
+      ACTIVE: false,
+      DESCRIPTION: `Following Decent profiles reads de1app's profile formats and step rules; the expansion of simple pressure / flow profiles (pressure_to_advanced_list, flow_to_advanced_list) is ported from de1app.
+
+Copyright Decent Espresso and contributors.
+
+GNU General Public License v3.0 – the same licence as Beanconqueror. https://www.gnu.org/licenses/gpl-3.0.html`,
+    },
+    decent_profiles: {
+      TITLE: 'Decent profiles (de1app)',
+      LINK: 'https://github.com/decentespresso/de1app/tree/main/de1plus/profiles',
+      ACTIVE: false,
+      DESCRIPTION: `Profiles that come with Beanconqueror, unmodified, from Decent Espresso's de1app repository (de1plus/profiles):
+
+Adaptive v3 – Decent (uniting Brakel's Londinium, Rao's Blooming and Gagné's Adaptive)
+Extractamundo Dos! – by Joe D (based on Luca and Stéphane's Easy Blooming)
+Rao Allongé – by Scott Rao
+Damian's LRv3 – by Damian Brakel
+Flow profile for milky drinks – Decent (John Buckman)
+Gentle and sweet – Decent
+
+https://github.com/decentespresso/de1app
+
+GNU General Public License v3.0. https://www.gnu.org/licenses/gpl-3.0.html`,
+    },
+    decent_dflow: {
+      TITLE: 'D-Flow (Damian Brakel)',
+      LINK: 'https://github.com/Damian-AU/D_Flow_Espresso_Profile',
+      ACTIVE: false,
+      DESCRIPTION: `D-Flow is a profile editor for the Decent DE1 by Damian Brakel. Beanconqueror's D-Flow editor reproduces its dials, default profile and rules so D-Flow profiles behave as in de1app. No code or text is copied from it.
+
+Not affiliated with or endorsed by Decent Espresso or the editors' authors.`,
+    },
   };
   constructor() {
     addIcons({ chevronForwardOutline, chevronDownOutline, chevronUpOutline });

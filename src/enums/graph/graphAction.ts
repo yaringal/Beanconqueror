@@ -3,5 +3,6 @@ export enum GRAPH_ACTION {
   EDIT = 'EDIT',
   DELETE = 'DELETE',
   ARCHIVE = 'ARCHIVE',
+  UNARCHIVE = 'UNARCHIVE',
   SHARE = 'SHARE',
 }

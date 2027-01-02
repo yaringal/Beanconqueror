@@ -12,7 +12,7 @@
           <ion-card class='long-card brew-layout' [class.best-brew]="brew.best_brew" [class.favourite-brew]="brew.favourite" style='z-index:-1'>
             <ion-card-content class='no-ion-col-vertical-padding ion-padding-top' >
               @if (informationContainerWidth) {
-                <graph-display-card [staticChart]="true" [chartWidth]='informationContainerWidth' [chartHeight]='informationContainerHeight' [flowProfilePath]='brew.flow_profile'></graph-display-card>
+                <graph-display-card [staticChart]="true" [hideCalculatedFlow]="followedDecentProfile()" [chartWidth]='informationContainerWidth' [chartHeight]='informationContainerHeight' [flowProfilePath]='brew.flow_profile'></graph-display-card>
               }
             </ion-card-content>
           </ion-card>
@@ -286,13 +286,13 @@
               </ion-text>
             }
           </ion-col>
-          @if (brew?.brew_time && (settings | brewFieldVisiblePipe: [settings.visible_list_view_parameters.brew_time,
+          @if ((settings | brewFieldVisiblePipe: [settings.visible_list_view_parameters.brew_time,
             preparation?.visible_list_view_parameters.brew_time,
             preparation?.use_custom_parameters])) {
             <ion-col size='6'>
               <ion-label class='card-headline'>{{ 'BREW_DATA_TIME' | translate }}</ion-label>
               <br />
-              <ion-text>{{brew | brewFunctionPipe: BREW_FUNCTION_PIPE_ENUM.FORMATTED_TOTAL_COFFEE_BREW_TIME}}</ion-text>
+              <ion-text>@if (brew?.brew_time) { {{brew | brewFunctionPipe: BREW_FUNCTION_PIPE_ENUM.FORMATTED_TOTAL_COFFEE_BREW_TIME}} } @else { – }</ion-text>
             </ion-col>
           }
           @if ((brew?.grind_size != '' && (settings | brewFieldVisiblePipe: [settings.visible_list_view_parameters.grind_size,
@@ -384,13 +384,20 @@
               <ion-text>{{brew | brewFunctionPipe: BREW_FUNCTION_PIPE_ENUM.FORMATTED_TOTAL_COFFEE_BLOOMING_TIME }}</ion-text>
             </ion-col>
           }
-          @if ((preparation?.style_type === PREPARATION_STYLE_TYPE.ESPRESSO && brew?.coffee_first_drip_time > 0 && (settings | brewFieldVisiblePipe: [settings.visible_list_view_parameters.coffee_first_drip_time,
+          @if ((preparation?.style_type === PREPARATION_STYLE_TYPE.ESPRESSO && (settings | brewFieldVisiblePipe: [settings.visible_list_view_parameters.coffee_first_drip_time,
             preparation?.visible_list_view_parameters.coffee_first_drip_time,
-            preparation?.use_custom_parameters])) || (preparation?.use_custom_parameters &&  preparation?.visible_list_view_parameters.coffee_first_drip_time && brew?.coffee_first_drip_time > 0)) {
+            preparation?.use_custom_parameters])) || (preparation?.use_custom_parameters &&  preparation?.visible_list_view_parameters.coffee_first_drip_time)) {
             <ion-col size='6'>
               <ion-label class='card-headline'>{{ "BREW_DATA_COFFEE_FIRST_DRIP_TIME" | translate }}</ion-label>
               <br />
-              <ion-text>{{brew | brewFunctionPipe: BREW_FUNCTION_PIPE_ENUM.FORMATTED_TOTAL_COFFEE_FIRST_DRIP_TIME }}</ion-text>
+              <ion-text>@if (brew?.coffee_first_drip_time > 0) { {{brew | brewFunctionPipe: BREW_FUNCTION_PIPE_ENUM.FORMATTED_TOTAL_COFFEE_FIRST_DRIP_TIME }} } @else { – }</ion-text>
+            </ion-col>
+          }
+          @if (followedGraphName(); as followedName) {
+            <ion-col size='6'>
+              <ion-label class='card-headline'>{{ "DECENT_PROFILE.FOLLOWED" | translate }}</ion-label>
+              <br />
+              <ion-text>{{ followedName }}</ion-text>
             </ion-col>
           }
           @if (brew?.water !== '' && (settings | brewFieldVisiblePipe: [settings.visible_list_view_parameters.water,
@@ -444,7 +451,7 @@
             </ion-col>
           }
           @if (((brew | brewFunctionPipe: BREW_FUNCTION_PIPE_ENUM.HAS_CUSTOM_FLAVORS) || (brew | brewFunctionPipe: BREW_FUNCTION_PIPE_ENUM.HAS_PREDEFINED_FLAVORS))) {
-            <ion-col size='12'>
+            <ion-col size='6'>
               <ion-label class='card-headline'>{{ 'BREW_DATA_FLAVOR' | translate }}</ion-label>
               <br />
               <ion-text class='ion-text-wrap'>{{ uiCuppedBrewFlavors }}</ion-text>

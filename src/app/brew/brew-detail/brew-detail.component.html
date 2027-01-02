@@ -320,7 +320,7 @@
           </ion-grid>
         </ion-item>
       }
-      @if(editActive===false && data.flow_profile) {
+      @if(editActive===false && (data.flow_profile || hasDecentReference())) {
         <!-- HACK: brewComponent property expects BrewBrewingComponent,
                    but this component has always just passed 'this' into it.
                    This is an error with strictTemplates. (See #1074)

@@ -1,6 +1,11 @@
 :host {
   display: block;
   height: 100%;
+  /* the trace switches: no row when there is nothing to switch (e.g. a
+     saved shot that followed a Decent profile without a scale trace) */
+  ion-item.trace-chips:not(:has(ion-chip)) {
+    display: none;
+  }
   ion-item {
     --border-width: 0px;
     margin-left: 16px;
@@ -85,4 +90,58 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+}
+
+// Following a Decent profile: panel above the chart in portrait, side by
+// side in landscape (numbers and instruction left, the shot right).
+.decent-layout.decent-active {
+  display: flex;
+  flex-direction: column;
+
+  // portrait: the shot first and large, what to do underneath
+  .decent-chart {
+    order: 0;
+  }
+
+  .decent-panel {
+    order: 1;
+  }
+
+  @media (orientation: landscape) and (min-width: 560px) {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 16px;
+
+    .decent-panel {
+      order: 0;
+      flex: 0 0 36%;
+      max-width: 360px;
+    }
+
+    .decent-chart {
+      order: 1;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+  }
+}
+
+.decent-followed {
+  font-size: 0.95em;
+  opacity: 0.8;
+  margin-bottom: 8px;
+}
+
+.decent-advice {
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(5, 199, 147, 0.1);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.decent-advice-taste {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #6f6f6f;
 }

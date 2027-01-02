@@ -62,6 +62,7 @@ import { HeaderComponent } from '../../../components/header/header.component';
 import { PhotoViewComponent } from '../../../components/photo-view/photo-view.component';
 import BREW_TRACKING from '../../../data/tracking/brewTracking';
 import { BREW_FUNCTION_PIPE_ENUM } from '../../../enums/brews/brewFunctionPipe';
+import { REFERENCE_GRAPH_TYPE } from '../../../enums/brews/referenceGraphType';
 import { MILL_FUNCTION_PIPE_ENUM } from '../../../enums/mills/millFunctionPipe';
 import { SanremoYOUMode } from '../../../enums/preparationDevice/sanremo/sanremoYOUMode';
 import { PREPARATION_STYLE_TYPE } from '../../../enums/preparations/preparationStyleTypes';
@@ -80,6 +81,7 @@ import { UIBrewHelper } from '../../../services/uiBrewHelper';
 import { UIBrewStorage } from '../../../services/uiBrewStorage';
 import { UIExcel } from '../../../services/uiExcel';
 import { UIFileHelper } from '../../../services/uiFileHelper';
+import { UIGraphStorage } from '../../../services/uiGraphStorage.service';
 import { UIHelper } from '../../../services/uiHelper';
 import { UILog } from '../../../services/uiLog';
 import { UIMillHelper } from '../../../services/uiMillHelper';
@@ -138,6 +140,7 @@ export class BrewDetailComponent {
   private readonly uiPreparationHelper = inject(UIPreparationHelper);
   private readonly uiMillHelper = inject(UIMillHelper);
   private readonly translate = inject(TranslateService);
+  private readonly uiGraphStorage = inject(UIGraphStorage);
   private readonly uiFileHelper = inject(UIFileHelper);
   private readonly uiAlert = inject(UIAlert);
   private readonly platform = inject(Platform);
@@ -230,6 +233,16 @@ export class BrewDetailComponent {
     }
   }
 
+  /** The brew followed a Decent profile: show it even without sensor data. */
+  public hasDecentReference(): boolean {
+    const ref = this.data?.reference_flow_profile;
+    if (!ref || ref.type !== REFERENCE_GRAPH_TYPE.GRAPH || !ref.uuid) {
+      return false;
+    }
+    return !!this.uiGraphStorage.getEntryByUUID(ref.uuid)?.decent_profile?.steps
+      ?.length;
+  }
+
   public copyNotesToClipboard() {
     this.uiHelper.copyToClipboard(this.data.note);
   }
@@ -258,7 +271,26 @@ export class BrewDetailComponent {
   public showSectionBeforeBrew(): boolean {
     return this.uiBrewHelper.showSectionBeforeBrew(this.getPreparation());
   }
+  /** the back gesture closes the brew, as the top-left button does */
+  private disableHardwareBack;
+  public ngOnInit() {
+    this.disableHardwareBack = this.platform.backButton.subscribeWithPriority(
+      9999,
+      () => {
+        this.dismiss();
+      },
+    );
+  }
+  public ngOnDestroy() {
+    try {
+      this.disableHardwareBack?.unsubscribe();
+    } catch (ex) {}
+  }
+
   public dismiss(): void {
+    try {
+      this.disableHardwareBack?.unsubscribe();
+    } catch (ex) {}
     try {
       Plotly.purge(this.brewBrewingGraphEl.profileDiv.nativeElement);
     } catch (ex) {}

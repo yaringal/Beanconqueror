@@ -135,4 +135,12 @@ export class BrewGraphReferenceCardComponent implements OnInit {
   }
 
   protected readonly BREW_FUNCTION_PIPE_ENUM = BREW_FUNCTION_PIPE_ENUM;
+
+  /** "Rao Allongé · Scott Rao · light roasts…": the name on top, the rest below */
+  public nameMain(_name: string): string {
+    return (_name || '').split(' · ')[0];
+  }
+  public nameRest(_name: string): string {
+    return (_name || '').split(' · ').slice(1).join(' · ');
+  }
 }

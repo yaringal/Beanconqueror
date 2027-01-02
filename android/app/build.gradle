@@ -1,5 +1,25 @@
 apply plugin: 'com.android.application'
 
+// the decent-learning branch builds a separate app ("Beanconqueror
+// Learning"), installed next to the decent-profiles one
+def decentLearning = (System.getenv("GITHUB_REF_NAME") ?: "") == "decent-learning" ||
+    project.hasProperty("decentLearning")
+
+// short commit id for test builds ("8.8.2-decent-1a2b3c4")
+def decentGitSha = { ->
+    // GitHub Actions gives the commit; git is the fallback for local builds
+    def ci = (System.getenv("GITHUB_SHA") ?: "").trim()
+    if (ci.length() >= 7) {
+        return ci.substring(0, 7)
+    }
+    try {
+        def sha = 'git rev-parse --short HEAD'.execute([], rootDir).text.trim()
+        return sha ? sha : 'dev'
+    } catch (ignored) {
+        return 'dev'
+    }
+}()
+
 android {
     namespace = "com.beanconqueror"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,7 +36,31 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        // A fixed, public test-only key so every CI test build can update
+        // the previous one (the runner would otherwise make a new random
+        // debug key per build and Android refuses the update).
+        decentDebug {
+            storeFile file('decent-debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+    if (decentLearning) {
+        // in place of src/debug/res ("Beanconqueror Decent")
+        sourceSets.debug.res.srcDirs = ['src/learning/res']
+    }
     buildTypes {
+        debug {
+            signingConfig signingConfigs.decentDebug
+            // Test builds install next to the Play Store app
+            applicationIdSuffix decentLearning ? ".decent.learning" : ".decent"
+            // the commit it was built from, shown in Settings › About
+            // (an assignment: "versionNameSuffix (...) + sha" calls it with the
+            // bracket alone and drops the id)
+            versionNameSuffix = (decentLearning ? "-learning-" : "-decent-") + decentGitSha
+        }
         release {
             minifyEnabled true
             shrinkResources true

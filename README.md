@@ -38,6 +38,18 @@ Older imports with missing sample times recover them from the graph timestamps w
 
 Track your caffeine consume into Apple Health and have a look there.
 
+Follow Decent Espresso profiles on any machine:
+Load any Decent (DE1) profile – D-Flow, A-Flow, adaptive, blooming, lever profiles; Decent's recommended profiles (Adaptive, Extractamundo Dos, Rao Allongé, Londinium LRv3, the flow profile for milky drinks, Gentle and sweet) come with the app, each with notes on how to dial it in – or create a D-Flow profile with a flavour slider, and follow it by hand on your own machine (e.g. a Lelit Bianca or an E61 with flow control, rotary or vibration pump) with a smart scale and/or pressure sensor.
+Beanconqueror groups the profile's steps into phases you can follow by hand ("Fill – open the paddle fully until the gauge passes 3 bar"), shows the idealised shot your machine should produce, marks the target to aim for right now, tells you what comes next and when, dings at your reaction time before each change, and adapts its prediction as the shot runs. After the shot it says which way to adjust the grind. Without sensors it simulates them so you can practise.
+Start from **Follow a profile** in the *While brewing* card of a new brew – see the [step-by-step guide](docs/decent-profiles.md#quick-start).
+
+<p>
+<img src="docs/images/decent-profiles/2-follow-profile.png?v=5" alt="Where to start: Follow a profile in the While brewing card" width="200">
+<img src="docs/images/decent-profiles/7-before-shot.png?v=5" alt="A D-Flow profile before the shot" width="200">
+<img src="docs/images/decent-profiles/9-pouring.png?v=5" alt="Following the pour" width="200">
+<img src="docs/images/decent-profiles/14-dialin-card.png?v=5" alt="How to dial in D-Flow" width="200">
+</p>
+
 Barista mode statistics:
 Review daily, weekly, monthly, or All Time statistics. All Time includes every saved barista-mode brew and groups the profile timeline by month, starting with the earliest brew. Chart labels follow the light or dark theme.
 
@@ -112,6 +124,7 @@ Different features are supported by this app, a brief overview you'll find here.
 - [Herman](https://github.com/hermanmak) - For supporting Felicita Arc
 - [Yannick](https://github.com/randomcoffeesnob) - For supporting DiFluid Microbalance & Smart Chef Scale, BlackCoffee.IO. Also for adding Lokalise
 - [Marius](https://github.com/RagingCactus) - For porting Cordova to Capacitor & Implementing Export & Import routine back to Android
+- [Decent Espresso](https://github.com/decentespresso/de1app) (de1app, GPL-3.0), [Damian Brakel](https://github.com/Damian-AU/D_Flow_Espresso_Profile) (D-Flow), Janek ([A-Flow](https://github.com/decentespresso/A_Flow)), Scott Rao, Joe D, Jonathan Gagné and John Buckman - Following Decent profiles builds on their profile formats, editors and profiles, several of which come with the app (GPL-3.0). See [credits](docs/decent-profiles.md#credits-and-licences).
 
 ## Getting the App
 

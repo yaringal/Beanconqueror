@@ -117,6 +117,97 @@
     }
   }
 
-
-
+  /* Following a Decent profile on a short landscape screen (a phone on its
+     side): the tiles and instructions scroll in a column on the left, the
+     chart takes the full height on the right, and the buttons sit under the
+     left column instead of across the whole screen. */
+  @media (orientation: landscape) and (max-height: 520px) {
+    &.decent-flow {
+      #main-content {
+        display: flex;
+        height: 100%;
+      }
+      .flow-side {
+        width: 46%;
+        height: 100%;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+      }
+      /* the timer (and any value tiles) in one row at the bottom, beside
+         the buttons, icon next to the value */
+      #informationContainer {
+        order: 2;
+        margin-top: auto;
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        /* the timer just left of the column's middle, the buttons just
+           right of it: one group, like the buttons below the chart */
+        width: 50%;
+        min-height: 72px;
+        align-items: center;
+        background: var(--ion-header-background-color, #fff);
+        /* only the timer: the panel above already shows pressure, flow
+           and weight. Ionic sets the column's usual width inline. */
+        ion-col:not(:has(.timer-card)) {
+          display: none;
+        }
+        ion-col {
+          flex: 1 1 0 !important;
+          width: auto !important;
+          max-width: none !important;
+        }
+        /* a pill like the panel's Next button, as tall as the round
+           button beside it, the clock icon before the time */
+        ion-card.timer-card {
+          display: flex;
+          flex-direction: row-reverse;
+          align-items: center;
+          justify-content: center;
+          width: fit-content;
+          height: 48px !important;
+          margin: 0 6px 0 auto;
+          padding: 0 18px;
+          border-radius: 999px;
+          box-shadow: none;
+          background: var(--ion-color-accent);
+          ion-card-header {
+            height: auto;
+            min-height: 0;
+            padding: 0;
+            background: transparent !important;
+          }
+          ion-card-content {
+            display: flex;
+            align-items: center;
+            padding: 0 8px 0 0;
+            ion-icon {
+              display: block;
+              color: var(--beanconqueror-text-color-light);
+              margin: 0;
+            }
+          }
+        }
+      }
+      .flow-chart {
+        width: 54%;
+        margin: 0;
+      }
+      /* the buttons: bottom right of the left column */
+      ion-footer {
+        position: absolute;
+        left: 23%;
+        bottom: 0;
+        width: 23%;
+        min-height: 0 !important;
+        padding: 0 !important;
+        background: transparent;
+        /* the row is ion-text-center (!important) elsewhere */
+        .flow-icon-buttons {
+          text-align: left !important;
+        }
+      }
+    }
+  }
 }

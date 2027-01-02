@@ -38,6 +38,7 @@ import { HeaderButtonComponent } from '../../../components/header/header-button.
 import { HeaderDismissButtonComponent } from '../../../components/header/header-dismiss-button.component';
 import { HeaderComponent } from '../../../components/header/header.component';
 import { IBrewPageFilter } from '../../../interfaces/brew/iBrewPageFilter';
+import { DecentBuiltInProfilesService } from '../../../services/decentBuiltInProfiles.service';
 import { UIAlert } from '../../../services/uiAlert';
 import { UIBrewHelper } from '../../../services/uiBrewHelper';
 import { UIBrewStorage } from '../../../services/uiBrewStorage';
@@ -136,6 +137,8 @@ export class BrewChooseGraphReferenceComponent implements OnInit {
     this.openBrewsFilter = this.settings.GET_BREW_FILTER();
   }
 
+  private readonly decentBuiltInProfiles = inject(DecentBuiltInProfilesService);
+
   public ngOnInit() {
     const graphs = this.uiGraphStorage.getAllEntries();
     if (graphs.filter((e) => e.finished === false).length > 0) {
@@ -220,12 +223,18 @@ export class BrewChooseGraphReferenceComponent implements OnInit {
     }, 150);
   }
 
-  public ionViewDidEnter() {
+  public async ionViewDidEnter() {
     this.__initializeBrews();
+    // the Decent profiles that come with Beanconqueror
+    if ((await this.decentBuiltInProfiles.ensure()) > 0) {
+      this.__initializeBrews();
+    }
   }
   private __initializeBrews(): void {
     this.brews = this.uiBrewStorage.getAllEntries();
-    this.graphs = this.uiGraphStorage.getAllEntries();
+    this.graphs = [...this.uiGraphStorage.getAllEntries()].sort(
+      Graph.newestFirst,
+    );
     this.openBrewsView = [];
     this.archiveBrewsView = [];
     this.graphsOpen = [];

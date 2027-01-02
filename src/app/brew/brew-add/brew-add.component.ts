@@ -378,9 +378,7 @@ export class BrewAddComponent implements OnInit, OnDestroy {
 
   public async dismiss() {
     try {
-      if (this.settings.security_check_when_going_back === true) {
-        this.disableHardwareBack.unsubscribe();
-      }
+      this.disableHardwareBack?.unsubscribe();
     } catch (ex) {}
     this.stopScaleTimer();
     try {
@@ -420,6 +418,14 @@ export class BrewAddComponent implements OnInit, OnDestroy {
 
       this.uiLog.log('Brew add - Step 3');
       const addedBrewObj: Brew = await this.uiBrewStorage.add(this.data);
+      // what a Decent shot measured counts once its brew is saved
+      try {
+        await this.brewBrewing?.brewBrewingGraphEl?.decentCommitLearning(
+          addedBrewObj?.config?.uuid,
+        );
+      } catch (ex) {
+        // the brew is saved either way
+      }
 
       this.uiLog.log('Brew add - Step 4');
       await this.manageFlowProfile(addedBrewObj);
@@ -708,15 +714,15 @@ export class BrewAddComponent implements OnInit, OnDestroy {
   }
 
   public ngOnInit() {
-    if (this.settings.security_check_when_going_back === true) {
-      this.disableHardwareBack = this.platform.backButton.subscribeWithPriority(
-        9999,
-        async () => {
-          // Only go back after confirmation
-          await this.confirmDismiss();
-        },
-      );
-    }
+    // the back gesture does what the top-left back button does (asks first
+    // when the security check is on) – without a handler of its own the
+    // app's would send it to the background
+    this.disableHardwareBack = this.platform.backButton.subscribeWithPriority(
+      9999,
+      async () => {
+        await this.confirmDismiss();
+      },
+    );
   }
   public deattachBrewAutoSave() {
     if (this.automaticSaveSubscription) {
@@ -726,6 +732,9 @@ export class BrewAddComponent implements OnInit, OnDestroy {
   }
 
   public ngOnDestroy() {
+    try {
+      this.disableHardwareBack?.unsubscribe();
+    } catch (ex) {}
     this.setMagicTapEnabled(false);
     if (this.bluetoothSubscription) {
       this.bluetoothSubscription.unsubscribe();

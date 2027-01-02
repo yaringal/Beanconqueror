@@ -53,7 +53,7 @@
       </ion-button>
     }
 
-    @if (!timer.runTimer && timer.hasStarted && !timer.hasFinished) {
+    @if (!timer.runTimer && timer.hasStarted && !timer.hasFinished && !resumeHidden) {
       <ion-button (click)="__resumeTimer($event)"
         aria-label="Resume timer"
         class="big-icon-only" fill="clear" slot="end" tappable>

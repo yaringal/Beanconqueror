@@ -1,0 +1,64 @@
+.decent-profile-editor {
+  ion-badge {
+    margin-right: 6px;
+  }
+
+  .author {
+    font-size: 0.85em;
+    opacity: 0.7;
+  }
+
+  .dial-input {
+    max-width: 72px;
+    text-align: center;
+  }
+
+  .conditions {
+    opacity: 0.8;
+  }
+
+  .disabled-step {
+    opacity: 0.5;
+  }
+
+  .dial-hint ion-note {
+    font-size: 0.85em;
+    padding-bottom: 6px;
+  }
+
+  .flavour-slider ion-range {
+    width: 100%;
+  }
+
+  .range-label {
+    font-size: 0.8em;
+    max-width: 5.5em;
+    line-height: 1.1;
+  }
+
+  .preset-chips {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  /* what the picked preset is: apart from the general note below it */
+  .preset-info {
+    margin-bottom: 8px;
+  }
+
+  .troubleshooting p {
+    margin: 4px 0;
+  }
+
+  .troubleshooting .source {
+    opacity: 0.7;
+    font-size: 0.85em;
+  }
+}
+
+.exits {
+  margin: 2px 0 0;
+  padding-left: 18px;
+  font-size: 0.85em;
+  color: var(--ion-color-medium, #8a8a8a);
+}

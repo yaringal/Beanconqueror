@@ -1,6 +1,7 @@
 /**
  * Created by lars on 12/21/2017.
  */
+import { IDecentProfile } from '../../classes/decent/decentProfile';
 import { IConfig } from '../objectConfig/iObjectConfig';
 
 export interface IGraph {
@@ -9,4 +10,6 @@ export interface IGraph {
   flow_profile: string;
   finished: boolean;
   config: IConfig;
+  /** Set when this graph was imported from a Decent (DE1) profile. */
+  decent_profile?: IDecentProfile;
 }

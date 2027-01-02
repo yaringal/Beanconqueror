@@ -1,3 +1,5 @@
+import type { IDecentShotRecord } from '../decent/decentProfileLiveSession';
+
 export class BrewFlow {
   public weight: Array<IBrewWeightFlow>;
   public weightSecond: Array<IBrewWeightFlow>;
@@ -11,6 +13,12 @@ export class BrewFlow {
   public brewbyweight: Array<IBrewByWeight>;
   public customMetrics: { [key: string]: Array<IBrewCustomMetric> };
   public customAxes: Array<IBrewCustomAxis>;
+  /**
+   * A shot by hand that followed a Decent profile: what it was told (the
+   * profile as followed, the machine values, the timeline of instructions
+   * and dings) – so it can be replayed exactly later. Absent otherwise.
+   */
+  public decentRecord?: IDecentShotRecord;
 
   constructor() {
     this.weight = [];
