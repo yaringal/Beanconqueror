@@ -45,12 +45,33 @@ export function decentRecordedSamples(
     }
   }
   const DAY = 24 * 3600 * 1000;
+  const clock = (_e: any) => {
+    const c = decentClockMs(_e?.timestamp);
+    // a shot across midnight
+    return Number.isFinite(c) && c < t0Clock - DAY / 2 ? c + DAY : c;
+  };
+  // The first reading can still carry the last shot's timer ("7.10" before
+  // the timer was reset to 0): anchor on what most readings say instead,
+  // when the first one is more than a second and a half away from them
+  const offsets: number[] = [];
+  for (const [list] of _series) {
+    for (const e of list ?? []) {
+      const c = clock(e);
+      const sec = decentTimerSecond(e?.brew_time);
+      if (Number.isFinite(c) && Number.isFinite(sec)) {
+        offsets.push(sec - (c - t0Clock) / 1000);
+      }
+    }
+  }
+  if (offsets.length >= 3) {
+    offsets.sort((a, b) => a - b);
+    const mid = offsets[Math.floor(offsets.length / 2)];
+    if (Math.abs(t0Second - mid) > 1.5) t0Second = Math.max(0, Math.round(mid));
+  }
   const out: IDecentRecordedSample[] = [];
   for (const [list, read] of _series) {
     for (const e of list ?? []) {
-      let c = decentClockMs(e?.timestamp);
-      // a shot across midnight
-      if (Number.isFinite(c) && c < t0Clock - DAY / 2) c += DAY;
+      const c = clock(e);
       const t =
         Number.isFinite(c) && Number.isFinite(t0Clock)
           ? t0Second + (c - t0Clock) / 1000
