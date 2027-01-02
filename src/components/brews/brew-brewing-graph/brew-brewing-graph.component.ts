@@ -1708,6 +1708,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     this.machineStopScriptWasTriggered = false;
     if (this.decentSession) {
       this.decentSession.reset();
+      this.decentLearnedSession = undefined;
       this.decentPausedAtSeconds = undefined;
       this.clearDecentAutoFilled();
       // a reset shot teaches nothing
@@ -2604,6 +2605,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       this.startingFlowTime = Date.now();
       this.updateDecentSensorAvailability();
       unlockDecentAudio();
+      this.decentLearnedSession = undefined;
       this.ngZone.runOutsideAngular(() => this.decentSession.start());
       this.decentLogStart('shot started');
     }
@@ -5188,6 +5190,7 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
       !this.decentDoseIsNew()
     ) {
       this.decentSession.reset();
+      this.decentLearnedSession = undefined;
       return;
     }
     this.clearDecentProfileReference();
@@ -5606,6 +5609,18 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
 
   /** The brew was saved: what its shot measured goes to the machine. */
   public async decentCommitLearning(_brewId: string) {
+    // saved after the shot finished but before it settled (the last drops):
+    // what it measured is read now, once
+    const session = this.decentSession;
+    if (
+      session &&
+      !this.isDetail &&
+      !this.decentReplaying &&
+      session.state?.finished &&
+      this.decentLearnedSession !== session
+    ) {
+      this.decentLearnFromShot(session);
+    }
     const values = this.decentPendingLearning;
     this.decentPendingLearning = undefined;
     // the stored preparation, not the brew's cached copy of it: that copy
@@ -5676,7 +5691,12 @@ export class BrewBrewingGraphComponent implements OnInit, OnDestroy {
     return undefined;
   }
 
+  /** The session whose measurements have been read (once per shot). */
+  private decentLearnedSession: DecentProfileLiveSession = undefined;
+
   private decentLearnFromShot(_session: DecentProfileLiveSession) {
+    if (this.decentLearnedSession === _session) return;
+    this.decentLearnedSession = _session;
     try {
       if (_session.profile.calibration) {
         const c = _session.learnCalibration();
